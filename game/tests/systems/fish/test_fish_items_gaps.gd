@@ -66,7 +66,11 @@ func _ends(setup: Rig.Setup) -> Vector2:
 
 
 func _gap_problem(setup: Rig.Setup, boxes: Array[ItemRig.Box], gap: float) -> String:
-	var route: String = ItemRig.route_problem(setup, setup.members[0], gap)
+	var member: Rig.Member = setup.members[0]
+	# A fish that passes the gap needs no route round the slabs; only a fish that turns back does.
+	var route: String = ""
+	if gap < ItemRig.need(member):
+		route = ItemRig.route_problem(setup, member, gap)
 	return route if not route.is_empty() else _fixture_problem(setup, boxes)
 
 
