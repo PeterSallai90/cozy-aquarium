@@ -13,9 +13,17 @@ const FishApi := preload("res://tests/helpers/fish_api.gd")
 const ItemRig := preload("res://tests/helpers/fish_item_rig.gd")
 const Rig := preload("res://tests/helpers/fish_swim_rig.gd")
 
-## The values fixed by the BA decisions of #168 (the others are starting values of the plan).
+## The values fixed by the BA decisions of #168 and by ADR 0016 Amendment 1 (the others are
+## starting values of the plan).
 const FIXED: PackedStringArray = [
-	"item_radius_ratio", "item_vertical_radius_ratio", "recovery_search_m"
+	"item_radius_ratio",
+	"item_vertical_radius_ratio",
+	"recovery_search_m",
+	"item_gate_ratio",
+	"item_creep_fraction",
+	"item_creep_zone_factor",
+	"item_hold_weight",
+	"item_escape_depth_ratio",
 ]
 
 

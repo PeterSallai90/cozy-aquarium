@@ -24,6 +24,8 @@ const ItemRig := preload("res://tests/helpers/fish_item_rig.gd")
 const SLOW_STEP := 1.0 / 30.0
 const FAST_STEP := 1.0 / 144.0
 const RUN_S := 30.0
+const TURN_BACK_S := 60.0
+const NEAR := 0.95
 const FREE_S := 10.0
 const WALK_IN_S := 30.0
 const GLASS_GAP := 0.02
@@ -31,7 +33,13 @@ const FREE_TOLERANCE := 0.9
 const NARROW := 0.8
 const WIDE := 1.25
 const POCKET_S := 60.0
-## Fixed gaps in cm and who passes at the default ratios (neon tetra, corydoras, angelfish).
+## Fixed gaps in cm and who passes at the default ratios; the columns are the species in the order
+## neon tetra, bronze corydoras, angelfish (looked up by COLUMN, never by FishApi.IDS order).
+const COLUMN: Dictionary[StringName, int] = {
+	FishApi.NEON: 1,
+	FishApi.CORY: 2,
+	FishApi.ANGEL: 3,
+}
 const TABLE: Array[Array] = [
 	[1.5, false, false, false],
 	[2.5, true, false, false],
@@ -67,7 +75,7 @@ func _fixture_problem(setup: Rig.Setup, boxes: Array[ItemRig.Box]) -> String:
 
 ## One channel run of a species through a gap of `gap` metres: {"track", "boxes", "member",
 ## "far"}; empty when a class is missing.
-func _channel(id: StringName, gap: float, step: float) -> Dictionary:
+func _channel(id: StringName, gap: float, step: float, seconds: float = RUN_S) -> Dictionary:
 	var probe: Rig.Setup = ItemRig.open_one(id, 0.0, 0.0)
 	if probe == null:
 		assert_bool(false).override_failure_message("the steering classes are missing").is_true()
@@ -80,8 +88,14 @@ func _channel(id: StringName, gap: float, step: float) -> Dictionary:
 	ItemRig.apply(setup, boxes)
 	var member: Rig.Member = setup.members[0]
 	var target: Vector3 = Vector3(ends.y, ItemRig.height_in_band(setup, member, ends.y, 0.0), 0.0)
-	var track: ItemRig.Track = ItemRig.follow(setup, target, RUN_S, step)
-	return {"track": track, "boxes": boxes, "member": member, "far": _half_length()}
+	var track: ItemRig.Track = ItemRig.follow(setup, target, seconds, step)
+	return {
+		"track": track,
+		"boxes": boxes,
+		"member": member,
+		"far": _half_length(),
+		"target": target,
+	}
 
 
 func _check_common(run: Dictionary, label: String) -> void:
@@ -100,24 +114,34 @@ func _check_common(run: Dictionary, label: String) -> void:
 	assert_int(track.limits.total()).override_failure_message(track.limits.report()).is_equal(0)
 
 
-func _expect_pass(run: Dictionary, label: String) -> void:
+func _expect_pass(run: Dictionary, gap: float, label: String) -> void:
 	if run.is_empty():
 		return
 	_check_common(run, label)
 	var track: ItemRig.Track = run["track"]
+	var far: float = float(run["far"])
 	(
-		assert_float(ItemRig.reached_x(track, float(run["far"])))
+		assert_float(ItemRig.reached_x(track, far))
 		. override_failure_message("%s: should have passed the gap within %.0f s" % [label, RUN_S])
 		. is_greater_equal(0.0)
 	)
+	(
+		assert_bool(ItemRig.entered_gap(track, -far, far, gap / 2.0))
+		. override_failure_message("%s: the fish did not go through the gap" % label)
+		. is_true()
+	)
 
 
+## Turns back: never in the channel, goes round the boxes to the far side outside the channel and
+## arrives at the override target within 60 s, calm (BA decision after code review round 1).
 func _expect_turn_back(run: Dictionary, gap: float, label: String) -> void:
 	if run.is_empty():
 		return
 	_check_common(run, label)
 	var track: ItemRig.Track = run["track"]
 	var far: float = float(run["far"])
+	var member: Rig.Member = run["member"]
+	var target: Vector3 = run["target"]
 	(
 		assert_bool(ItemRig.entered_gap(track, -far, far, gap / 2.0))
 		. override_failure_message("%s: the fish entered the gap of %.1f cm" % [label, gap * 100.0])
@@ -129,9 +153,24 @@ func _expect_turn_back(run: Dictionary, gap: float, label: String) -> void:
 		. is_less_equal(ItemRig.SLOW_LIMIT_S)
 	)
 	(
-		assert_float(ItemRig.reached_x(track, far))
-		. override_failure_message("%s: a fish that turns back cannot be on the far side" % label)
-		. is_less(0.0)
+		assert_int(int(track.smooth.violations.get("flips", 0)))
+		. override_failure_message("%s: the fish circles at the mouth (heading flips)" % label)
+		. is_equal(0)
+	)
+	var reached: float = ItemRig.reached_x(track, far)
+	(
+		assert_float(reached)
+		. override_failure_message("%s: the fish never went round to the far side in 60 s" % label)
+		. is_greater_equal(0.0)
+	)
+	var arrival: float = ItemApi.tuning_number(Api.tuning(), "detour_radius_bl") * member.length_m
+	var nearest: float = INF
+	for point: Vector3 in track.pos:
+		nearest = minf(nearest, Vector2(point.x - target.x, point.z - target.z).length())
+	(
+		assert_float(nearest)
+		. override_failure_message("%s: never got within %.3f m of the target" % [label, arrival])
+		. is_less_equal(arrival)
 	)
 
 
@@ -154,8 +193,10 @@ func _derived(step: float) -> void:
 		if need <= 0.0:
 			return
 		var tag: String = "%s at 1/%d" % [id, roundi(1.0 / step)]
-		_expect_turn_back(_channel(id, need * NARROW, step), need * NARROW, "0.8 x need, " + tag)
-		_expect_pass(_channel(id, need * WIDE, step), "1.25 x need, " + tag)
+		_expect_turn_back(
+			_channel(id, need * NARROW, step, TURN_BACK_S), need * NARROW, "0.8 x need, " + tag
+		)
+		_expect_pass(_channel(id, need * WIDE, step), need * WIDE, "1.25 x need, " + tag)
 
 
 func test_168_a_gap_under_the_need_turns_back_and_a_wider_one_passes_at_1_60() -> void:
@@ -193,12 +234,12 @@ func test_168_at_the_default_ratios_the_gaps_of_1_5_2_5_5_and_9_cm_let_the_right
 		return
 	for row: Array in TABLE:
 		var gap: float = float(row[0]) / 100.0
-		for index: int in FishApi.IDS.size():
-			var id: StringName = FishApi.IDS[index]
-			var run: Dictionary = _channel(id, gap, Rig.STEP)
+		for id: StringName in FishApi.IDS:
+			var passes: bool = bool(row[COLUMN[id]])
+			var run: Dictionary = _channel(id, gap, Rig.STEP, RUN_S if passes else TURN_BACK_S)
 			var label: String = "%s, gap %.1f cm" % [id, float(row[0])]
-			if bool(row[index + 1]):
-				_expect_pass(run, label)
+			if passes:
+				_expect_pass(run, gap, label)
 			else:
 				_expect_turn_back(run, gap, label)
 
@@ -470,3 +511,22 @@ func test_168_corydoras_in_a_u_shaped_pocket_of_touching_boxes_are_never_trapped
 			. override_failure_message("fish %d stuck" % fish)
 			. is_less_equal(ItemRig.SLOW_LIMIT_S)
 		)
+
+
+func test_168_a_gap_of_0_95_x_the_need_still_turns_the_fish_back_and_it_goes_round() -> void:
+	if not _available():
+		return
+	for id: StringName in FishApi.IDS:
+		var member: Rig.Member = Rig.member_of(id, Rig.uids(1)[0])
+		if member == null:
+			(
+				assert_bool(false)
+				. override_failure_message("the steering classes are missing")
+				. is_true()
+			)
+			return
+		var gap: float = ItemRig.need(member) * NEAR
+		assert_float(gap).override_failure_message("the item radius ratio is missing").is_greater(
+			0.0
+		)
+		_expect_turn_back(_channel(id, gap, Rig.STEP, TURN_BACK_S), gap, "0.95 x need, %s" % id)

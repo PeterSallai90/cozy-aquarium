@@ -37,6 +37,11 @@ const TUNING_DEFAULTS: Dictionary[String, float] = {
 	"item_tight_margin_m": 0.001,
 	"recovery_search_m": 1.0,
 	"unstick_target_tries": 8.0,
+	"item_gate_ratio": 0.95,
+	"item_creep_fraction": 0.25,
+	"item_creep_zone_factor": 3.0,
+	"item_hold_weight": 5.0,
+	"item_escape_depth_ratio": 0.05,
 }
 const ANGEL_VERTICAL_RATIO := 0.5
 
