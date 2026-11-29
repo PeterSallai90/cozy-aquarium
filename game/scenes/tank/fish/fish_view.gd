@@ -11,13 +11,13 @@ extends Node3D
 ## It listens to the model directly (fish_added, fish_removed, fish_changed, tank_changed,
 ## substrate_changed, heightmap_changed, item_added, item_changed, item_removed and model_reset);
 ## it resolves the tank and the substrate through the catalogs, as the room does, so the bed and
-## the fish agree. A tank, substrate or
-## heightmap change does not move a node at once: the simulation guides every fish that is outside
-## its new limits back with the recovery ease. An item signal (add, move, rotate, delete, undo,
-## redo) rebuilds the placed items as obstacles for the simulation (ADR 0016): the fish swim round
-## them and an item committed on a fish starts the same ease. A recolour changes no shape and
-## reaches nobody; the placement ghost never touches the model, so never the fish. The item catalog
-## is read only while the model has an item. model_reset rebuilds every fish at its resting pose.
+## the fish agree. A tank, substrate or heightmap change does not move a node at once: the
+## simulation guides every fish that is outside its new limits back with the recovery ease. An
+## item signal (add, move, rotate, delete, undo, redo) rebuilds the placed items as obstacles for
+## the simulation (ADR 0016): the fish swim round them and an item committed on a fish starts the
+## same ease. A recolour changes no shape and reaches nobody; the placement ghost never touches
+## the model, so never the fish. The item catalog is read only while the model has an item.
+## model_reset rebuilds every fish at its resting pose.
 ## Reads the model, never writes it. The EventBus relay signals fish_pause_requested,
 ## fish_override_requested and fish_override_cleared are forwarded to the simulation.
 ##

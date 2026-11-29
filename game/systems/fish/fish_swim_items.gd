@@ -24,10 +24,8 @@ func refresh(world: FishSwimWorld, f: FishSwimMember) -> void:
 	f.items.clear()
 	f.item_pass.clear()
 	f.escaping = false
-	var was_holding: bool = f.gap_hold
 	f.goal_blocked = false
 	if world == null or world.obstacles.is_empty():
-		f.gap_hold = false
 		return
 	var obstacles: FishSwimObstacles = world.obstacles
 	var p: FishSwimParams = f.params
@@ -54,31 +52,28 @@ func refresh(world: FishSwimWorld, f: FishSwimMember) -> void:
 			and item.grown_depth(plan, gate) > tolerance
 		):
 			f.escaping = true
-	f.gap_hold = false
-	if not f.items.is_empty() or was_holding:
+	if not f.items.is_empty():
 		var aim: Vector3 = f.target
 		if f.has_override and f.detour_left <= 0.0:
 			aim = f.override_goal
 		f.goal_blocked = obstacles.segment_blocked(pos, aim, gate, p.item_radius_v_m, tolerance)
-		# A closed gap on the line to the goal (open at radius 0, shut at the gated radius) is held
-		# from the point where the fish met it, so a sideways drift does not end the hold.
-		var from: Vector2 = plan
-		if was_holding and aim.distance_to(f.hold_goal) < 1.0e-6:
-			from = f.hold_from
-		var origin: Vector3 = Vector3(from.x, pos.y, from.y)
-		f.gap_hold = obstacles.segment_in_gap(origin, aim, gate, p.item_radius_v_m, tolerance)
-		if f.gap_hold:
-			f.hold_from = from
-			f.hold_goal = aim
+		f.detoured = f.detoured or (f.goal_blocked and f.has_override)
 	if not f.escaping:
+		return
+	if (
+		f.escape_from.is_finite()
+		and pos.distance_to(f.escape_from) < p.item_radius_m * t.item_escape_refresh_ratio
+	):
 		return
 	var goal: Vector3 = FishSwimLimits.nearest_valid(
 		world, p, pos, t.wall_margin_m, t.band_inset_m, _scratch, t, true
 	)
 	if goal.distance_to(pos) < 1.0e-5:
 		f.escaping = false
+		f.escape_from = Vector3.INF
 		return
 	f.escape_goal = goal
+	f.escape_from = pos
 
 
 ## True when the fish may swim over the item: its top plus the vertical radius is within the band
@@ -145,7 +140,7 @@ func forces(
 		if distance >= radius + reach:
 			continue
 		var normal: Vector2 = item.outward(plan)
-		var fade: float = clampf(1.0 - (distance - radius) / reach, 0.0, 1.5)
+		var fade: float = clampf(1.0 - (distance - radius) / reach, 0.0, t.item_push_cap)
 		if is_deep(f, item, plan, can_pass):
 			# Pressed in: only the push off it (it keeps a gap pocket centred while the fish leaves).
 			pushes += normal * (t.item_avoid_weight * strength * fade)
@@ -165,12 +160,20 @@ func forces(
 			weight_here = (
 				t.item_avoid_weight
 				* strength
-				* clampf(1.0 - (distance - radius) / (reach * 0.5), 0.0, 1.5)
+				* clampf(
+					1.0 - (distance - radius) / (reach * t.item_face_push_reach),
+					0.0,
+					t.item_push_cap
+				)
 			)
 		pushes += push * weight_here
-		if not corner and not f.gap_hold:
+		if not corner or blocked:
 			var side: float = around_side(
-				f, item, goal, normal, world.obstacles.shape_centre(f.items[k])
+				f,
+				item,
+				goal,
+				normal,
+				world.obstacles.shape_centre(f.items[k], 2.0 * radius + t.item_touch_m)
 			)
 			var tangent: Vector2 = Vector2(-normal.y, normal.x) * side
 			pushes += tangent * (t.item_around_weight * strength * minf(fade, 1.0))
@@ -187,26 +190,8 @@ func forces(
 		var toward_face: float = flat.dot(across)
 		if toward_face < 0.0:
 			flat -= across * toward_face * minf(faces.length(), 1.0)
-	if f.gap_hold:
-		pushes += _hold_pull(f, plan, goal, radius)
 	flat += pushes
 	return Vector3(flat.x, want.y + climb, flat.y)
-
-
-## While the way to the goal is open but too narrow (a closed gap on the line to the goal) the fish
-## keeps to the line it came along: a sideways pull toward it, up to item_hold_weight, so it circles
-## in front of the gap instead of going round the items next to it.
-func _hold_pull(f: FishSwimMember, plan: Vector2, goal: Vector3, radius: float) -> Vector2:
-	var line: Vector2 = Vector2(goal.x, goal.z) - f.hold_from
-	if line.length_squared() < 1.0e-12:
-		return Vector2.ZERO
-	var along: Vector2 = line.normalized()
-	var off: Vector2 = plan - f.hold_from
-	var side: Vector2 = off - along * off.dot(along)
-	var lateral: float = side.length()
-	if lateral < 1.0e-9:
-		return Vector2.ZERO
-	return -side / lateral * (_tuning.item_hold_weight * minf(lateral / radius, 1.0))
 
 
 ## The side (+1 or -1 of the tangent of the outward normal) a fish goes round an item by: the side
@@ -271,7 +256,7 @@ func free_ahead(
 		if is_deep(f, item, plan, can_pass):
 			# On its way out of the clearance: only the box itself stops the fish.
 			var margin: float = _tuning.item_tight_margin_m
-			best = minf(best, item.brake_distance(plan, dir, 2.0 * margin, margin))
+			best = minf(best, item.brake_distance(plan, dir, margin, 0.0))
 			continue
 		best = minf(best, item.brake_distance(plan, dir, gate, tolerance))
 	return best
@@ -285,14 +270,19 @@ func target_ok(world: FishSwimWorld, f: FishSwimMember, target: Vector3) -> bool
 	var obstacles: FishSwimObstacles = world.obstacles
 	var lifted: Vector3 = target
 	for _lift: int in obstacles.size():
-		var blocked: int = obstacles.blocking(lifted, p.item_radius_m, p.item_radius_v_m)
+		var blocked: int = obstacles.blocking(
+			lifted, p.item_radius_m * _tuning.item_gate_ratio, p.item_radius_v_m
+		)
 		if blocked < 0:
 			break
 		lifted.y = obstacles.get_at(blocked).top_m + p.item_radius_v_m
 		FishSwimLimits.vertical(world, p, lifted.x, lifted.z, _scratch)
 		if lifted.y > _scratch.max_y:
 			return false
-	if obstacles.blocking(lifted, p.item_radius_m, p.item_radius_v_m) >= 0:
+	if (
+		obstacles.blocking(lifted, p.item_radius_m * _tuning.item_gate_ratio, p.item_radius_v_m)
+		>= 0
+	):
 		return false
 	var gate: float = p.item_radius_m * _tuning.item_gate_ratio
 	var tolerance: float = p.item_radius_m * _tuning.item_escape_depth_ratio

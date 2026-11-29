@@ -180,14 +180,20 @@ var item_vertical_radius_ratio_by_species: Dictionary[StringName, float] = {&"an
 @export var item_avoid_reach_bl: float = 0.75
 ## Braking and line of sight use the avoidance radius times this, so a gap a little wider than
 ## twice the radius can be threaded while a narrower one stays closed.
-@export var item_gate_ratio: float = 0.95
+@export var item_gate_ratio: float = 1.05
 ## Near an item a fish swims at most this share of its top speed (at the avoidance radius, rising
 ## to the full speed at the edge of the reach), so a fish held back circles close to the item.
 @export var item_creep_fraction: float = 0.25
 ## While the straight way to its goal is closed, the creep zone near items is this many times wider.
 @export var item_creep_zone_factor: float = 3.0
-## Sideways pull of a fish that waits at a closed gap on the line to its goal, back to that line.
-@export var item_hold_weight: float = 5.0
+## The push off an item never grows beyond this multiple of its full strength (deep inside).
+@export var item_push_cap: float = 1.5
+## Along a face the push off it reaches out this share of the avoidance reach.
+@export var item_face_push_reach: float = 0.5
+## Footprints closer than this (metres) count as one shape (touching rocks).
+@export var item_touch_m: float = 0.002
+## An escaping fish looks for its way out again after moving this share of its avoidance radius.
+@export var item_escape_refresh_ratio: float = 0.5
 ## Weight of the repulsion from an item (the glass uses wall_avoid_weight).
 @export var item_avoid_weight: float = 2.0
 ## Weight of the sideways push that takes a fish round an item ahead of it.

@@ -63,7 +63,8 @@ static func is_outside(
 ## `wall_margin_m`, the height moved into the band (shrunk by `inset_m`) at that (x, z). With
 ## items in the world the point is also free of them (FishSwimFree, ADR 0016 rule 5): not inside
 ## any box, and with `clear` also outside every grown footprint it cannot pass over; the straight
-## path to it crosses no box except the ones that contain `at`. `tuning` null ignores the items.
+## path to it crosses no box except the ones that contain `at`. `tuning` null ignores the items; of
+## equally near points the one nearest `prefer` wins.
 static func nearest_valid(
 	world: FishSwimWorld,
 	params: FishSwimParams,
@@ -72,12 +73,13 @@ static func nearest_valid(
 	inset_m: float,
 	scratch: Vertical,
 	tuning: FishSwimTuning = null,
-	clear: bool = false
+	clear: bool = false,
+	prefer: Vector3 = Vector3.INF
 ) -> Vector3:
 	var base: Vector3 = clamp_to_limits(world, params, at, wall_margin_m, inset_m, scratch)
 	if tuning == null or world.obstacles.is_empty():
 		return base
-	return FishSwimFree.nearest(world, params, tuning, at, base, scratch, clear)
+	return FishSwimFree.nearest(world, params, tuning, at, base, scratch, clear, prefer)
 
 
 ## The glass and band clamp of `at` (what nearest_valid returns without items).

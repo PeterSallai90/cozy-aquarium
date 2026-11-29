@@ -55,20 +55,20 @@ var rec_time: float = 0.0
 ## pass over it (1) or must go round (0); refreshed with the neighbour search and on item changes.
 var items: PackedInt32Array = PackedInt32Array()
 var item_pass: PackedByteArray = PackedByteArray()
-## True while the fish is deep inside the grown footprint of an item it cannot pass over (pressed
-## into a gap, an item placed beside it): it swims to `escape_goal`, the nearest free point.
 ## True when the straight way to the goal of the fish is closed by a grown footprint.
 var goal_blocked: bool = false
-## True while the way to the goal is open but too narrow (a closed gap on the line to the goal);
-## hold_from is where the fish was when that began.
-var gap_hold: bool = false
-var hold_from: Vector2 = Vector2.ZERO
-var hold_goal: Vector3 = Vector3.ZERO
+## True while the fish is deep inside the grown footprint of an item it cannot pass over (pressed
+## into a gap, an item placed beside it): it swims to `escape_goal`, the nearest free point.
 var escaping: bool = false
 var escape_goal: Vector3 = Vector3.ZERO
+## Where escape_goal was found from (it is searched again when the fish has moved on).
+var escape_from: Vector3 = Vector3.INF
 ## True when the override target had to be moved out of the items (the arrival exemption of the
 ## stuck rule does not apply then).
 var override_blocked: bool = false
+## True when items closed the straight way to the override goal at some time: the fish went round
+## them and, at the goal, hops like any stuck fish (it does not wait there for ever).
+var detoured: bool = false
 ## The side (+1 or -1) a fish goes round an item by (item uid), and until when (simulation time).
 var around_sign: Dictionary[String, int] = {}
 var around_until: Dictionary[String, float] = {}

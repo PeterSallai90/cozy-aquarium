@@ -23,10 +23,11 @@ static func nearest(
 	at: Vector3,
 	base: Vector3,
 	scratch: FishSwimLimits.Vertical,
-	clear: bool
+	clear: bool,
+	prefer: Vector3
 ) -> Vector3:
 	var obstacles: FishSwimObstacles = world.obstacles
-	var radius: float = params.item_radius_m
+	var radius: float = params.item_radius_m * tuning.item_gate_ratio
 	var radius_v: float = params.item_radius_v_m
 	if (
 		obstacles.containing(base).is_empty()
@@ -34,10 +35,6 @@ static func nearest(
 	):
 		return base
 	var search: float = tuning.recovery_search_m
-	if clear:
-		# Swimming out of a pocket needs the near surroundings only (the steering looks this far).
-		var zone: float = tuning.item_avoid_reach_bl * params.body_length_m
-		search = minf(search, 2.0 * radius + zone * tuning.item_creep_zone_factor)
 	var near: PackedInt32Array = obstacles.near(Vector2(at.x, at.z), search + radius)
 	var skip: PackedInt32Array = obstacles.containing(at)
 	var hard: Vector2 = Vector2(
@@ -74,7 +71,9 @@ static func nearest(
 				continue
 			if tier == 0 and obstacles.blocking(point, radius, radius_v) >= 0:
 				continue
-			found.append([tier, point.distance_to(at), point])
+			var near_key: float = snappedf(point.distance_to(at), tuning.item_tight_margin_m)
+			var side: float = 0.0 if not prefer.is_finite() else point.distance_to(prefer)
+			found.append([tier, near_key, point, side])
 	found.sort_custom(_before)
 	for entry: Array in found:
 		if obstacles.crossings(at, entry[2], skip) == 0:
@@ -85,7 +84,9 @@ static func nearest(
 static func _before(a: Array, b: Array) -> bool:
 	if a[0] != b[0]:
 		return a[0] < b[0]
-	return a[1] < b[1]
+	if a[1] != b[1]:
+		return a[1] < b[1]
+	return a[3] < b[3]
 
 
 ## The candidate points of one tier, clamped to the glass limits and the band.

@@ -5,13 +5,9 @@ extends RefCounted
 ## the recovery target search need. Pure, no Node; the set is rebuilt from the model on every
 ## item change and replaced as a whole.
 
-## Items whose footprints touch or overlap are one shape (a wall of touching rocks): the first item
-## index of the shape of each item, and the centre of the plan bounding box of the shape.
-const TOUCH_M: float = 0.002
-
+## The shape centre of each item (see shape_centre), per touch distance.
 var _list: Array[FishSwimObstacle] = []
-var _shape: PackedInt32Array = PackedInt32Array()
-var _shape_centre: PackedVector2Array = PackedVector2Array()
+var _centres: Dictionary[float, PackedVector2Array] = {}
 
 
 static func create(list: Array[FishSwimObstacle]) -> FishSwimObstacles:
@@ -108,32 +104,6 @@ func segment_blocked(
 	return false
 
 
-## True when the straight segment passes between two items that stand on opposite sides of it: the
-## segment is clear of every box, yet the footprints grown by `radius` shut it on both sides (a gap
-## too narrow for the fish). Items it grazes on one side only are no gap.
-func segment_in_gap(
-	from: Vector3, to: Vector3, radius: float, radius_v: float, tolerance: float
-) -> bool:
-	var plan: Vector2 = Vector2(from.x, from.z)
-	var along: Vector2 = Vector2(to.x - from.x, to.z - from.z)
-	var left: bool = false
-	var right: bool = false
-	for item: FishSwimObstacle in _list:
-		if _enters(item, from, to, 0.0, item.top_m):
-			return false
-		var shut: bool = false
-		if item.grown_depth(plan, radius) > tolerance:
-			shut = _enters(item, from, to, 0.0, item.top_m + radius_v)
-		else:
-			shut = _enters(item, from, to, radius, item.top_m + radius_v)
-		if shut:
-			if along.cross(item.centre - plan) > 0.0:
-				left = true
-			else:
-				right = true
-	return left and right
-
-
 ## The boxes of this set whose footprint is within `reach` of the plan point.
 func near(point: Vector2, reach: float) -> PackedInt32Array:
 	var result: PackedInt32Array = PackedInt32Array()
@@ -163,24 +133,26 @@ func _enters(
 	return minf(y_in, y_out) < below
 
 
-## The plan centre of the shape (touching footprints together) the item belongs to.
-func shape_centre(index: int) -> Vector2:
-	if _shape.size() != _list.size():
-		_build_shapes()
-	return _shape_centre[_shape[index]]
+## The plan centre of the shape the item belongs to: items closer than `touch_m` (touching rocks,
+## or rocks a fish cannot pass between) are one shape. Cached per `touch_m`.
+func shape_centre(index: int, touch_m: float) -> Vector2:
+	if not _centres.has(touch_m):
+		_centres[touch_m] = _build_centres(touch_m)
+	return (_centres[touch_m] as PackedVector2Array)[index]
 
 
-func _build_shapes() -> void:
+func _build_centres(touch_m: float) -> PackedVector2Array:
 	var count: int = _list.size()
-	_shape.resize(count)
+	var root: PackedInt32Array = PackedInt32Array()
+	root.resize(count)
 	for index: int in count:
-		_shape[index] = index
+		root[index] = index
 	for first: int in count:
 		for second: int in range(first + 1, count):
-			if _touch(_list[first], _list[second]):
-				var keep: int = mini(_root(first), _root(second))
-				_shape[_root(first)] = keep
-				_shape[_root(second)] = keep
+			if _touch(_list[first], _list[second], touch_m):
+				var a: int = _root_of(root, first)
+				var b: int = _root_of(root, second)
+				root[maxi(a, b)] = mini(a, b)
 	var low: PackedVector2Array = PackedVector2Array()
 	var high: PackedVector2Array = PackedVector2Array()
 	low.resize(count)
@@ -188,8 +160,7 @@ func _build_shapes() -> void:
 	low.fill(Vector2(INF, INF))
 	high.fill(Vector2(-INF, -INF))
 	for index: int in count:
-		var root: int = _root(index)
-		_shape[index] = root
+		var at_root: int = _root_of(root, index)
 		var item: FishSwimObstacle = _list[index]
 		for corner: Vector2 in [
 			Vector2(-item.half_size.x, -item.half_size.y),
@@ -198,22 +169,25 @@ func _build_shapes() -> void:
 			Vector2(-item.half_size.x, item.half_size.y),
 		]:
 			var at: Vector2 = item.to_plan(corner)
-			low[root] = Vector2(minf(low[root].x, at.x), minf(low[root].y, at.y))
-			high[root] = Vector2(maxf(high[root].x, at.x), maxf(high[root].y, at.y))
-	_shape_centre.resize(count)
+			low[at_root] = Vector2(minf(low[at_root].x, at.x), minf(low[at_root].y, at.y))
+			high[at_root] = Vector2(maxf(high[at_root].x, at.x), maxf(high[at_root].y, at.y))
+	var centres: PackedVector2Array = PackedVector2Array()
+	centres.resize(count)
 	for index: int in count:
-		_shape_centre[index] = (low[index] + high[index]) / 2.0
+		var at_root: int = _root_of(root, index)
+		centres[index] = (low[at_root] + high[at_root]) / 2.0
+	return centres
 
 
-func _root(index: int) -> int:
+func _root_of(root: PackedInt32Array, index: int) -> int:
 	var at: int = index
-	while _shape[at] != at:
-		at = _shape[at]
+	while root[at] != at:
+		at = root[at]
 	return at
 
 
 ## True when two footprints touch or overlap (separating axis test with a small margin).
-func _touch(a: FishSwimObstacle, b: FishSwimObstacle) -> bool:
+func _touch(a: FishSwimObstacle, b: FishSwimObstacle, touch_m: float) -> bool:
 	for owner: FishSwimObstacle in [a, b]:
 		var other: FishSwimObstacle = b if owner == a else a
 		for axis: int in 2:
@@ -225,6 +199,6 @@ func _touch(a: FishSwimObstacle, b: FishSwimObstacle) -> bool:
 				+ absf(other.turn(Vector2(other.half_size.x, 0.0)).dot(direction))
 				+ absf(other.turn(Vector2(0.0, other.half_size.y)).dot(direction))
 			)
-			if centre_gap > reach + TOUCH_M:
+			if centre_gap > reach + touch_m:
 				return false
 	return true

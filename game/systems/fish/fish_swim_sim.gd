@@ -81,6 +81,7 @@ func set_obstacles(obstacles: FishSwimObstacles) -> void:
 		return
 	_world.obstacles = obstacles if obstacles != null else FishSwimObstacles.new()
 	for fish: FishSwimMember in _fish:
+		fish.escape_from = Vector3.INF
 		fish.around_sign.clear()
 		fish.around_until.clear()
 		if not fish.recovering and not _world.obstacles.containing(fish.position).is_empty():
@@ -181,6 +182,7 @@ func set_override(uid: String, target: Vector3) -> void:
 	if fish == null:
 		return
 	fish.has_override = true
+	fish.detoured = false
 	fish.override_raw = target
 	fish.detour_left = 0.0
 	_goals.refresh_override(fish, _world)
@@ -191,6 +193,7 @@ func clear_override(uid: String) -> void:
 	if fish == null or not fish.has_override:
 		return
 	fish.has_override = false
+	fish.detoured = false
 	fish.detour_left = 0.0
 	fish.low_time = 0.0
 	if not _paused:
@@ -458,7 +461,12 @@ func _update_pinned(f: FishSwimMember, h: float) -> void:
 		if not _world.obstacles.is_empty():
 			# A drift goal in the clearance of an item is skipped: the fish stays at its anchor.
 			var spot: Vector3 = Vector3(f.drift_goal.x, f.position.y, f.drift_goal.y)
-			if _world.obstacles.blocking(spot, p.item_radius_m, p.item_radius_v_m) >= 0:
+			if (
+				_world.obstacles.blocking(
+					spot, p.item_radius_m * t.item_gate_ratio, p.item_radius_v_m
+				)
+				>= 0
+			):
 				f.drift_goal = f.anchor
 	var off: Vector2 = f.drift_goal - Vector2(f.position.x, f.position.z)
 	var gap: float = off.length()
@@ -582,12 +590,10 @@ func _unstick(f: FishSwimMember) -> void:
 		var hop: float = _tuning.detour_radius_bl * f.params.body_length_m
 		var goal: Vector3 = f.override_goal
 		# A fish that is as close to its override goal as the glass lets it get has arrived; it
-		# stays there instead of hopping around the goal. With items in the tank the rule is the plain
-		# one (a fish never waits more than the stuck time), and so it is when the goal was moved
-		# out of the items.
+		# stays there instead of hopping around the goal (not when the goal was moved out of items).
 		if (
 			not f.override_blocked
-			and _world.obstacles.is_empty()
+			and not f.detoured
 			and _flat_distance(f.position, goal) < f.params.body_length_m * _tuning.detour_radius_bl
 		):
 			return
