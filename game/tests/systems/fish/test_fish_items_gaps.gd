@@ -134,6 +134,8 @@ func _check_common(run: Dictionary, label: String) -> void:
 		. is_equal(0)
 	)
 	assert_int(track.limits.total()).override_failure_message(track.limits.report()).is_equal(0)
+	var clip: String = ItemRig.clip_problem(track, boxes)
+	assert_str(clip).override_failure_message("%s: %s" % [label, clip]).is_empty()
 
 
 func _expect_pass(run: Dictionary, gap: float, label: String) -> void:
@@ -791,6 +793,8 @@ func _expect_cruise(run: Dictionary, label: String) -> void:
 		. override_failure_message("%s: the centre was inside a box" % label)
 		. is_less_equal(0.0)
 	)
+	var clip: String = ItemRig.clip_problem(track, boxes)
+	assert_str(clip).override_failure_message("%s: %s" % [label, clip]).is_empty()
 
 
 func test_168_control_a_cruising_angelfish_in_the_medium_tank_visits_both_halves_without_items(

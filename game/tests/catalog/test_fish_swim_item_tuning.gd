@@ -2,10 +2,11 @@ extends GdUnitTestSuite
 ## #168 new FishSwimTuning values (owner: developer; BA decisions Q8 and on #170, plan section 3,
 ## ADR 0015 rule 4): every avoidance number is a FishSwimTuning property written into
 ## fish_swim_tuning.tres, never a literal in the steering code: the horizontal avoidance radius
-## ratio 0.3, the vertical ratio 0.3 with the tall-bodied angelfish at 0.5 as a per-species entry,
-## the reach, the repulsion, go-around and climb weights, the hold time, the tight-tier margin, the
-## recovery search distance and the number of target tries. The defaults are the starting values of
-## the plan; the two radius ratios and the angelfish entry are fixed by the BA decisions.
+## ratio 0.25 (angelfish 0.18 per species), the vertical ratio 0.3 with the tall-bodied angelfish at
+## 0.5 as a per-species entry, the reach, the repulsion, go-around and climb weights, the tight-tier
+## margin, the recovery search distance and the number of target tries. The values in FIXED are
+## pinned (BA decisions, ADR 0016 Amendment 1 and the climb weight 3.0 that lifts a fish clear of
+## the items it passes over); the others are starting values of the plan.
 
 const Api := preload("res://tests/helpers/fish_swim_api.gd")
 const ItemApi := preload("res://tests/helpers/fish_item_api.gd")
@@ -13,8 +14,8 @@ const FishApi := preload("res://tests/helpers/fish_api.gd")
 const ItemRig := preload("res://tests/helpers/fish_item_rig.gd")
 const Rig := preload("res://tests/helpers/fish_swim_rig.gd")
 
-## The values fixed by the BA decisions of #168 and by ADR 0016 Amendment 1 (the others are
-## starting values of the plan).
+## The values fixed by the BA decisions of #168, by ADR 0016 Amendment 1 and the review of the
+## pass-over clearance (item_climb_weight 3.0); the others are starting values of the plan.
 const FIXED: PackedStringArray = [
 	"item_radius_ratio",
 	"item_vertical_radius_ratio",
@@ -27,6 +28,7 @@ const FIXED: PackedStringArray = [
 	"item_touch_m",
 	"item_escape_refresh_ratio",
 	"item_escape_depth_ratio",
+	"item_climb_weight",
 ]
 
 

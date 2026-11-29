@@ -224,6 +224,9 @@ func _pass_over(step: float) -> void:
 		. override_failure_message(label + ": detour over 1.0 x the adult length")
 		. is_less_equal(member.length_m)
 	)
+	var boxes: Array[ItemRig.Box] = [box]
+	var clip: String = ItemRig.clip_problem(track, boxes)
+	assert_str(clip).override_failure_message("%s: %s" % [label, clip]).is_empty()
 	var clearance: float = box.top + ItemRig.radius_v(member)
 	var above: int = 0
 	for point: Vector3 in track.pos:

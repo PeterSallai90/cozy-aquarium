@@ -23,6 +23,8 @@ const INSIDE_LIMIT_S: float = 0.25
 const EASE_LIMIT_S: float = 2.0
 const GAP_FAR_M: float = 0.30
 const SLAB_DEPTH_M: float = 0.01
+## The share of the vertical radius a fish keeps above an item it passes over.
+const CLEARANCE_FRACTION: float = 0.9
 const SEATING_M: float = 0.01
 
 ## The catalog footprints (plain numbers). The shipped ItemCatalog is never kept in a static: its
@@ -352,6 +354,33 @@ static func samples_inside(track: Track, box: Box, from: int = 0) -> int:
 		if box.inside(track.pos[index]):
 			count += 1
 	return count
+
+
+## The pass-over clearance of a track (the Definitions: a fish passes over an item at centre height
+## minus vertical radius at or above the top): every sample not in the recovery ease whose plan
+## position lies over a box footprint must be at least `top + 0.9 x vertical radius` high. Returns
+## an
+## empty string when it holds, else the worst sample as a message.
+static func clip_problem(track: Track, boxes: Array[Box]) -> String:
+	var wanted: float = CLEARANCE_FRACTION * radius_v(track.member)
+	var worst: float = INF
+	var at: Vector3 = Vector3.ZERO
+	for index: int in track.pos.size():
+		if track.recovering[index] == 1:
+			continue
+		for box: Box in boxes:
+			if not box.plan_inside(track.pos[index].x, track.pos[index].z):
+				continue
+			var margin: float = track.pos[index].y - box.top
+			if margin < worst:
+				worst = margin
+				at = track.pos[index]
+	if worst >= wanted:
+		return ""
+	return (
+		"clipped an item top: %.4f m above it at %s, needs %.4f m (0.9 x the vertical radius)"
+		% [worst, at, wanted]
+	)
 
 
 ## The seconds at which the centre first lies beyond `x` (a fish going +x), -1 when it never does.

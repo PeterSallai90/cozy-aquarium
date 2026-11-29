@@ -53,6 +53,19 @@ func _check_run(run: Dictionary, label: String) -> void:
 			)
 			. is_less_equal(ItemRig.INSIDE_LIMIT_S)
 		)
+	var clipped: PackedInt32Array = run["clipped"]
+	var margins: PackedFloat64Array = run["worst_margin"]
+	for fish: int in clipped.size():
+		(
+			assert_int(clipped[fish])
+			. override_failure_message(
+				(
+					"%s: fish %d clipped an item top in %d steps, lowest %.4f m above it"
+					% [label, fish, clipped[fish], margins[fish]]
+				)
+			)
+			. is_equal(0)
+		)
 	var smooth: Rig.Smooth = run["smooth"]
 	(
 		assert_int(smooth.total())

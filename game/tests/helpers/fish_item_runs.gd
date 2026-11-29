@@ -169,12 +169,17 @@ static func _run(id: StringName, seconds: float, step: float) -> Dictionary:
 	var limits: Rig.Limits = Rig.Limits.new(setup)
 	var run_s: PackedFloat64Array = PackedFloat64Array()
 	var longest: PackedFloat64Array = PackedFloat64Array()
+	var clipped: PackedInt32Array = PackedInt32Array()
+	var worst_margin: PackedFloat64Array = PackedFloat64Array()
 	var cruise_sum: PackedFloat64Array = PackedFloat64Array()
 	var cruise_steps: PackedInt32Array = PackedInt32Array()
 	var idle_steps: PackedInt32Array = PackedInt32Array()
 	var counted: PackedInt32Array = PackedInt32Array()
 	run_s.resize(count)
 	longest.resize(count)
+	clipped.resize(count)
+	worst_margin.resize(count)
+	worst_margin.fill(INF)
 	cruise_sum.resize(count)
 	cruise_steps.resize(count)
 	idle_steps.resize(count)
@@ -202,6 +207,16 @@ static func _run(id: StringName, seconds: float, step: float) -> Dictionary:
 					if box.inside(obs.position[fish]):
 						hit = true
 						break
+			if obs.recovering[fish] == 0:
+				for box: ItemRig.Box in layout.boxes:
+					if box.plan_inside(obs.position[fish].x, obs.position[fish].z):
+						var margin: float = obs.position[fish].y - box.top
+						worst_margin[fish] = minf(worst_margin[fish], margin)
+						if (
+							margin
+							< ItemRig.CLEARANCE_FRACTION * ItemRig.radius_v(setup.members[fish])
+						):
+							clipped[fish] += 1
 			if hit:
 				run_s[fish] += step
 				longest[fish] = maxf(longest[fish], run_s[fish])
@@ -232,6 +247,8 @@ static func _run(id: StringName, seconds: float, step: float) -> Dictionary:
 		"undone": layout.undone,
 		"redone": layout.redone,
 		"longest_inside": longest,
+		"clipped": clipped,
+		"worst_margin": worst_margin,
 		"idle_share": idle_share,
 		"cruise_fraction": cruise_fraction,
 		"smooth": smooth,
