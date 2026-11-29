@@ -169,6 +169,43 @@ const DEFAULT_PATH: String = "res://catalog/behaviour/fish_swim_tuning.tres"
 ## An overridden fish that waits at its target hops to a point this many body lengths away.
 @export var detour_radius_bl: float = 0.4
 
+# --- placed items (ADR 0016) ---
+## Avoidance radius around an item as a share of the adult length, horizontally (a gap needs twice
+## this) and vertically; the vertical share of a species can differ (the tall-bodied angelfish).
+@export var item_radius_ratio: float = 0.3
+@export var item_vertical_radius_ratio: float = 0.3
+@export
+var item_vertical_radius_ratio_by_species: Dictionary[StringName, float] = {&"angelfish": 0.5}
+## The repulsion from an item starts this many body lengths beyond the avoidance radius.
+@export var item_avoid_reach_bl: float = 0.75
+## Braking and line of sight use the avoidance radius times this, so a gap a little wider than
+## twice the radius can be threaded while a narrower one stays closed.
+@export var item_gate_ratio: float = 0.95
+## Near an item a fish swims at most this share of its top speed (at the avoidance radius, rising
+## to the full speed at the edge of the reach), so a fish held back circles close to the item.
+@export var item_creep_fraction: float = 0.25
+## While the straight way to its goal is closed, the creep zone near items is this many times wider.
+@export var item_creep_zone_factor: float = 3.0
+## Sideways pull of a fish that waits at a closed gap on the line to its goal, back to that line.
+@export var item_hold_weight: float = 5.0
+## Weight of the repulsion from an item (the glass uses wall_avoid_weight).
+@export var item_avoid_weight: float = 2.0
+## Weight of the sideways push that takes a fish round an item ahead of it.
+@export var item_around_weight: float = 1.0
+## A chosen side of an item is kept this long, so a fish does not flip between sides.
+@export var item_around_hold_s: float = 1.0
+## Upward wish of a fish below the clearance height of a low item it may pass over.
+@export var item_climb_weight: float = 1.0
+## Distance outside a box of the tight tier of the recovery target search (metres).
+@export var item_tight_margin_m: float = 0.001
+## A fish deeper than this share of its avoidance radius inside the grown footprint of an item
+## swims out to free water; shallower it is only held back.
+@export var item_escape_depth_ratio: float = 0.05
+## How far the recovery target search looks (metres; the 1.0 m bound of the #35 ease).
+@export var recovery_search_m: float = 1.0
+## Targets drawn before the stuck rule falls back to a point away from the blocking items.
+@export var unstick_target_tries: int = 8
+
 # --- pinned fish ---
 ## A pinned fish drifts at most this far (metres) around its anchor.
 @export var pinned_drift_m: float = 0.008
@@ -184,6 +221,11 @@ const DEFAULT_PATH: String = "res://catalog/behaviour/fish_swim_tuning.tres"
 
 static func load_default() -> FishSwimTuning:
 	return load(DEFAULT_PATH) as FishSwimTuning
+
+
+## The vertical avoidance ratio of a species (its own entry, else the default).
+func vertical_ratio_of(species_id: StringName) -> float:
+	return item_vertical_radius_ratio_by_species.get(species_id, item_vertical_radius_ratio)
 
 
 ## The entry of a group style; UNSET and out-of-range values read as SOLITARY.

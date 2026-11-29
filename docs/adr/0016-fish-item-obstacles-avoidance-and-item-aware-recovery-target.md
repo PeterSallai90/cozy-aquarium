@@ -104,3 +104,32 @@ the stuck rule learn about them, because #162 and a later cave feature build on 
 - #49 measures the item cost with the rest of the fish cost.
 - If the owner splits #168, the fallback ordering of rule 5 (key above 0) ships with the
   follow-up issue; until then a fish with no clear path stays where it is (no ease).
+
+## Amendment 1: implementation notes (#168)
+
+The steering terms of rule 4 were tuned against the tests; the final shape, all values in
+`FishSwimTuning` and `fish_swim_tuning.tres` (ADR 0015 rule 4):
+
+- **Split.** Item steering is in `FishSwimItems` (near-item list, repulsion, go-round side,
+  braking ray, target filter with fallback, last-resort clamp), the geometry in `FishSwimObstacle`
+  and `FishSwimObstacles`, the item-aware target search in `FishSwimFree`; `FishSwimSim` calls them
+  only while the world has items. The glass brake helpers moved to `FishSwimLimits`.
+- **Gated radius.** Braking and line of sight use `item_gate_ratio` (0.95) times the avoidance
+  radius, so a gap a little wider than twice the radius can be threaded and a narrower one stays
+  shut. A fish deeper than `item_escape_depth_ratio` (0.05) of the radius inside that grown
+  footprint swims to the nearest free point (`FishSwimFree` in clearance tier, no crossing).
+- **Faces and corners.** Along a face the fish slides (its wish into the face fades out, the
+  sideways push goes toward the side of the goal seen from the centre of the shape; touching
+  items are one shape; on the line to the goal the way of the tank middle); at a corner only the
+  sideways part of the push acts unless the way ahead is shut.
+- **Closed gap on the line to the goal.** When the straight way to the goal runs clear of every
+  box but between two items that shut it at the gated radius, the fish keeps to the line it came
+  along (`item_hold_weight`), so it circles in front of the gap and the stuck rule picks the new
+  target outside it; the fish does not go round the items beside the gap in the meantime.
+- **Creep.** Near items a fish swims at most `item_creep_fraction` of its top speed at the radius,
+  rising to the full speed at the edge of the reach (three times wider while the way to the goal
+  is shut), so a fish held back circles close to the item.
+- **Arrival.** With items in the tank an overridden fish that reached its goal still takes the
+  stuck rule's hop after the stuck time (without items the #35 arrival exemption is unchanged).
+- **Escape search reach.** The clearance-tier search looks `2 x radius + creep zone` around the
+  fish; the recovery search keeps the 1.0 m of `recovery_search_m`.

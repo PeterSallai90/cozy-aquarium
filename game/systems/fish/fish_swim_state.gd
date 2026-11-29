@@ -29,5 +29,7 @@ var pinned: bool = false
 ## True in cruise, dart and override, while not paused and not pinned.
 var intends_to_move: bool = false
 var darts_started: int = 0
+## Where the running (or the last) recovery ease leads (ADR 0016 rule 5); for tests and tools.
+var recovery_target: Vector3 = Vector3.ZERO
 ## Seconds the fish intended to move but was slower than the stuck speed.
 var low_speed_time: float = 0.0

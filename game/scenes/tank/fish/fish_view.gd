@@ -9,10 +9,15 @@ extends Node3D
 ## is in the vertex shader.
 ##
 ## It listens to the model directly (fish_added, fish_removed, fish_changed, tank_changed,
-## substrate_changed, heightmap_changed and model_reset); it resolves the tank and the substrate
-## through the catalogs, as the room does, so the bed and the fish agree. A tank, substrate or
+## substrate_changed, heightmap_changed, item_added, item_changed, item_removed and model_reset);
+## it resolves the tank and the substrate through the catalogs, as the room does, so the bed and
+## the fish agree. A tank, substrate or
 ## heightmap change does not move a node at once: the simulation guides every fish that is outside
-## its new limits back with the recovery ease. model_reset rebuilds every fish at its resting pose.
+## its new limits back with the recovery ease. An item signal (add, move, rotate, delete, undo,
+## redo) rebuilds the placed items as obstacles for the simulation (ADR 0016): the fish swim round
+## them and an item committed on a fish starts the same ease. A recolour changes no shape and
+## reaches nobody; the placement ghost never touches the model, so never the fish. The item catalog
+## is read only while the model has an item. model_reset rebuilds every fish at its resting pose.
 ## Reads the model, never writes it. The EventBus relay signals fish_pause_requested,
 ## fish_override_requested and fish_override_cleared are forwarded to the simulation.
 ##
@@ -59,6 +64,7 @@ var _tanks: TankCatalog = null
 var _substrates: SubstrateCatalog = null
 var _catalog: FishCatalog = null
 var _tuning: FishSwimTuning = null
+var _items: ItemCatalogSource = null
 var _sim: FishSwimSim = null
 var _world: FishSwimWorld = null
 var _paused: bool = false
@@ -99,13 +105,15 @@ func _exit_tree() -> void:
 
 ## Connects to the model and draws its fish. `catalog` null loads the shipped catalog when the
 ## first fish has to be drawn (never at start-up with no fish); `tuning` null loads the shipped
-## swim tuning. Call once, after the node is in the tree.
+## swim tuning; `items` null makes a source of its own (the room passes the shared one). Call once,
+## after the node is in the tree.
 func setup(
 	model: AquariumModel,
 	tanks: TankCatalog,
 	substrates: SubstrateCatalog,
 	catalog: FishCatalog = null,
-	tuning: FishSwimTuning = null
+	tuning: FishSwimTuning = null,
+	items: ItemCatalogSource = null
 ) -> void:
 	_disconnect_model()
 	_disconnect_bus()
@@ -114,12 +122,16 @@ func setup(
 	_substrates = substrates
 	_catalog = catalog
 	_tuning = tuning if tuning != null else FishSwimTuning.load_default()
+	_items = items if items != null else ItemCatalogSource.new()
 	_model.fish_added.connect(_on_fish_added)
 	_model.fish_removed.connect(_on_fish_removed)
 	_model.fish_changed.connect(_on_fish_changed)
 	_model.tank_changed.connect(_on_tank_changed)
 	_model.substrate_changed.connect(_on_substrate_changed)
 	_model.heightmap_changed.connect(_on_heightmap_changed)
+	_model.item_added.connect(_on_items_changed)
+	_model.item_changed.connect(_on_items_changed)
+	_model.item_removed.connect(_on_items_changed)
 	_model.model_reset.connect(_rebuild)
 	EventBus.fish_pause_requested.connect(_on_pause_requested)
 	EventBus.fish_override_requested.connect(_on_override_requested)
@@ -178,6 +190,17 @@ func get_extents(uid: String) -> FishExtents:
 	return _scaled_extents(species)
 
 
+## The placed items as the simulation sees them (empty while the tank is unknown). Read-only.
+func get_obstacles() -> FishSwimObstacles:
+	return FishSwimObstacles.new() if _world == null else _world.obstacles
+
+
+## True while the recovery ease guides the fish (false for an unknown uid). Read-only.
+func is_recovering(uid: String) -> bool:
+	var track: _Track = _tracks.get(uid)
+	return track != null and track.state != null and track.state.recovering
+
+
 ## The entries that show no fish (uid to developer text), as a copy.
 func get_skipped() -> Dictionary[String, String]:
 	return _skipped.duplicate()
@@ -197,6 +220,9 @@ func _disconnect_model() -> void:
 	_model.tank_changed.disconnect(_on_tank_changed)
 	_model.substrate_changed.disconnect(_on_substrate_changed)
 	_model.heightmap_changed.disconnect(_on_heightmap_changed)
+	_model.item_added.disconnect(_on_items_changed)
+	_model.item_changed.disconnect(_on_items_changed)
+	_model.item_removed.disconnect(_on_items_changed)
 	_model.model_reset.disconnect(_rebuild)
 
 
@@ -305,6 +331,24 @@ func _on_heightmap_changed(_region: Rect2i) -> void:
 	refreshed.emit()
 
 
+## An item was added, moved, turned or deleted (also by undo and redo): the simulation gets the new
+## boxes unless nothing about their shape changed (a recolour).
+func _on_items_changed(_uid: String, _index: int) -> void:
+	if _sim != null and _world != null:
+		var fresh: FishSwimObstacles = _build_obstacles(_world.surface_at)
+		if not fresh.same_shape(_world.obstacles):
+			_sim.set_obstacles(fresh)
+	refreshed.emit()
+
+
+## The boxes of the items of the model standing on the bed `surface_at`; the item catalog is only
+## read when there is an item.
+func _build_obstacles(surface_at: Callable) -> FishSwimObstacles:
+	if _model.get_item_count() == 0:
+		return FishSwimObstacles.new()
+	return FishSwimObstacles.from_items(_model.get_items(), _items.get_catalog(), surface_at)
+
+
 func _on_pause_requested(paused: bool) -> void:
 	_paused = paused
 	if _sim != null:
@@ -345,6 +389,7 @@ func _make_world() -> FishSwimWorld:
 		substrate, _model.get_heightmap(), _model.get_heightmap_size(), tank.interior_size_m
 	)
 	made.grain_allowance_m = SubstrateSurface.top_allowance(substrate)
+	made.obstacles = _build_obstacles(made.surface_at)
 	return made
 
 

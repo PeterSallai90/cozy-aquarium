@@ -34,4 +34,22 @@ view_radius_bl = 6.0
 script = ExtResource("1_tuning")
 cruise_speed_fraction = 0.6
 dart_speed_fraction = 0.9
+item_radius_ratio = 0.3
+item_vertical_radius_ratio = 0.3
+item_vertical_radius_ratio_by_species = Dictionary[StringName, float]({
+&"angelfish": 0.5
+})
+item_gate_ratio = 0.95
+item_creep_fraction = 0.25
+item_creep_zone_factor = 3.0
+item_hold_weight = 5.0
+item_avoid_reach_bl = 0.75
+item_avoid_weight = 2.0
+item_around_weight = 1.0
+item_around_hold_s = 1.0
+item_climb_weight = 1.0
+item_tight_margin_m = 0.001
+item_escape_depth_ratio = 0.05
+recovery_search_m = 1.0
+unstick_target_tries = 8
 group_styles = Array[ExtResource("2_style")]([SubResource("Resource_unset"), SubResource("Resource_solitary"), SubResource("Resource_tight"), SubResource("Resource_loose"), SubResource("Resource_foraging")])

@@ -3,7 +3,7 @@ extends RefCounted
 ## Where a fish may be (ADR 0015 rule 4), static and pure. Horizontally the hard limit is the glass
 ## minus the horizontal radius of the fish. Vertically it is FishZones: the hard limits (bed plus
 ## extent and clearance, water line minus extent) and the species band at (x, z), with the depth
-## preference applied. #168 adds item obstacles here.
+## preference applied. Items are in FishSwimObstacles and FishSwimFree (#168).
 
 
 ## The vertical limits at one (x, z); filled by vertical() so the simulation can reuse one object.
@@ -60,8 +60,28 @@ static func is_outside(
 
 
 ## The nearest point that is valid for a fish: x and z clamped to the glass limits shrunk by
-## `wall_margin_m`, the height moved into the band (shrunk by `inset_m`) at that (x, z).
+## `wall_margin_m`, the height moved into the band (shrunk by `inset_m`) at that (x, z). With
+## items in the world the point is also free of them (FishSwimFree, ADR 0016 rule 5): not inside
+## any box, and with `clear` also outside every grown footprint it cannot pass over; the straight
+## path to it crosses no box except the ones that contain `at`. `tuning` null ignores the items.
 static func nearest_valid(
+	world: FishSwimWorld,
+	params: FishSwimParams,
+	at: Vector3,
+	wall_margin_m: float,
+	inset_m: float,
+	scratch: Vertical,
+	tuning: FishSwimTuning = null,
+	clear: bool = false
+) -> Vector3:
+	var base: Vector3 = clamp_to_limits(world, params, at, wall_margin_m, inset_m, scratch)
+	if tuning == null or world.obstacles.is_empty():
+		return base
+	return FishSwimFree.nearest(world, params, tuning, at, base, scratch, clear)
+
+
+## The glass and band clamp of `at` (what nearest_valid returns without items).
+static func clamp_to_limits(
 	world: FishSwimWorld,
 	params: FishSwimParams,
 	at: Vector3,
@@ -81,3 +101,52 @@ static func nearest_valid(
 		low += inset_m
 		high -= inset_m
 	return Vector3(x, clampf(at.y, low, high), z)
+
+
+## The glass ahead of a fish: x is the distance to travel before it must stop (INF when nothing is
+## ahead), y and z the horizontal direction of travel. A fish flush with the glass whose heading
+## points only slightly into it glides along the glass: that part of its motion is dropped instead
+## of the fish being held still by the sign of a rounding error.
+static func glass_brake(
+	from: Vector3, dx: float, dz: float, limit: Vector2, slack: float, glide: float
+) -> Vector3:
+	var best: float = INF
+	if dx > 1.0e-6:
+		var gap_x: float = limit.x - from.x
+		if gap_x <= 0.0 and dx <= glide:
+			dx = 0.0
+		else:
+			best = (gap_x + slack) / dx
+	elif dx < -1.0e-6:
+		var gap_x: float = limit.x + from.x
+		if gap_x <= 0.0 and dx >= -glide:
+			dx = 0.0
+		else:
+			best = (gap_x + slack) / -dx
+	if dz > 1.0e-6:
+		var gap_z: float = limit.y - from.z
+		if gap_z <= 0.0 and dz <= glide:
+			dz = 0.0
+		else:
+			best = minf(best, (gap_z + slack) / dz)
+	elif dz < -1.0e-6:
+		var gap_z: float = limit.y + from.z
+		if gap_z <= 0.0 and dz >= -glide:
+			dz = 0.0
+		else:
+			best = minf(best, (gap_z + slack) / -dz)
+	return Vector3(best, dx, dz)
+
+
+## The distance along a horizontal direction to the glass limits (`half` is the soft box).
+static func free_along(from: Vector3, dx: float, dz: float, half: Vector2, slack: float) -> float:
+	var best: float = INF
+	if dx > 1.0e-6:
+		best = (half.x - from.x + slack) / dx
+	elif dx < -1.0e-6:
+		best = (-half.x - from.x - slack) / dx
+	if dz > 1.0e-6:
+		best = minf(best, (half.y - from.z + slack) / dz)
+	elif dz < -1.0e-6:
+		best = minf(best, (-half.y - from.z - slack) / dz)
+	return best

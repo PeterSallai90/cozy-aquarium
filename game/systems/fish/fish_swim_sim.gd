@@ -10,8 +10,11 @@ extends RefCounted
 ## resort. The states are idle (hover), cruise (wander with school forces), dart (a short burst)
 ## and override (seek a target, the seam for feeding). A fish outside its limits after a world
 ## change is guided back by the recovery ease (begin_recovery), which is also the seam for items
-## placed over a fish (#168). step() splits a delta into equal substeps of at most max_substep_s,
-## so any frame rate gives the same trajectory and a hitch never breaks a cap.
+## placed over a fish (#168). Placed items (set_obstacles, ADR 0016) are solid boxes: the steering
+## keeps the avoidance radius away from them, goes over the low ones and round the rest, targets
+## are free and in sight, and the recovery ease also guides a fish out of an item that landed on it.
+## With no items none of that code runs. step() splits a delta into equal substeps of at most
+## max_substep_s, so any frame rate gives the same trajectory and a hitch never breaks a cap.
 
 const _GROUPED_FROM: int = FishSpecies.GroupStyle.TIGHT_SCHOOL
 ## Positions are 32-bit vectors, so a speed read back from a displacement carries a rounding error
@@ -34,6 +37,7 @@ var _scratch: FishSwimLimits.Vertical = FishSwimLimits.Vertical.new()
 ## The neighbour search results of the last search, by fish index.
 var _nb: FishSwimNeighbours = FishSwimNeighbours.new()
 var _goals: FishSwimGoals = null
+var _items: FishSwimItems = null
 # Constants of the current substep and of the tuning.
 var _blend: float = 0.0
 var _pitch_gain: float = 0.0
@@ -46,6 +50,7 @@ func _init(tuning: FishSwimTuning, rng: RandomNumberGenerator) -> void:
 	_tuning = tuning
 	_rng = rng
 	_goals = FishSwimGoals.new(tuning, rng)
+	_items = FishSwimItems.new(tuning)
 	_slow_from = deg_to_rad(tuning.turn_slow_from_deg)
 	_slow_inv = 1.0 / (deg_to_rad(tuning.turn_slow_to_deg) - _slow_from)
 	_slow_floor = tuning.turn_slow_floor
@@ -64,6 +69,23 @@ func set_world(world: FishSwimWorld) -> void:
 		_refresh_pin(fish)
 		if not fish.recovering and _must_recover(fish):
 			begin_recovery(fish.uid)
+		_items.refresh(_world, fish)
+		_goals.refresh_override(fish, _world)
+
+
+## Gives the simulation the placed items of its tank (ADR 0016): the steering sees them from the
+## next step, and every fish whose centre is inside a box starts the recovery ease now. Draws no
+## random number and keeps the neighbour clock.
+func set_obstacles(obstacles: FishSwimObstacles) -> void:
+	if _world == null:
+		return
+	_world.obstacles = obstacles if obstacles != null else FishSwimObstacles.new()
+	for fish: FishSwimMember in _fish:
+		fish.around_sign.clear()
+		fish.around_until.clear()
+		if not fish.recovering and not _world.obstacles.containing(fish.position).is_empty():
+			begin_recovery(fish.uid)
+		_items.refresh(_world, fish)
 		_goals.refresh_override(fish, _world)
 
 
@@ -89,6 +111,10 @@ func add_fish(uid: String, params: FishSwimParams, rest_pose: FishRestPose.Pose)
 		_start_cruise(fish)
 	fish.mode_left *= _rng.randf()
 	_write_state(fish, Vector3.ZERO)
+	if _world != null and not _world.obstacles.is_empty():
+		if not _world.obstacles.containing(fish.position).is_empty():
+			begin_recovery(uid)
+		_items.refresh(_world, fish)
 
 
 func remove_fish(uid: String) -> void:
@@ -180,7 +206,13 @@ func begin_recovery(uid: String) -> void:
 		return
 	var params: FishSwimParams = fish.params
 	var goal: Vector3 = FishSwimLimits.nearest_valid(
-		_world, params, fish.position, _tuning.wall_margin_m, _tuning.band_inset_m, _scratch
+		_world,
+		params,
+		fish.position,
+		_tuning.wall_margin_m,
+		_tuning.band_inset_m,
+		_scratch,
+		_tuning
 	)
 	var length: float = fish.position.distance_to(goal)
 	if length < 1.0e-5:
@@ -190,6 +222,7 @@ func begin_recovery(uid: String) -> void:
 	fish.recovering = true
 	fish.rec_from = fish.position
 	fish.rec_to = goal
+	fish.state.recovery_target = goal
 	fish.rec_len = length
 	fish.rec_dir = (goal - fish.position) / length
 	var plan: Vector2 = FishSwimRecovery.plan(length, cap, ramp, _tuning.recovery_max_s)
@@ -214,6 +247,7 @@ func step(delta: float) -> void:
 
 
 func _substep(h: float) -> void:
+	_items.clock += h
 	_blend = 1.0 - exp(-h / _tuning.steer_smooth_s)
 	_pitch_gain = h / _tuning.pitch_response_s
 	if not _paused:
@@ -280,6 +314,13 @@ func _update(f: FishSwimMember, h: float) -> void:
 		_:
 			seek = false
 			base_speed = p.idle_drift_m_s
+	if f.escaping and mode != FishSwimState.Mode.DART:
+		# Pressed into the grown footprint of an item: swim out to the nearest free point.
+		goal = f.escape_goal
+		base_speed = maxf(base_speed, p.cruise_speed_m_s)
+		seek = true
+		catching_up = false
+		overriding = false
 	var want: Vector3 = Vector3.ZERO
 	if seek:
 		var off: Vector3 = goal - pos
@@ -295,7 +336,7 @@ func _update(f: FishSwimMember, h: float) -> void:
 				var inward: Vector2 = -Vector2(pos.x, pos.z).normalized() * t.arrival_turn_weight
 				want.x = inward.x
 				want.z = inward.y
-		if mode == FishSwimState.Mode.CRUISE and not catching_up:
+		if mode == FishSwimState.Mode.CRUISE and not catching_up and not f.escaping:
 			want += _school_force(f, i, pos)
 	var push: Vector3 = _nb.sep[i].limit_length(t.separation_force_cap) * t.separation_weight
 	push += _nb.avd[i].limit_length(t.avoid_force_cap) * t.avoid_weight
@@ -327,6 +368,8 @@ func _update(f: FishSwimMember, h: float) -> void:
 			want.z = minf(want.z, 0.0) - minf(near_z / avoid, 1.5) * weight
 		elif pos.z + half.y - avoid < 0.0:
 			want.z = maxf(want.z, 0.0) + minf((avoid - half.y - pos.z) / avoid, 1.5) * weight
+	if not f.items.is_empty():
+		want = _items.forces(_world, f, pos, goal, want)
 	if mode != f.smooth_mode or mode == FishSwimState.Mode.DART:
 		f.smooth_mode = mode
 		f.want = want
@@ -366,7 +409,9 @@ func _update(f: FishSwimMember, h: float) -> void:
 	var cos_pitch: float = cos(f.travel_pitch)
 	var dir_x: float = sin(f.yaw) * cos_pitch
 	var dir_z: float = cos(f.yaw) * cos_pitch
-	var glass: Vector3 = _glass_brake(pos, dir_x, dir_z, f.brake)
+	var glass: Vector3 = FishSwimLimits.glass_brake(
+		pos, dir_x, dir_z, f.brake, t.brake_slack_m, t.glass_glide_sin
+	)
 	var free: float = glass.x
 	dir_x = glass.y
 	dir_z = glass.z
@@ -379,7 +424,15 @@ func _update(f: FishSwimMember, h: float) -> void:
 	var clear_speed: float = _nb.clear[i]
 	if _nb.touching[i] == 0:
 		clear_speed = maxf(clear_speed, give_way * t.give_way_fraction * p.cruise_speed_m_s)
-	wanted_speed = minf(wanted_speed, minf(wall_speed, clear_speed))
+	var item_speed: float = INF
+	if not f.items.is_empty():
+		item_speed = (
+			sqrt(2.0 * p.accel_max * maxf(_items.free_ahead(_world, f, pos, dir_x, dir_z), 0.0))
+			* t.brake_safety
+		)
+	if not f.items.is_empty():
+		wanted_speed = minf(wanted_speed, _items.creep_cap(_world, f, pos))
+	wanted_speed = minf(wanted_speed, minf(minf(wall_speed, item_speed), clear_speed))
 	var accel_step: float = p.accel_max * h
 	f.speed = maxf(f.speed + clampf(wanted_speed - f.speed, -accel_step, accel_step), 0.0)
 	var biased: bool = mode == FishSwimState.Mode.IDLE or mode == FishSwimState.Mode.CRUISE
@@ -402,6 +455,11 @@ func _update_pinned(f: FishSwimMember, h: float) -> void:
 		var radius: float = t.pinned_drift_m * sqrt(_rng.randf())
 		f.drift_goal = f.anchor + Vector2(cos(angle), sin(angle)) * radius
 		f.drift_left = t.pinned_drift_period_s * (0.5 + _rng.randf())
+		if not _world.obstacles.is_empty():
+			# A drift goal in the clearance of an item is skipped: the fish stays at its anchor.
+			var spot: Vector3 = Vector3(f.drift_goal.x, f.position.y, f.drift_goal.y)
+			if _world.obstacles.blocking(spot, p.item_radius_m, p.item_radius_v_m) >= 0:
+				f.drift_goal = f.anchor
 	var off: Vector2 = f.drift_goal - Vector2(f.position.x, f.position.z)
 	var gap: float = off.length()
 	var wanted_speed: float = minf(p.idle_drift_m_s, gap * t.arrive_gain_per_s)
@@ -491,7 +549,12 @@ func _try_dart(f: FishSwimMember) -> void:
 	for k: int in range(0, t.dart_angle_steps + 1):
 		for direction: float in [side, -side]:
 			var yaw: float = f.yaw + direction * k * step_angle
-			if _free_along(f.position, sin(yaw), cos(yaw), half) >= need:
+			var free: float = FishSwimLimits.free_along(
+				f.position, sin(yaw), cos(yaw), half, t.brake_slack_m
+			)
+			if not f.items.is_empty():
+				free = minf(free, _items.free_ahead(_world, f, f.position, sin(yaw), cos(yaw)))
+			if free >= need:
 				chosen = yaw
 				break
 		if chosen != INF:
@@ -509,7 +572,9 @@ func _try_dart(f: FishSwimMember) -> void:
 	f.state.darts_started += 1
 
 
-## The stuck rule: a fish that intends to move but stays slow picks a new target.
+## The stuck rule: a fish that intends to move but stays slow picks a new target. With items the
+## target is free and in sight (a bounded number of draws, then a fallback away from the items), so
+## it is never in the gap or behind the item that holds the fish.
 func _unstick(f: FishSwimMember) -> void:
 	var half: Vector2 = f.soft
 	f.low_time = 0.0
@@ -517,8 +582,14 @@ func _unstick(f: FishSwimMember) -> void:
 		var hop: float = _tuning.detour_radius_bl * f.params.body_length_m
 		var goal: Vector3 = f.override_goal
 		# A fish that is as close to its override goal as the glass lets it get has arrived; it
-		# stays there instead of hopping around the goal.
-		if _flat_distance(f.position, goal) < f.params.body_length_m * _tuning.detour_radius_bl:
+		# stays there instead of hopping around the goal. With items in the tank the rule is the plain
+		# one (a fish never waits more than the stuck time), and so it is when the goal was moved
+		# out of the items.
+		if (
+			not f.override_blocked
+			and _world.obstacles.is_empty()
+			and _flat_distance(f.position, goal) < f.params.body_length_m * _tuning.detour_radius_bl
+		):
 			return
 		var shift_x: float = sin(f.yaw) * hop
 		var shift_z: float = cos(f.yaw) * hop
@@ -527,7 +598,10 @@ func _unstick(f: FishSwimMember) -> void:
 			shift_x = -shift_x
 		if absf(goal.z + shift_z) > half.y:
 			shift_z = -shift_z
-		f.target = goal + Vector3(shift_x, 0.0, shift_z)
+		var hopped: Vector3 = goal + Vector3(shift_x, 0.0, shift_z)
+		if not _world.obstacles.is_empty():
+			hopped = _items.free_hop(_world, f, goal, hopped, hop, _rng)
+		f.target = hopped
 		f.detour_left = _tuning.detour_s
 	elif f.mode == FishSwimState.Mode.DART:
 		f.mode = f.resume_mode
@@ -554,9 +628,25 @@ func _pick_target(f: FishSwimMember) -> void:
 		var jitter: float = maxf(p.spacing_m, p.body_length_m)
 		var offset: Vector3 = Vector3(_rng.randf_range(-1.0, 1.0), 0.0, _rng.randf_range(-1.0, 1.0))
 		var shifted: Vector3 = mate.target + offset * jitter
-		f.target = _goals.inside(f, shifted.x, shifted.z, soft, shifted.y, false, _world)
+		var followed: Vector3 = _goals.inside(
+			f, shifted.x, shifted.z, soft, shifted.y, false, _world
+		)
+		if _world.obstacles.is_empty():
+			f.target = followed
+			return
+		if _items.target_ok(_world, f, followed):
+			f.target = _items.checked
+			return
+	var first: Vector3 = _goals.random(f, soft, _world)
+	if _world.obstacles.is_empty():
+		f.target = first
 		return
-	f.target = _goals.random(f, soft, _world)
+	for attempt: int in _tuning.unstick_target_tries:
+		var drawn: Vector3 = first if attempt == 0 else _goals.random(f, soft, _world)
+		if _items.target_ok(_world, f, drawn):
+			f.target = _items.checked
+			return
+	f.target = _items.fallback(_world, f, first)
 
 
 # --- steering helpers ---
@@ -622,56 +712,6 @@ func _steer_pitch(f: FishSwimMember, p: FishSwimParams, wanted: float, h: float)
 	f.travel_pitch = clampf(f.travel_pitch + change, -p.pitch_limit, p.pitch_limit)
 
 
-## The glass ahead of a fish: x is the distance to travel before it must stop (INF when nothing is
-## ahead), y and z the horizontal direction of travel. A fish flush with the glass whose heading
-## points only slightly into it glides along the glass: that part of its motion is dropped instead
-## of the fish being held still by the sign of a rounding error.
-func _glass_brake(from: Vector3, dx: float, dz: float, limit: Vector2) -> Vector3:
-	var slack: float = _tuning.brake_slack_m
-	var glide: float = _tuning.glass_glide_sin
-	var best: float = INF
-	if dx > 1.0e-6:
-		var gap_x: float = limit.x - from.x
-		if gap_x <= 0.0 and dx <= glide:
-			dx = 0.0
-		else:
-			best = (gap_x + slack) / dx
-	elif dx < -1.0e-6:
-		var gap_x: float = limit.x + from.x
-		if gap_x <= 0.0 and dx >= -glide:
-			dx = 0.0
-		else:
-			best = (gap_x + slack) / -dx
-	if dz > 1.0e-6:
-		var gap_z: float = limit.y - from.z
-		if gap_z <= 0.0 and dz <= glide:
-			dz = 0.0
-		else:
-			best = minf(best, (gap_z + slack) / dz)
-	elif dz < -1.0e-6:
-		var gap_z: float = limit.y + from.z
-		if gap_z <= 0.0 and dz >= -glide:
-			dz = 0.0
-		else:
-			best = minf(best, (gap_z + slack) / -dz)
-	return Vector3(best, dx, dz)
-
-
-## The distance along a horizontal direction to the glass limits (`half` is the soft box).
-func _free_along(from: Vector3, dx: float, dz: float, half: Vector2) -> float:
-	var slack: float = _tuning.brake_slack_m
-	var best: float = INF
-	if dx > 1.0e-6:
-		best = (half.x - from.x + slack) / dx
-	elif dx < -1.0e-6:
-		best = (-half.x - from.x - slack) / dx
-	if dz > 1.0e-6:
-		best = minf(best, (half.y - from.z + slack) / dz)
-	elif dz < -1.0e-6:
-		best = minf(best, (-half.y - from.z - slack) / dz)
-	return best
-
-
 ## The glass limits (hard) and the glass limits shrunk by the wall margin (soft) of a fish.
 func _refresh_geometry(f: FishSwimMember) -> void:
 	if _world == null:
@@ -716,6 +756,8 @@ func _clamp_position(
 	FishSwimLimits.vertical(_world, p, next.x, next.z, v)
 	if v.pinned:
 		next.y = v.hard_low
+		if not _world.obstacles.is_empty():
+			next = _items.push_out(_world, f, next, v)
 		return next
 	var low: float = v.hard_low + _EDGE_EPSILON
 	var high: float = v.hard_high - _EDGE_EPSILON
@@ -723,6 +765,8 @@ func _clamp_position(
 		low = maxf(low, minf(maxf(low, v.min_y - margin), f.position.y))
 		high = minf(high, maxf(minf(high, v.max_y + margin), f.position.y))
 	next.y = clampf(next.y, low, high)
+	if not _world.obstacles.is_empty():
+		next = _items.push_out(_world, f, next, v)
 	return next
 
 
@@ -845,6 +889,8 @@ func _recover(f: FishSwimMember, h: float) -> void:
 		f.position = f.rec_to
 		f.recovering = false
 		f.speed = 0.0
+		if f.vert.pinned:
+			f.anchor = Vector2(f.position.x, f.position.z)
 		FishSwimLimits.vertical(_world, p, f.position.x, f.position.z, f.vert)
 		if _is_outside(f):
 			begin_recovery(f.uid)
@@ -857,6 +903,8 @@ func _refresh_neighbours() -> void:
 	_nb.rebuild(_fish, _keys, _tuning)
 	for fish: FishSwimMember in _fish:
 		_refresh_ahead(fish, fish.params)
+		if not _world.obstacles.is_empty():
+			_items.refresh(_world, fish)
 
 
 ## The band a fish looks at: the tighter of the band here and the band look_ahead_s ahead.
@@ -909,6 +957,8 @@ func _refresh_pin(f: FishSwimMember) -> void:
 
 
 func _is_outside(f: FishSwimMember) -> bool:
+	if not _world.obstacles.is_empty() and not _world.obstacles.containing(f.position).is_empty():
+		return true
 	return FishSwimLimits.is_outside(
 		_world, f.params, f.position, _tuning.band_margin_m, _tuning.recovery_tolerance_m, _scratch
 	)
@@ -921,7 +971,9 @@ func _must_recover(f: FishSwimMember) -> bool:
 		return true
 	var p: FishSwimParams = f.params
 	var cp: float = cos(f.travel_pitch)
-	var free: float = _free_along(f.position, sin(f.yaw) * cp, cos(f.yaw) * cp, f.brake)
+	var free: float = FishSwimLimits.free_along(
+		f.position, sin(f.yaw) * cp, cos(f.yaw) * cp, f.brake, _tuning.brake_slack_m
+	)
 	return f.speed * f.speed > 2.0 * p.accel_max * maxf(free, 0.0)
 
 
