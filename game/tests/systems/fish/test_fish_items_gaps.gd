@@ -20,6 +20,7 @@ const FishApi := preload("res://tests/helpers/fish_api.gd")
 const Rig := preload("res://tests/helpers/fish_swim_rig.gd")
 const ItemApi := preload("res://tests/helpers/fish_item_api.gd")
 const ItemRig := preload("res://tests/helpers/fish_item_rig.gd")
+const Factory := preload("res://tests/helpers/factory.gd")
 
 const SLOW_STEP := 1.0 / 30.0
 const FAST_STEP := 1.0 / 144.0
@@ -35,16 +36,23 @@ const WIDE := 1.25
 const POCKET_S := 60.0
 ## Fixed gaps in cm and who passes at the default ratios; the columns are the species in the order
 ## neon tetra, bronze corydoras, angelfish (looked up by COLUMN, never by FishApi.IDS order).
+## The needs at the default ratios (BA decision after the owner playtest of #172).
+const NEEDS_M: Dictionary[StringName, float] = {
+	FishApi.NEON: 0.015,
+	FishApi.CORY: 0.0275,
+	FishApi.ANGEL: 0.0432,
+}
+const AMPHORA_HALF_LENGTH_M := 0.045
 const COLUMN: Dictionary[StringName, int] = {
 	FishApi.NEON: 1,
 	FishApi.CORY: 2,
 	FishApi.ANGEL: 3,
 }
 const TABLE: Array[Array] = [
-	[1.5, false, false, false],
-	[2.5, true, false, false],
-	[5.0, true, true, false],
-	[9.0, true, true, true],
+	[1.2, false, false, false],
+	[2.0, true, false, false],
+	[3.45, true, true, false],
+	[5.4, true, true, true],
 ]
 
 
@@ -59,9 +67,9 @@ func _half_length() -> float:
 
 ## The start and the target x of a species: 30 cm before the mouth and beyond the far end, inside
 ## the glass limit.
-func _ends(setup: Rig.Setup) -> Vector2:
+func _ends(setup: Rig.Setup, half_length: float = -1.0) -> Vector2:
 	var limit: float = 0.5 - float(setup.members[0].extents.get("horizontal_radius_m")) - GLASS_GAP
-	var reach: float = _half_length() + ItemRig.GAP_FAR_M
+	var reach: float = (_half_length() if half_length < 0.0 else half_length) + ItemRig.GAP_FAR_M
 	return Vector2(-minf(reach, limit), minf(reach, limit))
 
 
@@ -135,7 +143,9 @@ func _expect_pass(run: Dictionary, gap: float, label: String) -> void:
 		. is_greater_equal(0.0)
 	)
 	(
-		assert_bool(ItemRig.entered_gap(track, -far, far, gap / 2.0))
+		assert_bool(
+			ItemRig.entered_gap(track, -far, far, gap / 2.0, float(run.get("gap_top", INF)))
+		)
 		. override_failure_message("%s: the fish did not go through the gap" % label)
 		. is_true()
 	)
@@ -152,7 +162,9 @@ func _expect_turn_back(run: Dictionary, gap: float, label: String) -> void:
 	var member: Rig.Member = run["member"]
 	var target: Vector3 = run["target"]
 	(
-		assert_bool(ItemRig.entered_gap(track, -far, far, gap / 2.0))
+		assert_bool(
+			ItemRig.entered_gap(track, -far, far, gap / 2.0, float(run.get("gap_top", INF)))
+		)
 		. override_failure_message("%s: the fish entered the gap of %.1f cm" % [label, gap * 100.0])
 		. is_false()
 	)
@@ -231,10 +243,16 @@ func test_168_the_need_is_two_horizontal_radii_of_the_adult_length_per_species()
 				. is_true()
 			)
 			return
+		var ratio: float = ItemApi.horizontal_ratio(Api.tuning(), id)
 		(
 			assert_float(ItemRig.need(member))
 			. override_failure_message("%s: need is 2 x ratio x adult length" % id)
-			. is_equal_approx(2.0 * 0.3 * member.length_m, 1e-9)
+			. is_equal_approx(2.0 * ratio * member.length_m, 1e-9)
+		)
+		(
+			assert_float(ItemRig.need(member))
+			. override_failure_message("%s: need at the default ratios, in metres" % id)
+			. is_equal_approx(NEEDS_M[id], 1e-9)
 		)
 
 
@@ -545,3 +563,92 @@ func test_168_a_gap_of_0_95_x_the_need_still_turns_the_fish_back_and_it_goes_rou
 			0.0
 		)
 		_expect_turn_back(_channel(id, gap, Rig.STEP, TURN_BACK_S), gap, "0.95 x need, %s" % id)
+
+
+## Two catalog clay amphoras (9 x 8 cm, 14 cm high, scale 1) side by side along z with `gap` between
+## their facing faces, and an angelfish sent along x through the gap to a target beyond them: the
+## owner's report of #172 (the angelfish stayed turning in front of two amphoras).
+func _amphora_run(gap: float, seconds: float, tall: bool = false) -> Dictionary:
+	var probe: Rig.Setup = ItemRig.open_one(FishApi.ANGEL, 0.0, 0.0)
+	if probe == null:
+		assert_bool(false).override_failure_message("the steering classes are missing").is_true()
+		return {}
+	var ends: Vector2 = _ends(probe, AMPHORA_HALF_LENGTH_M)
+	var setup: Rig.Setup = ItemRig.open_one(FishApi.ANGEL, ends.x, 0.0)
+	var member: Rig.Member = setup.members[0]
+	var definition: ItemDefinition = ItemRig.catalog().get_definition(ItemRig.AMPHORA)
+	var offset: float = gap / 2.0 + definition.footprint_cm.z / 200.0
+	var obstacles: Array = []
+	var boxes: Array[ItemRig.Box] = []
+	for index: int in 2:
+		var z: float = offset if index == 1 else -offset
+		var item: PlacedItem = Factory.item(
+			"d200000%d" % index, ItemRig.AMPHORA, Vector3(0.0, 0.0, z), 0.0, 1.0
+		)
+		if tall:
+			# The same footprint at water-line height: the fish cannot swim over it.
+			boxes.append(
+				ItemRig.water_box(item.uid, ItemRig.AMPHORA, 0.0, z, 0.0, setup.water_line)
+			)
+			obstacles.append(boxes[index].obstacle())
+		else:
+			var base: float = float(setup.surface.call(0.0, z))
+			obstacles.append(ItemApi.from_item(item, definition, base))
+			boxes.append(ItemRig.item_box(item, setup.surface))
+	ItemApi.set_obstacles(setup.sim, ItemApi.set_of(obstacles))
+	var target: Vector3 = Vector3(ends.y, ItemRig.height_in_band(setup, member, ends.y, 0.0), 0.0)
+	var track: ItemRig.Track = ItemRig.follow(setup, target, seconds)
+	return {
+		"track": track,
+		"boxes": boxes,
+		"member": member,
+		"far": AMPHORA_HALF_LENGTH_M,
+		"target": target,
+		"gap_top": boxes[0].top,
+	}
+
+
+func _angel_gap(factor: float) -> float:
+	var member: Rig.Member = Rig.member_of(FishApi.ANGEL, Rig.uids(1)[0])
+	if member == null:
+		assert_bool(false).override_failure_message("the steering classes are missing").is_true()
+		return -1.0
+	return ItemRig.need(member) * factor
+
+
+## The owner's report with the real amphoras (14 cm): the angelfish band is above them, so it may
+## swim over or round; it must never stall or circle in front of them and must reach the target.
+func test_168_an_angelfish_is_not_stuck_in_front_of_two_amphoras_with_a_gap_under_its_need(
+) -> void:
+	if not _available():
+		return
+	var gap: float = _angel_gap(NARROW)
+	if gap > 0.0:
+		_expect_turn_back(_amphora_run(gap, TURN_BACK_S), gap, "angelfish, amphoras, 0.8 x need")
+
+
+func test_168_an_angelfish_is_not_stuck_in_front_of_two_amphoras_with_a_gap_of_1_1_x_its_need(
+) -> void:
+	if not _available():
+		return
+	var gap: float = _angel_gap(1.1)
+	if gap > 0.0:
+		_expect_turn_back(_amphora_run(gap, TURN_BACK_S), gap, "angelfish, amphoras, 1.1 x need")
+
+
+## The same footprints at water-line height, so the fish cannot swim over them.
+func test_168_an_angelfish_goes_round_two_water_line_amphoras_with_a_gap_under_its_need() -> void:
+	if not _available():
+		return
+	var gap: float = _angel_gap(NARROW)
+	if gap > 0.0:
+		_expect_turn_back(_amphora_run(gap, TURN_BACK_S, true), gap, "angelfish, tall, 0.8 x need")
+
+
+func test_168_an_angelfish_swims_through_two_water_line_amphoras_with_a_gap_of_1_1_x_its_need(
+) -> void:
+	if not _available():
+		return
+	var gap: float = _angel_gap(1.1)
+	if gap > 0.0:
+		_expect_pass(_amphora_run(gap, RUN_S, true), gap, "angelfish, tall, 1.1 x need")

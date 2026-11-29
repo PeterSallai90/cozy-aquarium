@@ -99,7 +99,9 @@ func test_168_the_radii_are_the_ratios_times_the_adult_length_without_a_new_spec
 		assert_bool(false).override_failure_message("the steering classes are missing").is_true()
 		return
 	var member: Rig.Member = probe.members[0]
-	assert_float(ItemRig.radius_h(member)).is_equal_approx(0.3 * member.length_m, 1e-9)
+	assert_float(ItemRig.radius_h(member)).is_equal_approx(
+		ItemApi.ANGEL_HORIZONTAL_RATIO * member.length_m, 1e-9
+	)
 	assert_float(ItemRig.radius_v(member)).is_equal_approx(0.5 * member.length_m, 1e-9)
 
 
@@ -130,3 +132,20 @@ func test_168_the_steering_params_carry_the_two_radii_of_the_species() -> void:
 		assert_float(float(vertical)).override_failure_message("%s vertical" % id).is_equal_approx(
 			ItemRig.radius_v(member), 1e-9
 		)
+
+
+func test_168_the_angelfish_has_the_horizontal_ratio_of_0_18_and_the_others_use_0_25() -> void:
+	var tuning: Resource = _tuning()
+	if tuning == null:
+		return
+	var by_species: Variant = tuning.get("item_horizontal_radius_ratio_by_species")
+	(
+		assert_bool(by_species is Dictionary)
+		. override_failure_message("item_horizontal_radius_ratio_by_species is missing")
+		. is_true()
+	)
+	if not by_species is Dictionary:
+		return
+	assert_float(ItemApi.horizontal_ratio(tuning, FishApi.ANGEL)).is_equal_approx(0.18, 1e-9)
+	assert_float(ItemApi.horizontal_ratio(tuning, FishApi.NEON)).is_equal_approx(0.25, 1e-9)
+	assert_float(ItemApi.horizontal_ratio(tuning, FishApi.CORY)).is_equal_approx(0.25, 1e-9)

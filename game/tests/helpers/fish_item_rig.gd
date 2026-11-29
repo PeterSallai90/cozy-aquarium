@@ -204,7 +204,7 @@ static func route_problem(
 
 
 static func radius_h(member: Rig.Member) -> float:
-	return ItemApi.tuning_number(Api.tuning(), "item_radius_ratio") * member.length_m
+	return ItemApi.horizontal_ratio(Api.tuning(), member.species_id) * member.length_m
 
 
 static func radius_v(member: Rig.Member) -> float:
@@ -363,10 +363,12 @@ static func reached_x(track: Track, x: float) -> float:
 
 
 ## The centre enters the gap of a channel: between `from_x` and `to_x` and closer than `half` to
-## the axis (z = 0).
-static func entered_gap(track: Track, from_x: float, to_x: float, half: float) -> bool:
+## the axis (z = 0) and below `below_y` (a fish above the items is passing over, not through).
+static func entered_gap(
+	track: Track, from_x: float, to_x: float, half: float, below_y: float = INF
+) -> bool:
 	for point: Vector3 in track.pos:
-		if point.x > from_x and point.x < to_x and absf(point.z) < half:
+		if point.x > from_x and point.x < to_x and absf(point.z) < half and point.y < below_y:
 			return true
 	return false
 

@@ -27,7 +27,7 @@ const VIEW_PATH := "res://scenes/tank/fish/fish_view.gd"
 const MISSING_NUMBER := -999.0
 ## The new FishSwimTuning properties of the plan (section 3) and their defaults.
 const TUNING_DEFAULTS: Dictionary[String, float] = {
-	"item_radius_ratio": 0.3,
+	"item_radius_ratio": 0.25,
 	"item_vertical_radius_ratio": 0.3,
 	"item_avoid_reach_bl": 0.75,
 	"item_avoid_weight": 2.0,
@@ -47,6 +47,7 @@ const TUNING_DEFAULTS: Dictionary[String, float] = {
 	"item_escape_depth_ratio": 0.05,
 }
 const ANGEL_VERTICAL_RATIO := 0.5
+const ANGEL_HORIZONTAL_RATIO := 0.18
 
 
 static func script_of(path: String) -> GDScript:
@@ -145,6 +146,15 @@ static func vertical_ratio(tuning: Resource, species_id: StringName) -> float:
 	if by_species is Dictionary and (by_species as Dictionary).has(species_id):
 		return float((by_species as Dictionary)[species_id])
 	return tuning_number(tuning, "item_vertical_radius_ratio")
+
+
+## The horizontal avoidance ratio of a species: its entry of the per-species dictionary, else the
+## default ratio (BA decision after the owner playtest of #172).
+static func horizontal_ratio(tuning: Resource, species_id: StringName) -> float:
+	var by_species: Variant = tuning.get("item_horizontal_radius_ratio_by_species")
+	if by_species is Dictionary and (by_species as Dictionary).has(species_id):
+		return float((by_species as Dictionary)[species_id])
+	return tuning_number(tuning, "item_radius_ratio")
 
 
 static func set_obstacles(sim: Object, obstacles: Object) -> void:
