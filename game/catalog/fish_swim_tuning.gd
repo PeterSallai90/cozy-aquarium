@@ -205,7 +205,7 @@ var item_vertical_radius_ratio_by_species: Dictionary[StringName, float] = {&"an
 ## A chosen side of an item is kept this long, so a fish does not flip between sides.
 @export var item_around_hold_s: float = 1.0
 ## Upward wish of a fish below the clearance height of a low item it may pass over.
-@export var item_climb_weight: float = 1.0
+@export var item_climb_weight: float = 3.0
 ## Distance outside a box of the tight tier of the recovery target search (metres); also the
 ## step to which distances are snapped when the free-point search breaks ties (nearest to the fish).
 @export var item_tight_margin_m: float = 0.001

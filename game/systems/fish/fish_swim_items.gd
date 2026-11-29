@@ -56,7 +56,9 @@ func refresh(world: FishSwimWorld, f: FishSwimMember) -> void:
 		var aim: Vector3 = f.target
 		if f.has_override and f.detour_left <= 0.0:
 			aim = f.override_goal
-		f.goal_blocked = obstacles.segment_blocked(pos, aim, gate, p.item_radius_v_m, tolerance)
+		f.goal_blocked = obstacles.segment_blocked(
+			pos, aim, gate, p.item_radius_v_m, tolerance, passable_mask(world, p)
+		)
 	if not f.escaping:
 		return
 	if (
@@ -73,6 +75,14 @@ func refresh(world: FishSwimWorld, f: FishSwimMember) -> void:
 		return
 	f.escape_goal = goal
 	f.escape_from = pos
+
+
+## 1 for every item of the world the fish may swim over, 0 for the others.
+func passable_mask(world: FishSwimWorld, p: FishSwimParams) -> PackedByteArray:
+	var mask: PackedByteArray = PackedByteArray()
+	for index: int in world.obstacles.size():
+		mask.append(1 if passable(world, p, world.obstacles.get_at(index)) else 0)
+	return mask
 
 
 ## True when the fish may swim over the item: its top plus the vertical radius is within the band
@@ -226,7 +236,7 @@ func creep_cap(world: FishSwimWorld, f: FishSwimMember, pos: Vector3) -> float:
 	for k: int in f.items.size():
 		var item: FishSwimObstacle = world.obstacles.get_at(f.items[k])
 		var can_pass: bool = f.item_pass[k] == 1
-		if weight(p, item, can_pass, pos.y) <= 0.0 or is_deep(f, item, plan, can_pass):
+		if can_pass or weight(p, item, can_pass, pos.y) <= 0.0 or is_deep(f, item, plan, can_pass):
 			continue
 		var share: float = clampf((item.plan_distance(plan) - p.item_radius_m) / reach, 0.0, 1.0)
 		cap = minf(cap, p.top_speed_m_s * lerpf(_tuning.item_creep_fraction, 1.0, share))
@@ -252,8 +262,11 @@ func free_ahead(
 		var can_pass: bool = f.item_pass[k] == 1
 		if weight(p, item, can_pass, from.y) <= 0.0:
 			continue
-		if is_deep(f, item, plan, can_pass):
-			# On its way out of the clearance: only the box itself stops the fish.
+		if can_pass or is_deep(f, item, plan, can_pass):
+			# A low item the fish climbs over, or one it is leaving: only the box itself stops it
+			# (a fish above its top is never stopped by it).
+			if from.y > item.top_m:
+				continue
 			var margin: float = _tuning.item_tight_margin_m
 			best = minf(best, item.brake_distance(plan, dir, margin, 0.0))
 			continue
@@ -285,7 +298,9 @@ func target_ok(world: FishSwimWorld, f: FishSwimMember, target: Vector3) -> bool
 		return false
 	var gate: float = p.item_radius_m * _tuning.item_gate_ratio
 	var tolerance: float = p.item_radius_m * _tuning.item_escape_depth_ratio
-	if obstacles.segment_blocked(f.position, lifted, gate, p.item_radius_v_m, tolerance):
+	if obstacles.segment_blocked(
+		f.position, lifted, gate, p.item_radius_v_m, tolerance, passable_mask(world, p)
+	):
 		return false
 	checked = lifted
 	return true

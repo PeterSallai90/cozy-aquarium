@@ -14,7 +14,8 @@ bed, the band and other fish, and named #168 as the issue that adds placed items
 obstacles to `FishSwimLimits` and the stuck rule, and reuses `begin_recovery`". The BA decisions
 on #168 fix the behaviour: an item is a 3D box (the #33 footprint rectangle, `footprint_cm` x and
 z times `scale`, rotated by `rotation_y`, from the bed up to `footprint_cm.y` times `scale`); a
-fish is its centre point plus an avoidance radius (0.25 x adult length horizontally, 0.18 for the angelfish, 0.3 or 0.5 x
+fish is its centre point plus an avoidance radius (0.25 x adult length horizontally, 0.18 for the
+angelfish, 0.3 or 0.5 x
 length vertically); "inside" is the centre in the box; an item placed over a fish uses the one
 recovery ease of #35; the recovery target must not cross a second item, and in the sealed case
 the fish takes the path that crosses the fewest items for at most 2 s (owner decision, "Pass
@@ -142,3 +143,9 @@ The steering terms of rule 4 were tuned against the tests; the final shape, all 
 - **Arrival exception.** An override goal that had to be moved out of the items
   (`override_blocked`) does not get the #35 arrival exemption of the stuck rule: the fish is not
   at its real goal, so it hops like any stuck fish.
+- **Items the fish passes over.** Line of sight (`segment_blocked`, hence `goal_blocked` and the
+  target filter) skips every item whose top plus the vertical radius is within the fish's band, as
+  rule 6 says. The braking ray and the creep cap ignore such an item too, except that a fish below
+  its top is stopped by the box itself (stop line `item_tight_margin_m`); the climb term
+  (`item_climb_weight` 3.0, enough to beat the depth pull back to the preferred height) takes the
+  fish over. Items it cannot pass over still block line of sight, braking and creep.
