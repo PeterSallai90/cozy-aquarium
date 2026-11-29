@@ -108,7 +108,7 @@ static func create(
 	)
 	result.pitch_rate_max = result.turn_rate_max * tuning.pitch_rate_fraction
 	result.bias_step_per_s = result.nose_down_bias / tuning.bias_ease_s
-	result.item_radius_m = tuning.item_radius_ratio * result.body_length_m
+	result.item_radius_m = tuning.horizontal_ratio_of(species.id) * result.body_length_m
 	result.item_radius_v_m = tuning.vertical_ratio_of(species.id) * result.body_length_m
 	result.stop_zone_per_speed_sq = tuning.wall_slide_zone_factor / (2.0 * result.accel_max)
 	return result

@@ -14,7 +14,7 @@ bed, the band and other fish, and named #168 as the issue that adds placed items
 obstacles to `FishSwimLimits` and the stuck rule, and reuses `begin_recovery`". The BA decisions
 on #168 fix the behaviour: an item is a 3D box (the #33 footprint rectangle, `footprint_cm` x and
 z times `scale`, rotated by `rotation_y`, from the bed up to `footprint_cm.y` times `scale`); a
-fish is its centre point plus an avoidance radius (0.3 x adult length horizontally, 0.3 or 0.5 x
+fish is its centre point plus an avoidance radius (0.25 x adult length horizontally, 0.18 for the angelfish, 0.3 or 0.5 x
 length vertically); "inside" is the centre in the box; an item placed over a fish uses the one
 recovery ease of #35; the recovery target must not cross a second item, and in the sealed case
 the fish takes the path that crosses the fewest items for at most 2 s (owner decision, "Pass
@@ -134,3 +134,11 @@ The steering terms of rule 4 were tuned against the tests; the final shape, all 
 - **Creep.** Near items a fish swims at most `item_creep_fraction` of its top speed at the radius,
   rising to the full speed at the edge of the reach (`item_creep_zone_factor` times wider while the
   way to the goal is shut), so a fish held back circles close to the item.
+- **Radii (owner playtest of #172, BA decision on #168).** Horizontal avoidance radius ratio per
+  species: `item_radius_ratio` 0.25 with `item_horizontal_radius_ratio_by_species` angelfish 0.18
+  (gap need 2 x ratio x adult length: 1.5 cm neon tetra, 2.75 cm bronze corydoras, 4.32 cm
+  angelfish); vertical ratios unchanged (`item_vertical_radius_ratio` 0.3, angelfish 0.5). The
+  radius is computed once, in `FishSwimParams.create`; every other path reads `item_radius_m`.
+- **Arrival exception.** An override goal that had to be moved out of the items
+  (`override_blocked`) does not get the #35 arrival exemption of the stuck rule: the fish is not
+  at its real goal, so it hops like any stuck fish.

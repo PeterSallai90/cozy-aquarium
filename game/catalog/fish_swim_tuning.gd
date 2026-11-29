@@ -171,9 +171,12 @@ const DEFAULT_PATH: String = "res://catalog/behaviour/fish_swim_tuning.tres"
 
 # --- placed items (ADR 0016) ---
 ## Avoidance radius around an item as a share of the adult length, horizontally (a gap needs twice
-## this) and vertically; the vertical share of a species can differ (the tall-bodied angelfish).
-@export var item_radius_ratio: float = 0.3
+## this) and vertically; the share of a species can differ (the thin angelfish is narrow from above
+## and tall-bodied, so its horizontal share is smaller and its vertical one larger).
+@export var item_radius_ratio: float = 0.25
 @export var item_vertical_radius_ratio: float = 0.3
+@export
+var item_horizontal_radius_ratio_by_species: Dictionary[StringName, float] = {&"angelfish": 0.18}
 @export
 var item_vertical_radius_ratio_by_species: Dictionary[StringName, float] = {&"angelfish": 0.5}
 ## The repulsion from an item starts this many body lengths beyond the avoidance radius.
@@ -229,6 +232,11 @@ var item_vertical_radius_ratio_by_species: Dictionary[StringName, float] = {&"an
 
 static func load_default() -> FishSwimTuning:
 	return load(DEFAULT_PATH) as FishSwimTuning
+
+
+## The horizontal avoidance ratio of a species (its own entry, else the default).
+func horizontal_ratio_of(species_id: StringName) -> float:
+	return item_horizontal_radius_ratio_by_species.get(species_id, item_radius_ratio)
 
 
 ## The vertical avoidance ratio of a species (its own entry, else the default).

@@ -34,7 +34,10 @@ view_radius_bl = 6.0
 script = ExtResource("1_tuning")
 cruise_speed_fraction = 0.6
 dart_speed_fraction = 0.9
-item_radius_ratio = 0.3
+item_radius_ratio = 0.25
+item_horizontal_radius_ratio_by_species = Dictionary[StringName, float]({
+&"angelfish": 0.18
+})
 item_vertical_radius_ratio = 0.3
 item_vertical_radius_ratio_by_species = Dictionary[StringName, float]({
 &"angelfish": 0.5
