@@ -250,6 +250,11 @@ func test_168_at_the_default_ratios_the_gaps_of_1_5_2_5_5_and_9_cm_let_the_right
 				_expect_turn_back(run, gap, label)
 
 
+func _arrival_of(track: ItemRig.Track, target: Vector3, member: Rig.Member) -> int:
+	var arrival: float = ItemApi.tuning_number(Api.tuning(), "detour_radius_bl") * member.length_m
+	return ItemRig.arrival_index(track, target, arrival)
+
+
 func _free_ok(point: Vector3, boxes: Array[ItemRig.Box], member: Rig.Member) -> bool:
 	return ItemRig.free_distance(point, boxes) >= ItemRig.radius_h(member) * FREE_TOLERANCE
 
@@ -435,8 +440,8 @@ func test_168_a_wall_of_touching_boxes_on_the_glass_is_one_shape_and_the_fish_sw
 		)
 		assert_int(track.smooth.total()).override_failure_message(track.smooth.report()).is_equal(0)
 		(
-			assert_float(ItemRig.slow_streak(track))
-			. override_failure_message(label + ": slow for too long")
+			assert_float(ItemRig.slow_streak(track, _arrival_of(track, target, member)))
+			. override_failure_message(label + ": slow for too long before arriving")
 			. is_less_equal(ItemRig.SLOW_LIMIT_S)
 		)
 

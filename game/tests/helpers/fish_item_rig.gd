@@ -181,16 +181,22 @@ static func channel(gap_m: float, water_line: float) -> Array[Box]:
 	]
 
 
-## The route precondition: the free width beside the slabs (tank depth minus the gap and both
-## slabs, shared by the two sides) is at least the horizontal radius of the species. Empty string
-## when it holds.
-static func route_problem(setup: Rig.Setup, member: Rig.Member, gap_m: float) -> String:
-	var beside: float = (setup.interior.z - gap_m - 2.0 * SLAB_DEPTH_M) / 2.0
-	if beside >= radius_h(member):
+## The route precondition: the room between the outer edge of a slab and the furthest the fish
+## centre may go (half the tank depth minus the body radius of the fish and the wall margin) is at
+## least the horizontal avoidance radius of the species. `depth_m` is the depth of one slab. Empty
+## string when it holds.
+static func route_problem(
+	setup: Rig.Setup, member: Rig.Member, gap_m: float, depth_m: float = SLAB_DEPTH_M
+) -> String:
+	var margin: float = ItemApi.tuning_number(Api.tuning(), "wall_margin_m")
+	var body: float = float(member.extents.get("horizontal_radius_m"))
+	var reach: float = setup.interior.z / 2.0 - body - margin
+	var room: float = reach - (gap_m / 2.0 + depth_m)
+	if room >= radius_h(member):
 		return ""
 	return (
-		"%s: free width beside the slabs %.4f m is under the radius %.4f m"
-		% [member.species_id, beside, radius_h(member)]
+		"%s: room beside the slabs %.4f m is under the radius %.4f m"
+		% [member.species_id, room, radius_h(member)]
 	)
 
 

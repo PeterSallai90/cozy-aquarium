@@ -66,11 +66,19 @@ func _round(
 	ItemApi.set_obstacles(setup.sim, obstacles)
 	var target: Vector3 = Vector3(ends.y, ItemRig.height_in_band(setup, member, ends.y, 0.0), 0.0)
 	var track: ItemRig.Track = ItemRig.follow(setup, target, RUN_S, step)
-	_check_round(track, box, label)
+	_check_round(track, box, label, target, member)
 	return track
 
 
-func _check_round(track: ItemRig.Track, box: ItemRig.Box, label: String) -> void:
+## The first sample within the arrival distance of the target (-1: never arrived).
+func _arrived(track: ItemRig.Track, target: Vector3, member: Rig.Member) -> int:
+	var arrival: float = ItemApi.tuning_number(Api.tuning(), "detour_radius_bl") * member.length_m
+	return ItemRig.arrival_index(track, target, arrival)
+
+
+func _check_round(
+	track: ItemRig.Track, box: ItemRig.Box, label: String, target: Vector3, member: Rig.Member
+) -> void:
 	(
 		assert_int(ItemRig.samples_inside(track, box))
 		. override_failure_message("%s: the centre was inside the box" % label)
@@ -97,8 +105,8 @@ func _check_round(track: ItemRig.Track, box: ItemRig.Box, label: String) -> void
 		. is_greater_equal(box.half.y)
 	)
 	(
-		assert_float(ItemRig.slow_streak(track))
-		. override_failure_message("%s: slow for too long" % label)
+		assert_float(ItemRig.slow_streak(track, _arrived(track, target, member)))
+		. override_failure_message("%s: slow for too long before arriving" % label)
 		. is_less_equal(ItemRig.SLOW_LIMIT_S)
 	)
 
