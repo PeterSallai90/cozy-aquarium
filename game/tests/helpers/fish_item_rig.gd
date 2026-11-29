@@ -22,6 +22,7 @@ const SLOW_FRACTION: float = 0.05
 const INSIDE_LIMIT_S: float = 0.25
 const EASE_LIMIT_S: float = 2.0
 const GAP_FAR_M: float = 0.30
+const SLAB_DEPTH_M: float = 0.01
 const SEATING_M: float = 0.01
 
 ## The catalog footprints (plain numbers). The shipped ItemCatalog is never kept in a static: its
@@ -166,14 +167,31 @@ static func apply(setup: Rig.Setup, boxes: Array[Box]) -> void:
 	ItemApi.set_obstacles(setup.sim, obstacle_set(boxes))
 
 
-## The channel of the gap tests: two driftwood footprints (28 x 7 cm) side by side with their long
-## edges parallel to the x axis and the gap `gap_m` between the facing edges, water-line height.
+## The channel of the gap tests: two water-line slabs 28 cm long (the driftwood length) and
+## 1 cm deep across the tank, side by side with their long edges along the x axis and the gap
+## `gap_m` between the facing edges (BA decision, code review round 2: a thin slab leaves every
+## species room beside the channel).
 static func channel(gap_m: float, water_line: float) -> Array[Box]:
-	var offset: float = gap_m / 2.0 + footprint_cm(BRANCH).z / 200.0
+	var half_length: float = footprint_cm(BRANCH).x / 200.0
+	var inner: float = gap_m / 2.0
+	var outer: float = inner + SLAB_DEPTH_M
 	return [
-		water_box("c0000001", BRANCH, 0.0, -offset, 0.0, water_line),
-		water_box("c0000002", BRANCH, 0.0, offset, 0.0, water_line),
+		slab("c0000001", Vector2(-half_length, -outer), Vector2(half_length, -inner), water_line),
+		slab("c0000002", Vector2(-half_length, inner), Vector2(half_length, outer), water_line),
 	]
+
+
+## The route precondition: the free width beside the slabs (tank depth minus the gap and both
+## slabs, shared by the two sides) is at least the horizontal radius of the species. Empty string
+## when it holds.
+static func route_problem(setup: Rig.Setup, member: Rig.Member, gap_m: float) -> String:
+	var beside: float = (setup.interior.z - gap_m - 2.0 * SLAB_DEPTH_M) / 2.0
+	if beside >= radius_h(member):
+		return ""
+	return (
+		"%s: free width beside the slabs %.4f m is under the radius %.4f m"
+		% [member.species_id, beside, radius_h(member)]
+	)
 
 
 # --- species numbers from the resource ---
@@ -347,18 +365,29 @@ static func entered_gap(track: Track, from_x: float, to_x: float, half: float) -
 	return false
 
 
-## The longest time in seconds below 5 percent of the top speed while the fish intends to move.
-static func slow_streak(track: Track) -> float:
+## The longest time in seconds below 5 percent of the top speed while the fish intends to move,
+## over the samples before index `until` (all when -1).
+static func slow_streak(track: Track, until: int = -1) -> float:
 	var run: float = 0.0
 	var longest: float = 0.0
 	var limit: float = track.member.top * SLOW_FRACTION
-	for index: int in track.pos.size():
+	var last: int = track.pos.size() if until < 0 else mini(until, track.pos.size())
+	for index: int in last:
 		if track.intends[index] == 1 and track.speed[index] < limit:
 			run += track.step
 			longest = maxf(longest, run)
 		else:
 			run = 0.0
 	return longest
+
+
+## The index of the first sample within `distance` (plan view) of `target`, -1 when never.
+static func arrival_index(track: Track, target: Vector3, distance: float) -> int:
+	for index: int in track.pos.size():
+		var point: Vector3 = track.pos[index]
+		if Vector2(point.x - target.x, point.z - target.z).length() <= distance:
+			return index
+	return -1
 
 
 ## The largest distance of the centre from the line z = `line_z` in the plan view.

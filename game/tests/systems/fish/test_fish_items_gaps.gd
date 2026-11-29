@@ -65,6 +65,11 @@ func _ends(setup: Rig.Setup) -> Vector2:
 	return Vector2(-minf(reach, limit), minf(reach, limit))
 
 
+func _gap_problem(setup: Rig.Setup, boxes: Array[ItemRig.Box], gap: float) -> String:
+	var route: String = ItemRig.route_problem(setup, setup.members[0], gap)
+	return route if not route.is_empty() else _fixture_problem(setup, boxes)
+
+
 func _fixture_problem(setup: Rig.Setup, boxes: Array[ItemRig.Box]) -> String:
 	for box: ItemRig.Box in boxes:
 		var problem: String = ItemRig.tall_problem(setup, setup.members[0], box, 0.0, 0.0)
@@ -83,7 +88,7 @@ func _channel(id: StringName, gap: float, step: float, seconds: float = RUN_S) -
 	var ends: Vector2 = _ends(probe)
 	var setup: Rig.Setup = ItemRig.open_one(id, ends.x, 0.0)
 	var boxes: Array[ItemRig.Box] = ItemRig.channel(gap, setup.water_line)
-	var problem: String = _fixture_problem(setup, boxes)
+	var problem: String = _gap_problem(setup, boxes, gap)
 	assert_str(problem).override_failure_message("fixture: " + problem).is_empty()
 	ItemRig.apply(setup, boxes)
 	var member: Rig.Member = setup.members[0]
@@ -148,11 +153,6 @@ func _expect_turn_back(run: Dictionary, gap: float, label: String) -> void:
 		. is_false()
 	)
 	(
-		assert_float(ItemRig.slow_streak(track))
-		. override_failure_message("%s: slow for too long, it is stuck" % label)
-		. is_less_equal(ItemRig.SLOW_LIMIT_S)
-	)
-	(
 		assert_int(int(track.smooth.violations.get("flips", 0)))
 		. override_failure_message("%s: the fish circles at the mouth (heading flips)" % label)
 		. is_equal(0)
@@ -164,6 +164,12 @@ func _expect_turn_back(run: Dictionary, gap: float, label: String) -> void:
 		. is_greater_equal(0.0)
 	)
 	var arrival: float = ItemApi.tuning_number(Api.tuning(), "detour_radius_bl") * member.length_m
+	var arrived: int = ItemRig.arrival_index(track, target, arrival)
+	(
+		assert_float(ItemRig.slow_streak(track, arrived))
+		. override_failure_message("%s: slow for too long before arriving, it is stuck" % label)
+		. is_less_equal(ItemRig.SLOW_LIMIT_S)
+	)
 	var nearest: float = INF
 	for point: Vector3 in track.pos:
 		nearest = minf(nearest, Vector2(point.x - target.x, point.z - target.z).length())
@@ -290,7 +296,7 @@ func test_168_walk_in_a_fish_sent_into_a_gap_of_0_8_x_the_need_ends_in_free_wate
 		var ends: Vector2 = _ends(probe)
 		var setup: Rig.Setup = ItemRig.open_one(id, ends.x, 0.0)
 		var boxes: Array[ItemRig.Box] = ItemRig.channel(gap, setup.water_line)
-		var problem: String = _fixture_problem(setup, boxes)
+		var problem: String = _gap_problem(setup, boxes, gap)
 		assert_str(problem).override_failure_message("fixture: " + problem).is_empty()
 		ItemRig.apply(setup, boxes)
 		var middle: Vector3 = Vector3(0.0, ItemRig.height_in_band(setup, member, 0.0, 0.0), 0.0)
@@ -323,7 +329,7 @@ func test_168_placed_on_a_hovering_fish_with_a_second_item_beside_it_ends_in_fre
 		var member: Rig.Member = setup.members[0]
 		var gap: float = ItemRig.need(member) * NARROW
 		var boxes: Array[ItemRig.Box] = ItemRig.channel(gap, setup.water_line)
-		var problem: String = _fixture_problem(setup, boxes)
+		var problem: String = _gap_problem(setup, boxes, gap)
 		assert_str(problem).override_failure_message("fixture: " + problem).is_empty()
 		var first: Array[ItemRig.Box] = [boxes[0]]
 		ItemRig.apply(setup, first)

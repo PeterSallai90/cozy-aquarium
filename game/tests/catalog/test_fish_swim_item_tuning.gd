@@ -22,7 +22,10 @@ const FIXED: PackedStringArray = [
 	"item_gate_ratio",
 	"item_creep_fraction",
 	"item_creep_zone_factor",
-	"item_hold_weight",
+	"item_push_cap",
+	"item_face_push_reach",
+	"item_touch_m",
+	"item_escape_refresh_ratio",
 	"item_escape_depth_ratio",
 ]
 
