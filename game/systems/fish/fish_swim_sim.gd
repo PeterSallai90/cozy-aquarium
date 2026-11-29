@@ -84,7 +84,7 @@ func set_obstacles(obstacles: FishSwimObstacles) -> void:
 		fish.escape_from = Vector3.INF
 		fish.around_sign.clear()
 		fish.around_until.clear()
-		if not fish.recovering and not _world.obstacles.containing(fish.position).is_empty():
+		if not fish.recovering and not _clipped(fish).is_empty():
 			begin_recovery(fish.uid)
 		_items.refresh(_world, fish)
 		_goals.refresh_override(fish, _world)
@@ -113,7 +113,7 @@ func add_fish(uid: String, params: FishSwimParams, rest_pose: FishRestPose.Pose)
 	fish.mode_left *= _rng.randf()
 	_write_state(fish, Vector3.ZERO)
 	if _world != null and not _world.obstacles.is_empty():
-		if not _world.obstacles.containing(fish.position).is_empty():
+		if not _clipped(fish).is_empty():
 			begin_recovery(uid)
 		_items.refresh(_world, fish)
 
@@ -959,8 +959,14 @@ func _refresh_pin(f: FishSwimMember) -> void:
 	f.ahead_high = f.vert.max_y
 
 
+## The boxes the fish is in or skims over below its crossing height.
+func _clipped(f: FishSwimMember) -> PackedInt32Array:
+	var clear_m: float = f.params.item_radius_v_m * _tuning.item_clear_margin
+	return _world.obstacles.clipped(f.position, clear_m)
+
+
 func _is_outside(f: FishSwimMember) -> bool:
-	if not _world.obstacles.is_empty() and not _world.obstacles.containing(f.position).is_empty():
+	if not _world.obstacles.is_empty() and not _clipped(f).is_empty():
 		return true
 	return FishSwimLimits.is_outside(
 		_world, f.params, f.position, _tuning.band_margin_m, _tuning.recovery_tolerance_m, _scratch

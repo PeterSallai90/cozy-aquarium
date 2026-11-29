@@ -30,13 +30,13 @@ static func nearest(
 	var radius: float = params.item_radius_m * tuning.item_gate_ratio
 	var radius_v: float = params.item_radius_v_m
 	if (
-		obstacles.containing(base).is_empty()
+		obstacles.clipped(base, params.item_radius_v_m * tuning.item_clear_margin).is_empty()
 		and (not clear or obstacles.blocking(base, radius, radius_v) < 0)
 	):
 		return base
 	var search: float = tuning.recovery_search_m
 	var near: PackedInt32Array = obstacles.near(Vector2(at.x, at.z), search + radius)
-	var skip: PackedInt32Array = obstacles.containing(at)
+	var skip: PackedInt32Array = obstacles.clipped(at, radius_v * tuning.item_clear_margin)
 	var hard: Vector2 = Vector2(
 		maxf(
 			(

@@ -198,6 +198,12 @@ var item_vertical_radius_ratio_by_species: Dictionary[StringName, float] = {&"an
 @export var item_touch_m: float = 0.002
 ## An escaping fish looks for its way out again after moving this share of its avoidance radius.
 @export var item_escape_refresh_ratio: float = 0.5
+## A fish crosses a low item from this multiple of the vertical radius above its top (a little
+## under 1: the top of its band can leave the full clearance out of reach by a few millimetres).
+@export var item_clear_margin: float = 0.93
+## A fish stops braking for a low item this much of the vertical radius above its full clearance
+## (room for a dip of the pitch), where the top of its band leaves that reachable.
+@export var item_release_slack: float = 0.15
 ## Weight of the repulsion from an item (the glass uses wall_avoid_weight).
 @export var item_avoid_weight: float = 2.0
 ## Weight of the sideways push that takes a fish round an item ahead of it.

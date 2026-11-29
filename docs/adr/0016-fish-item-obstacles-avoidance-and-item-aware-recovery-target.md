@@ -12,15 +12,14 @@
 ADR 0015 made the fish swim in a pure steering model (`FishSwimSim`) that knows the glass, the
 bed, the band and other fish, and named #168 as the issue that adds placed items: "#168 adds item
 obstacles to `FishSwimLimits` and the stuck rule, and reuses `begin_recovery`". The BA decisions
-on #168 fix the behaviour: an item is a 3D box (the #33 footprint rectangle, `footprint_cm` x and
-z times `scale`, rotated by `rotation_y`, from the bed up to `footprint_cm.y` times `scale`); a
-fish is its centre point plus an avoidance radius (0.25 x adult length horizontally, 0.18 for the
-angelfish, 0.3 or 0.5 x
-length vertically); "inside" is the centre in the box; an item placed over a fish uses the one
-recovery ease of #35; the recovery target must not cross a second item, and in the sealed case
-the fish takes the path that crosses the fewest items for at most 2 s (owner decision, "Pass
-through, max 2 s"). This ADR decides how items reach the model and how the one target search and
-the stuck rule learn about them, because #162 and a later cave feature build on the same input.
+on #168 fix the behaviour: an item is a 3D box (the #33 footprint rectangle, `footprint_cm` x and z
+times `scale`, rotated by `rotation_y`, from the bed up to `footprint_cm.y` times `scale`); a fish
+is its centre point plus an avoidance radius (0.25 x adult length horizontally, 0.18 for the
+angelfish, 0.3 or 0.5 x length vertically); "inside" is the centre in the box; an item placed over a
+fish uses the one recovery ease of #35; the recovery target must not cross a second item, and in the
+sealed case the fish takes the path that crosses the fewest items for at most 2 s (owner decision,
+"Pass through, max 2 s"). This ADR decides how items reach the model and how the one target search
+and the stuck rule learn about them, because #162 and a later cave feature build on the same input.
 
 ## Decision
 
@@ -145,7 +144,15 @@ The steering terms of rule 4 were tuned against the tests; the final shape, all 
   at its real goal, so it hops like any stuck fish.
 - **Items the fish passes over.** Line of sight (`segment_blocked`, hence `goal_blocked` and the
   target filter) skips every item whose top plus the vertical radius is within the fish's band, as
-  rule 6 says. The braking ray and the creep cap ignore such an item too, except that a fish below
-  its top is stopped by the box itself (stop line `item_tight_margin_m`); the climb term
-  (`item_climb_weight` 3.0, enough to beat the depth pull back to the preferred height) takes the
-  fish over. Items it cannot pass over still block line of sight, braking and creep.
+  rule 6 says. Such an item is still braked for (stop line, creep, repulsion) until the fish centre
+  has climbed to its crossing height: the full clearance plus `item_release_slack` of the vertical
+  radius as a dip allowance, but no higher than the top of the band leaves reachable (then a hair
+  under the clearance, at least `item_clear_margin` of the vertical radius). Near such an item the
+  climb term (`item_climb_weight` 3.0, applied while the fish is below the full clearance) lifts the
+  fish and the pull back to its preferred height waits, so it arrives high and does not sink onto
+  the item. As a last resort the one clamp of the model lifts a centre that skims over a footprint
+  below `item_clear_margin` x vertical radius to the crossing height, at most what the pitch limit
+  allows per step, and pitches the fish up with it (a fish in or over an item when it is placed is
+  eased out as for a box). The pass-over cost: `passable_mask` and the crossing heights are
+  computed once per species for a world and its obstacle set and reused (0.4 us per call with 100
+  items). Items it cannot pass over still block line of sight, braking and creep.

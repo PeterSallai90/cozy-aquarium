@@ -66,6 +66,18 @@ func containing(point: Vector3) -> PackedInt32Array:
 	return result
 
 
+## The indices of the boxes whose footprint holds the point and whose top is less than `clear_m`
+## below it: the point is in a box or only skims over it (the fish clips the item).
+func clipped(point: Vector3, clear_m: float) -> PackedInt32Array:
+	var result: PackedInt32Array = PackedInt32Array()
+	var plan: Vector2 = Vector2(point.x, point.z)
+	for index: int in _list.size():
+		var item: FishSwimObstacle = _list[index]
+		if point.y < item.top_m + clear_m and item.inside_grown(plan, -item.EDGE_EPSILON):
+			result.append(index)
+	return result
+
+
 ## The first item whose box, grown by `radius` horizontally and `radius_v` upwards, holds the point
 ## (the point is not free of it); -1 when the point is free.
 func blocking(point: Vector3, radius: float, radius_v: float) -> int:
