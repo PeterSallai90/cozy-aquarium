@@ -1,0 +1,411 @@
+extends RefCounted
+## The fixtures of the #168 tests (item avoidance): test-only water-line boxes, the channel of the
+## gap tests, the independent "inside an item" oracle written from the acceptance criteria (the
+## production FishSwimObstacle.contains is never the only oracle), the species radii read from the
+## shipped tuning resource, and a recorder that drives one fish with the #35 override seam. It sits
+## on top of the #35 rig (fish_swim_rig.gd): same tanks, same seeds (uids 12345, steering 777), same
+## smoothness and limit checkers. Everything is late-bound (fish_item_api.gd) so a missing class
+## gives a readable failure and no parse error. Test helper only.
+
+const Api := preload("res://tests/helpers/fish_swim_api.gd")
+const FishApi := preload("res://tests/helpers/fish_api.gd")
+const Rig := preload("res://tests/helpers/fish_swim_rig.gd")
+const ItemApi := preload("res://tests/helpers/fish_item_api.gd")
+
+const STONE: StringName = &"river_stone"
+const BRANCH: StringName = &"driftwood_branch"
+const AMPHORA: StringName = &"clay_amphora"
+## The 6 s bound of the #35 stuck rule for a fish that intends to move (BA decision Q17).
+const SLOW_LIMIT_S: float = 6.0
+const SLOW_FRACTION: float = 0.05
+## The inside-an-item limit of the acceptance criteria and the recovery limit of #35.
+const INSIDE_LIMIT_S: float = 0.25
+const EASE_LIMIT_S: float = 2.0
+const GAP_FAR_M: float = 0.30
+const SEATING_M: float = 0.01
+
+## The catalog footprints (plain numbers). The shipped ItemCatalog is never kept in a static: its
+## cached definitions would then outlive their suite and leak a mutation of one UI suite into the
+## next (found with test_item_actions).
+static var _footprints: Dictionary[StringName, Vector3] = {}
+
+
+## One item as the acceptance criteria define it: an oriented footprint rectangle from the bed up
+## to `top`. Written from the BA definitions with its own trigonometry, so it is an independent
+## oracle for the production code. The axes are the ones of PlacementRules (u = (cos, -sin),
+## v = (sin, cos)).
+class Box:
+	extends RefCounted
+	var uid: String = ""
+	var centre: Vector2 = Vector2.ZERO
+	var half: Vector2 = Vector2.ZERO
+	var angle: float = 0.0
+	var top: float = 0.0
+	var _cos: float = 1.0
+	var _sin: float = 0.0
+	var _reach2: float = 0.0
+
+	func _init(
+		new_uid: String, new_centre: Vector2, new_half: Vector2, new_angle: float, new_top: float
+	) -> void:
+		uid = new_uid
+		centre = new_centre
+		half = new_half
+		angle = new_angle
+		top = new_top
+		_cos = cos(new_angle)
+		_sin = sin(new_angle)
+		_reach2 = new_half.length_squared()
+
+	## The distance in the plan view from (x, z) to the rectangle; 0 inside.
+	func plan_distance(x: float, z: float) -> float:
+		var dx: float = x - centre.x
+		var dz: float = z - centre.y
+		var along_u: float = absf(dx * _cos - dz * _sin)
+		var along_v: float = absf(dx * _sin + dz * _cos)
+		var out_u: float = maxf(along_u - half.x, 0.0)
+		var out_v: float = maxf(along_v - half.y, 0.0)
+		return sqrt(out_u * out_u + out_v * out_v)
+
+	func plan_inside(x: float, z: float) -> bool:
+		var dx: float = x - centre.x
+		var dz: float = z - centre.y
+		if dx * dx + dz * dz > _reach2:
+			return false
+		return absf(dx * _cos - dz * _sin) <= half.x and absf(dx * _sin + dz * _cos) <= half.y
+
+	## The acceptance definition: the centre point lies in the box, no radius added.
+	func inside(point: Vector3) -> bool:
+		return point.y <= top and plan_inside(point.x, point.z)
+
+	func obstacle() -> Object:
+		return ItemApi.obstacle(uid, centre, half, angle, top)
+
+
+## A recording of the steps of one fish (sample 0 is the state before the first step).
+class Track:
+	extends RefCounted
+	var step: float = 0.0
+	var member: Rig.Member = null
+	var pos: PackedVector3Array = PackedVector3Array()
+	var speed: PackedFloat64Array = PackedFloat64Array()
+	var recovering: PackedByteArray = PackedByteArray()
+	var intends: PackedByteArray = PackedByteArray()
+	var smooth: Rig.Smooth = null
+	var limits: Rig.Limits = null
+
+	func seconds() -> float:
+		return (pos.size() - 1) * step
+
+	func last() -> Vector3:
+		return pos[pos.size() - 1]
+
+
+# --- catalog, boxes ---
+
+
+## A freshly loaded shipped item catalog; callers keep it only as long as they need it.
+static func catalog() -> ItemCatalog:
+	return ItemCatalog.load_dirs()
+
+
+static func footprint_cm(id: StringName) -> Vector3:
+	if not _footprints.has(id):
+		var shipped: ItemCatalog = ItemCatalog.load_dirs()
+		for known: StringName in shipped.get_ids():
+			_footprints[known] = shipped.get_definition(known).footprint_cm
+	return _footprints[id]
+
+
+## A test-only box: the footprint of the catalog item `id` with a height equal to the water line.
+static func water_box(
+	uid: String, id: StringName, x: float, z: float, angle: float, water_line: float
+) -> Box:
+	var size: Vector3 = footprint_cm(id)
+	return Box.new(uid, Vector2(x, z), Vector2(size.x / 200.0, size.z / 200.0), angle, water_line)
+
+
+## A free box of a given half size (the walls and the pocket of the touching-footprint tests).
+static func slab(uid: String, from: Vector2, to: Vector2, top: float) -> Box:
+	var low: Vector2 = Vector2(minf(from.x, to.x), minf(from.y, to.y))
+	var high: Vector2 = Vector2(maxf(from.x, to.x), maxf(from.y, to.y))
+	return Box.new(uid, (low + high) / 2.0, (high - low) / 2.0, 0.0, top)
+
+
+## The oracle box of a placed item: footprint x and z times scale, rotated by rotation_y, from the
+## bed up to footprint y times scale (the BA definition).
+static func item_box(item: PlacedItem, surface: Callable) -> Box:
+	var size: Vector3 = footprint_cm(item.catalog_id)
+	var base: float = float(surface.call(item.position.x, item.position.z))
+	return Box.new(
+		item.uid,
+		Vector2(item.position.x, item.position.z),
+		Vector2(size.x * item.scale / 200.0, size.z * item.scale / 200.0),
+		deg_to_rad(item.rotation_y),
+		base + size.y * item.scale / 100.0
+	)
+
+
+static func item_boxes(items: Array[PlacedItem], surface: Callable) -> Array[Box]:
+	var result: Array[Box] = []
+	for item: PlacedItem in items:
+		result.append(item_box(item, surface))
+	return result
+
+
+## The production obstacle set of boxes.
+static func obstacle_set(boxes: Array[Box]) -> Object:
+	var list: Array = []
+	for box: Box in boxes:
+		list.append(box.obstacle())
+	return ItemApi.set_of(list)
+
+
+## Gives the simulation the obstacles of `boxes` (what FishView does for an item signal).
+static func apply(setup: Rig.Setup, boxes: Array[Box]) -> void:
+	ItemApi.set_obstacles(setup.sim, obstacle_set(boxes))
+
+
+## The channel of the gap tests: two driftwood footprints (28 x 7 cm) side by side with their long
+## edges parallel to the x axis and the gap `gap_m` between the facing edges, water-line height.
+static func channel(gap_m: float, water_line: float) -> Array[Box]:
+	var offset: float = gap_m / 2.0 + footprint_cm(BRANCH).z / 200.0
+	return [
+		water_box("c0000001", BRANCH, 0.0, -offset, 0.0, water_line),
+		water_box("c0000002", BRANCH, 0.0, offset, 0.0, water_line),
+	]
+
+
+# --- species numbers from the resource ---
+
+
+static func radius_h(member: Rig.Member) -> float:
+	return ItemApi.tuning_number(Api.tuning(), "item_radius_ratio") * member.length_m
+
+
+static func radius_v(member: Rig.Member) -> float:
+	return ItemApi.vertical_ratio(Api.tuning(), member.species_id) * member.length_m
+
+
+## The gap a fish needs: 2 x its horizontal avoidance radius (BA decision Q2).
+static func need(member: Rig.Member) -> float:
+	return 2.0 * radius_h(member)
+
+
+static func band(setup: Rig.Setup, member: Rig.Member, x: float, z: float) -> Object:
+	var zones: GDScript = Api.script_of(FishApi.ZONES_PATH)
+	return (
+		zones.call(
+			"origin_range",
+			member.zone,
+			setup.surface,
+			x,
+			z,
+			setup.water_line,
+			setup.allowance,
+			member.extents
+		)
+		as Object
+	)
+
+
+static func band_top(setup: Rig.Setup, member: Rig.Member, x: float, z: float) -> float:
+	return float(band(setup, member, x, z).get("max_y"))
+
+
+static func band_low(setup: Rig.Setup, member: Rig.Member, x: float, z: float) -> float:
+	return float(band(setup, member, x, z).get("min_y"))
+
+
+## A height inside the band of `member` at (x, z): `fraction` 0 is the bottom, 1 the top.
+static func height_in_band(
+	setup: Rig.Setup, member: Rig.Member, x: float, z: float, fraction: float = 0.5
+) -> float:
+	return lerpf(band_low(setup, member, x, z), band_top(setup, member, x, z), fraction)
+
+
+## The precondition of the tall boxes: box top minus the band top is at least the vertical radius
+## of the species. Returns an empty string when it holds, a message when the fixture is wrong.
+static func tall_problem(
+	setup: Rig.Setup, member: Rig.Member, box: Box, x: float, z: float
+) -> String:
+	var margin: float = box.top - band_top(setup, member, x, z)
+	if margin >= radius_v(member):
+		return ""
+	return (
+		"%s: box top %.3f minus band top %.3f is %.3f, under the vertical radius %.3f"
+		% [member.species_id, box.top, band_top(setup, member, x, z), margin, radius_v(member)]
+	)
+
+
+# --- one fish ---
+
+
+## A one-fish setup in the large tank (or `tank_id`): the fish of `id` at (x, z) at `fraction` of
+## its band, facing +x, with the seeded uid. Null while a class is missing.
+static func open_one(
+	id: StringName,
+	x: float,
+	z: float,
+	fraction: float = 0.5,
+	tank_id: StringName = Rig.LARGE,
+	yaw: float = PI / 2.0,
+	sim_seed: int = Rig.SIM_SEED
+) -> Rig.Setup:
+	var uid: String = Rig.uids(1)[0]
+	var probe: Rig.Setup = Rig.open(tank_id, [])
+	var member: Rig.Member = Rig.member_of(id, uid)
+	if probe == null or member == null:
+		return null
+	var height: float = height_in_band(probe, member, x, z, fraction)
+	var pose: Object = Api.pose_of(Vector3(x, height, z), yaw)
+	return Rig.open(tank_id, [Rig.entry(id, uid, null, pose)], Callable(), null, sim_seed)
+
+
+## Steps `seconds` of simulated time in steps of `step` and records the first fish of the setup.
+static func record(setup: Rig.Setup, seconds: float, step: float = Rig.STEP) -> Track:
+	var track: Track = Track.new()
+	track.step = step
+	track.member = setup.members[0]
+	track.smooth = Rig.Smooth.new(setup.members)
+	track.limits = Rig.Limits.new(setup)
+	var obs: Rig.Observer = Rig.Observer.new(setup)
+	obs.read()
+	_sample(track, obs)
+	track.smooth.check(obs, 0.0, step)
+	for index: int in roundi(seconds / step):
+		setup.sim.call("step", step)
+		obs.read()
+		_sample(track, obs)
+		track.smooth.check(obs, (index + 1) * step, step)
+		track.limits.check(obs, (index + 1) * step, false)
+	return track
+
+
+static func _sample(track: Track, obs: Rig.Observer) -> void:
+	track.pos.append(obs.position[0])
+	track.speed.append(obs.speed[0])
+	track.recovering.append(obs.recovering[0])
+	track.intends.append(obs.intends[0])
+
+
+## Records a fish that seeks `target` by the #35 override seam.
+static func follow(
+	setup: Rig.Setup, target: Vector3, seconds: float, step: float = Rig.STEP
+) -> Track:
+	setup.sim.call("set_override", setup.members[0].uid, target)
+	return record(setup, seconds, step)
+
+
+# --- measures on a track ---
+
+
+## The longest continuous run in seconds with the centre inside any of `boxes` while the fish is
+## not in the recovery ease (the exemption of the acceptance criteria; the run restarts at 0 when
+## the ease ends).
+static func inside_run(track: Track, boxes: Array[Box]) -> float:
+	var run: float = 0.0
+	var longest: float = 0.0
+	for index: int in track.pos.size():
+		var hit: bool = false
+		if track.recovering[index] == 0:
+			for box: Box in boxes:
+				if box.inside(track.pos[index]):
+					hit = true
+					break
+		if hit:
+			run += track.step
+			longest = maxf(longest, run)
+		else:
+			run = 0.0
+	return longest
+
+
+## The number of samples with the centre inside `box`, from sample `from` on.
+static func samples_inside(track: Track, box: Box, from: int = 0) -> int:
+	var count: int = 0
+	for index: int in range(from, track.pos.size()):
+		if box.inside(track.pos[index]):
+			count += 1
+	return count
+
+
+## The seconds at which the centre first lies beyond `x` (a fish going +x), -1 when it never does.
+static func reached_x(track: Track, x: float) -> float:
+	for index: int in track.pos.size():
+		if track.pos[index].x > x:
+			return index * track.step
+	return -1.0
+
+
+## The centre enters the gap of a channel: between `from_x` and `to_x` and closer than `half` to
+## the axis (z = 0).
+static func entered_gap(track: Track, from_x: float, to_x: float, half: float) -> bool:
+	for point: Vector3 in track.pos:
+		if point.x > from_x and point.x < to_x and absf(point.z) < half:
+			return true
+	return false
+
+
+## The longest time in seconds below 5 percent of the top speed while the fish intends to move.
+static func slow_streak(track: Track) -> float:
+	var run: float = 0.0
+	var longest: float = 0.0
+	var limit: float = track.member.top * SLOW_FRACTION
+	for index: int in track.pos.size():
+		if track.intends[index] == 1 and track.speed[index] < limit:
+			run += track.step
+			longest = maxf(longest, run)
+		else:
+			run = 0.0
+	return longest
+
+
+## The largest distance of the centre from the line z = `line_z` in the plan view.
+static func detour(track: Track, line_z: float) -> float:
+	var most: float = 0.0
+	for point: Vector3 in track.pos:
+		most = maxf(most, absf(point.z - line_z))
+	return most
+
+
+## The smallest plan distance from the end of the track to any of the boxes (0 inside one).
+static func free_distance(point: Vector3, boxes: Array[Box]) -> float:
+	var nearest: float = INF
+	for box: Box in boxes:
+		nearest = minf(nearest, box.plan_distance(point.x, point.z))
+	return nearest
+
+
+## The rules of the recovery ease on the recovering samples of a track (the same numbers as the
+## #35 recovery tests): at most 6 x top speed, at most 2 s, a start and an end without a velocity
+## step (the speed after 0.15 s and before the end is at most 0.6 of the plateau); sample 0 is the
+## state before the first step and is not part of the series. An empty string means all hold,
+## "never" means no sample was recovering.
+static func ease_problems(track: Track) -> String:
+	var speeds: PackedFloat64Array = PackedFloat64Array()
+	for index: int in range(1, track.pos.size()):
+		if track.recovering[index] == 1:
+			speeds.append(track.speed[index])
+	if speeds.is_empty():
+		return "never"
+	var peak: float = 0.0
+	for speed: float in speeds:
+		peak = maxf(peak, speed)
+	var top: float = track.member.top
+	var problems: PackedStringArray = PackedStringArray()
+	if peak > Rig.RECOVERY_FACTOR * top + 1e-9:
+		problems.append("peak %.3f over 6 x top %.3f" % [peak, Rig.RECOVERY_FACTOR * top])
+	if peak <= 0.0:
+		problems.append("never moved")
+	if (speeds.size() - 1) * track.step > EASE_LIMIT_S + 2.0 * track.step:
+		problems.append("lasted %.2f s" % ((speeds.size() - 1) * track.step))
+	var ramp_steps: int = roundi(0.15 / track.step)
+	if speeds[0] > 0.1 * peak + 1e-9:
+		problems.append("starts with a velocity step %.4f" % speeds[0])
+	if speeds.size() > ramp_steps * 2 and peak > 0.0:
+		if speeds[ramp_steps - 1] > 0.6 * peak:
+			problems.append("ramps up faster than 0.3 s")
+		if speeds[speeds.size() - ramp_steps] > 0.6 * peak:
+			problems.append("ramps down faster than 0.3 s")
+	return ", ".join(problems)
