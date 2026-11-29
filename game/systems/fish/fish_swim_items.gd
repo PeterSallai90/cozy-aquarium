@@ -57,7 +57,6 @@ func refresh(world: FishSwimWorld, f: FishSwimMember) -> void:
 		if f.has_override and f.detour_left <= 0.0:
 			aim = f.override_goal
 		f.goal_blocked = obstacles.segment_blocked(pos, aim, gate, p.item_radius_v_m, tolerance)
-		f.detoured = f.detoured or (f.goal_blocked and f.has_override)
 	if not f.escaping:
 		return
 	if (

@@ -178,8 +178,9 @@ const DEFAULT_PATH: String = "res://catalog/behaviour/fish_swim_tuning.tres"
 var item_vertical_radius_ratio_by_species: Dictionary[StringName, float] = {&"angelfish": 0.5}
 ## The repulsion from an item starts this many body lengths beyond the avoidance radius.
 @export var item_avoid_reach_bl: float = 0.75
-## Braking and line of sight use the avoidance radius times this, so a gap a little wider than
-## twice the radius can be threaded while a narrower one stays closed.
+## Braking and line of sight use the avoidance radius times this less the escape tolerance
+## (item_escape_depth_ratio), so with the defaults the stop line is exactly the radius: a gap wider
+## than twice the radius can be threaded, a narrower one stays closed.
 @export var item_gate_ratio: float = 1.05
 ## Near an item a fish swims at most this share of its top speed (at the avoidance radius, rising
 ## to the full speed at the edge of the reach), so a fish held back circles close to the item.
@@ -202,7 +203,8 @@ var item_vertical_radius_ratio_by_species: Dictionary[StringName, float] = {&"an
 @export var item_around_hold_s: float = 1.0
 ## Upward wish of a fish below the clearance height of a low item it may pass over.
 @export var item_climb_weight: float = 1.0
-## Distance outside a box of the tight tier of the recovery target search (metres).
+## Distance outside a box of the tight tier of the recovery target search (metres); also the
+## step to which distances are snapped when the free-point search breaks ties (nearest to the fish).
 @export var item_tight_margin_m: float = 0.001
 ## A fish deeper than this share of its avoidance radius inside the grown footprint of an item
 ## swims out to free water; shallower it is only held back.

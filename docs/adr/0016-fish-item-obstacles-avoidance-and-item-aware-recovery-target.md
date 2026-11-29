@@ -134,7 +134,3 @@ The steering terms of rule 4 were tuned against the tests; the final shape, all 
 - **Creep.** Near items a fish swims at most `item_creep_fraction` of its top speed at the radius,
   rising to the full speed at the edge of the reach (`item_creep_zone_factor` times wider while the
   way to the goal is shut), so a fish held back circles close to the item.
-- **Arrival.** The #35 arrival exemption of the stuck rule is unchanged, except for an overridden
-  fish whose straight way to the goal was shut by items at some time (it went round them): it hops
-  at its goal like any stuck fish (test: the 60 s turn-back runs of
-  `test_fish_items_gaps.gd`, which also require at most 6 s below 5 percent after arriving).

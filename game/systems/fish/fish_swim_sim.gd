@@ -182,7 +182,6 @@ func set_override(uid: String, target: Vector3) -> void:
 	if fish == null:
 		return
 	fish.has_override = true
-	fish.detoured = false
 	fish.override_raw = target
 	fish.detour_left = 0.0
 	_goals.refresh_override(fish, _world)
@@ -193,7 +192,6 @@ func clear_override(uid: String) -> void:
 	if fish == null or not fish.has_override:
 		return
 	fish.has_override = false
-	fish.detoured = false
 	fish.detour_left = 0.0
 	fish.low_time = 0.0
 	if not _paused:
@@ -593,7 +591,6 @@ func _unstick(f: FishSwimMember) -> void:
 		# stays there instead of hopping around the goal (not when the goal was moved out of items).
 		if (
 			not f.override_blocked
-			and not f.detoured
 			and _flat_distance(f.position, goal) < f.params.body_length_m * _tuning.detour_radius_bl
 		):
 			return

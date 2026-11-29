@@ -66,9 +66,6 @@ var escape_from: Vector3 = Vector3.INF
 ## True when the override target had to be moved out of the items (the arrival exemption of the
 ## stuck rule does not apply then).
 var override_blocked: bool = false
-## True when items closed the straight way to the override goal at some time: the fish went round
-## them and, at the goal, hops like any stuck fish (it does not wait there for ever).
-var detoured: bool = false
 ## The side (+1 or -1) a fish goes round an item by (item uid), and until when (simulation time).
 var around_sign: Dictionary[String, int] = {}
 var around_until: Dictionary[String, float] = {}
