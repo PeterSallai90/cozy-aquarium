@@ -292,7 +292,7 @@ func _trajectory(tint: bool) -> Dictionary:
 	var rig: FishRig.Rig = _open(model)
 	if rig == null:
 		return {}
-	var before: Object = _obstacles(rig)
+	var obstacles_before: Object = _obstacles(rig)
 	var series: Dictionary = {}
 	var uids: Array[String] = ["f1000001", "f1000003", "f1000006"]
 	for uid: String in uids:
@@ -303,7 +303,7 @@ func _trajectory(tint: bool) -> Dictionary:
 			var recolour: RecolourItemCommand = RecolourItemCommand.new(model, item.uid, true, TINT)
 			assert_bool(_history.execute(recolour)).is_true()
 			(
-				assert_bool(_obstacles(rig) == before)
+				assert_bool(_obstacles(rig) == obstacles_before)
 				. override_failure_message("a recolour must keep the same obstacle set")
 				. is_true()
 			)

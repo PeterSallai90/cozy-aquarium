@@ -286,11 +286,11 @@ func test_168_placed_on_a_hovering_fish_with_a_second_item_beside_it_ends_in_fre
 		assert_str(problem).override_failure_message("fixture: " + problem).is_empty()
 		var first: Array[ItemRig.Box] = [boxes[0]]
 		ItemRig.apply(setup, first)
-		var before: Vector3 = Rig.state_of(setup, member.uid).get("position")
+		var at_before: Vector3 = Rig.state_of(setup, member.uid).get("position")
 		ItemRig.apply(setup, boxes)
-		var after: Vector3 = Rig.state_of(setup, member.uid).get("position")
+		var at_after: Vector3 = Rig.state_of(setup, member.uid).get("position")
 		(
-			assert_float(before.distance_to(after))
+			assert_float(at_before.distance_to(at_after))
 			. override_failure_message("%s: committing the second item moved the fish at once" % id)
 			. is_less(1e-6)
 		)

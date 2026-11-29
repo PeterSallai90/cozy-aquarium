@@ -48,8 +48,8 @@ func _ease_end(track: ItemRig.Track) -> int:
 ## rule of the criterion; `bound` is the nearest-point distance allowed (0 for the default).
 func _ease_case(
 	id: StringName,
-	before: Array[ItemRig.Box],
-	after: Array[ItemRig.Box],
+	before_boxes: Array[ItemRig.Box],
+	after_boxes: Array[ItemRig.Box],
 	step: float,
 	label: String,
 	paused: bool = false,
@@ -62,10 +62,10 @@ func _ease_case(
 		return null
 	var member: Rig.Member = setup.members[0]
 	var start: Vector3 = Api.vector(Rig.state_of(setup, member.uid), "position")
-	if not before.is_empty():
-		ItemRig.apply(setup, before)
+	if not before_boxes.is_empty():
+		ItemRig.apply(setup, before_boxes)
 	var overlapped: ItemRig.Box = null
-	for box: ItemRig.Box in after:
+	for box: ItemRig.Box in after_boxes:
 		if box.inside(start):
 			overlapped = box
 	assert_object(overlapped).override_failure_message("fixture: no box on the fish").is_not_null()
@@ -73,7 +73,7 @@ func _ease_case(
 		return null
 	if paused:
 		setup.sim.call("set_paused", true)
-	ItemApi.set_obstacles(setup.sim, ItemRig.obstacle_set(after))
+	ItemApi.set_obstacles(setup.sim, ItemRig.obstacle_set(after_boxes))
 	var state: Object = Rig.state_of(setup, member.uid)
 	(
 		assert_bool(Api.flag(state, "recovering"))
@@ -81,7 +81,7 @@ func _ease_case(
 		. is_true()
 	)
 	var track: ItemRig.Track = ItemRig.record(setup, ItemRig.EASE_LIMIT_S + step, step)
-	_check_ease(track, after, overlapped, member, label, bound)
+	_check_ease(track, after_boxes, overlapped, member, label, bound)
 	return track
 
 
@@ -153,8 +153,8 @@ func _placed(id: StringName, step: float) -> void:
 		"r1000001", ItemRig.STONE, FISH_X, 0.02, 0.0, probe.water_line
 	)
 	var none: Array[ItemRig.Box] = []
-	var after: Array[ItemRig.Box] = [box]
-	_ease_case(id, none, after, step, "%s placed at 1/%d" % [id, roundi(1.0 / step)])
+	var after_boxes: Array[ItemRig.Box] = [box]
+	_ease_case(id, none, after_boxes, step, "%s placed at 1/%d" % [id, roundi(1.0 / step)])
 
 
 func test_168_an_item_placed_over_a_neon_tetra_starts_the_ease_and_guides_it_out_at_1_60() -> void:
@@ -239,8 +239,8 @@ func test_168_the_ease_also_runs_while_the_fish_are_paused() -> void:
 			"r4000001", ItemRig.STONE, FISH_X, 0.02, 0.0, probe.water_line
 		)
 		var none: Array[ItemRig.Box] = []
-		var after: Array[ItemRig.Box] = [box]
-		_ease_case(id, none, after, Rig.STEP, "%s paused" % id, true)
+		var after_boxes: Array[ItemRig.Box] = [box]
+		_ease_case(id, none, after_boxes, Rig.STEP, "%s paused" % id, true)
 
 
 func test_168_a_distance_of_almost_half_a_metre_to_the_recovery_target_still_takes_under_2_s(
@@ -256,9 +256,11 @@ func test_168_a_distance_of_almost_half_a_metre_to_the_recovery_target_still_tak
 	)
 	var member: Rig.Member = probe.members[0]
 	var none: Array[ItemRig.Box] = []
-	var after: Array[ItemRig.Box] = [wide]
+	var after_boxes: Array[ItemRig.Box] = [wide]
 	var limit: float = 0.45 + ItemRig.radius_h(member) + NEAR_SLACK_M
-	_ease_case(FishApi.NEON, none, after, Rig.STEP, "wide box", false, Vector2(0.0, 0.0), limit)
+	_ease_case(
+		FishApi.NEON, none, after_boxes, Rig.STEP, "wide box", false, Vector2(0.0, 0.0), limit
+	)
 
 
 func test_168_the_recovery_path_never_crosses_a_second_item() -> void:
@@ -281,9 +283,16 @@ func test_168_the_recovery_path_never_crosses_a_second_item() -> void:
 			"r6000002", Vector2(-0.10, 0.04), Vector2(0.10, 0.08), wl
 		)
 		var none: Array[ItemRig.Box] = []
-		var after: Array[ItemRig.Box] = [first, second]
+		var after_boxes: Array[ItemRig.Box] = [first, second]
 		var track: ItemRig.Track = _ease_case(
-			id, none, after, Rig.STEP, "%s between two boxes" % id, false, Vector2(0.0, 0.03), 0.2
+			id,
+			none,
+			after_boxes,
+			Rig.STEP,
+			"%s between two boxes" % id,
+			false,
+			Vector2(0.0, 0.03),
+			0.2
 		)
 		if track == null:
 			return
