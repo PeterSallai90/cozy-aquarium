@@ -43,6 +43,11 @@ const NEEDS_M: Dictionary[StringName, float] = {
 	FishApi.ANGEL: 0.0432,
 }
 const AMPHORA_HALF_LENGTH_M := 0.045
+const MEDIUM: StringName = &"tank_medium_1"
+const CRUISE_START_X := 0.2
+const CRUISE_SETTLE_S := 30.0
+const CRUISE_S := 180.0
+const CRUISE_HALF_M := 0.1
 const COLUMN: Dictionary[StringName, int] = {
 	FishApi.NEON: 1,
 	FishApi.CORY: 2,
@@ -605,6 +610,7 @@ func _amphora_run(gap: float, seconds: float, tall: bool = false) -> Dictionary:
 		"far": AMPHORA_HALF_LENGTH_M,
 		"target": target,
 		"gap_top": boxes[0].top,
+		"setup": setup,
 	}
 
 
@@ -627,22 +633,84 @@ func test_168_an_angelfish_is_not_stuck_in_front_of_two_amphoras_with_a_gap_unde
 		_expect_turn_back(_amphora_run(gap, TURN_BACK_S), gap, "angelfish, amphoras, 0.8 x need")
 
 
-func test_168_an_angelfish_is_not_stuck_in_front_of_two_amphoras_with_a_gap_of_1_1_x_its_need(
+## Reaches the target without circling: no flips, never inside a box, not slow for more than 6 s
+## before arriving. Going through the gap and going over the items are both allowed.
+func _expect_reach(run: Dictionary, label: String) -> void:
+	if run.is_empty():
+		return
+	_check_common(run, label)
+	var track: ItemRig.Track = run["track"]
+	var member: Rig.Member = run["member"]
+	var target: Vector3 = run["target"]
+	var arrived: int = _arrival_of(track, target, member)
+	(
+		assert_int(arrived)
+		. override_failure_message(label + ": never reached the target")
+		. is_greater_equal(0)
+	)
+	(
+		assert_int(int(track.smooth.violations.get("flips", 0)))
+		. override_failure_message(label + ": heading flips")
+		. is_equal(0)
+	)
+	(
+		assert_float(ItemRig.slow_streak(track, arrived))
+		. override_failure_message(label + ": slow for too long before arriving")
+		. is_less_equal(ItemRig.SLOW_LIMIT_S)
+	)
+
+
+func test_168_an_angelfish_reaches_its_target_past_two_amphoras_with_a_gap_of_1_1_x_its_need(
 ) -> void:
 	if not _available():
 		return
 	var gap: float = _angel_gap(1.1)
 	if gap > 0.0:
-		_expect_turn_back(_amphora_run(gap, TURN_BACK_S), gap, "angelfish, amphoras, 1.1 x need")
+		_expect_reach(_amphora_run(gap, TURN_BACK_S), "angelfish, amphoras, 1.1 x need")
 
 
-## The same footprints at water-line height, so the fish cannot swim over them.
-func test_168_an_angelfish_goes_round_two_water_line_amphoras_with_a_gap_under_its_need() -> void:
+## The same footprints at water-line height, so the fish cannot swim over them. At 0.8 x the need
+## the room beside the two 8 cm deep boxes is under the radius: the layout has no route round, so
+## only the safe behaviour is asserted (never in the gap, never inside, calm, not stalled).
+func test_168_an_angelfish_at_two_water_line_amphoras_with_no_route_stays_out_calm_and_moving(
+) -> void:
 	if not _available():
 		return
 	var gap: float = _angel_gap(NARROW)
-	if gap > 0.0:
-		_expect_turn_back(_amphora_run(gap, TURN_BACK_S, true), gap, "angelfish, tall, 0.8 x need")
+	if gap <= 0.0:
+		return
+	var run: Dictionary = _amphora_run(gap, TURN_BACK_S, true)
+	if run.is_empty():
+		return
+	var setup: Rig.Setup = run["setup"]
+	var member: Rig.Member = run["member"]
+	var depth: float = ItemRig.footprint_cm(ItemRig.AMPHORA).z / 100.0
+	(
+		assert_str(ItemRig.route_problem(setup, member, gap, depth))
+		. override_failure_message(
+			"fixture: the layout must have no route round (the test is about the no-route case)"
+		)
+		. is_not_empty()
+	)
+	_check_common(run, "angelfish, tall, no route")
+	var track: ItemRig.Track = run["track"]
+	(
+		assert_bool(
+			ItemRig.entered_gap(track, -AMPHORA_HALF_LENGTH_M, AMPHORA_HALF_LENGTH_M, gap / 2.0)
+		)
+		. override_failure_message("angelfish, tall, no route: entered the gap")
+		. is_false()
+	)
+	(
+		assert_int(int(track.smooth.violations.get("flips", 0)))
+		. override_failure_message("angelfish, tall, no route: heading flips")
+		. is_equal(0)
+	)
+	(
+		assert_float(ItemRig.slow_streak(track))
+		. override_failure_message("angelfish, tall, no route: slow for more than 6 s")
+		. is_less_equal(ItemRig.SLOW_LIMIT_S)
+	)
 
 
 func test_168_an_angelfish_swims_through_two_water_line_amphoras_with_a_gap_of_1_1_x_its_need(
@@ -652,3 +720,93 @@ func test_168_an_angelfish_swims_through_two_water_line_amphoras_with_a_gap_of_1
 	var gap: float = _angel_gap(1.1)
 	if gap > 0.0:
 		_expect_pass(_amphora_run(gap, RUN_S, true), gap, "angelfish, tall, 1.1 x need")
+
+
+## The owner's report of #172 as a cruising fish (BA decision, code review round 4): in the medium
+## tank a cruising angelfish (no override) next to two catalog amphoras in the middle must still
+## visit both halves of the tank, over the amphoras or through the gap, 180 s after settling,
+## without stalling, circling or entering a box. The first run is the control without items.
+func _cruise(factor: float, with_items: bool) -> Dictionary:
+	var setup: Rig.Setup = ItemRig.open_one(
+		FishApi.ANGEL, -CRUISE_START_X, 0.0, 0.5, MEDIUM, PI / 2.0
+	)
+	if setup == null:
+		assert_bool(false).override_failure_message("the steering classes are missing").is_true()
+		return {}
+	var member: Rig.Member = setup.members[0]
+	var boxes: Array[ItemRig.Box] = []
+	if with_items:
+		var definition: ItemDefinition = ItemRig.catalog().get_definition(ItemRig.AMPHORA)
+		var offset: float = ItemRig.need(member) * factor / 2.0 + definition.footprint_cm.z / 200.0
+		var obstacles: Array = []
+		for index: int in 2:
+			var z: float = offset if index == 1 else -offset
+			var item: PlacedItem = Factory.item(
+				"d300000%d" % index, ItemRig.AMPHORA, Vector3(0.0, 0.0, z), 0.0, 1.0
+			)
+			var base: float = float(setup.surface.call(0.0, z))
+			obstacles.append(ItemApi.from_item(item, definition, base))
+			boxes.append(ItemRig.item_box(item, setup.surface))
+		ItemApi.set_obstacles(setup.sim, ItemApi.set_of(obstacles))
+	Rig.run(setup, CRUISE_SETTLE_S)
+	return {"track": ItemRig.record(setup, CRUISE_S), "boxes": boxes}
+
+
+func _expect_cruise(run: Dictionary, label: String) -> void:
+	if run.is_empty():
+		return
+	var track: ItemRig.Track = run["track"]
+	var boxes: Array[ItemRig.Box] = run["boxes"]
+	var low: float = INF
+	var high: float = -INF
+	for point: Vector3 in track.pos:
+		low = minf(low, point.x)
+		high = maxf(high, point.x)
+	(
+		assert_float(low)
+		. override_failure_message(
+			"%s: never reached the left half (x < -0.1), min x %.3f" % [label, low]
+		)
+		. is_less(-CRUISE_HALF_M)
+	)
+	(
+		assert_float(high)
+		. override_failure_message(
+			"%s: never reached the right half (x > 0.1), max x %.3f" % [label, high]
+		)
+		. is_greater(CRUISE_HALF_M)
+	)
+	(
+		assert_float(ItemRig.slow_streak(track))
+		. override_failure_message("%s: slow for more than 6 s while it intends to move" % label)
+		. is_less_equal(ItemRig.SLOW_LIMIT_S)
+	)
+	(
+		assert_int(int(track.smooth.violations.get("flips", 0)))
+		. override_failure_message("%s: heading flips" % label)
+		. is_equal(0)
+	)
+	(
+		assert_float(ItemRig.inside_run(track, boxes))
+		. override_failure_message("%s: the centre was inside a box" % label)
+		. is_less_equal(0.0)
+	)
+
+
+func test_168_control_a_cruising_angelfish_in_the_medium_tank_visits_both_halves_without_items(
+) -> void:
+	if not _available():
+		return
+	_expect_cruise(_cruise(0.0, false), "control, no items")
+
+
+func test_168_a_cruising_angelfish_crosses_two_amphoras_with_a_gap_of_0_8_x_its_need() -> void:
+	if not _available():
+		return
+	_expect_cruise(_cruise(NARROW, true), "cruising angelfish, amphoras 0.8 x need")
+
+
+func test_168_a_cruising_angelfish_crosses_two_amphoras_with_a_gap_of_1_25_x_its_need() -> void:
+	if not _available():
+		return
+	_expect_cruise(_cruise(WIDE, true), "cruising angelfish, amphoras 1.25 x need")
