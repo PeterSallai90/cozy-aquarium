@@ -57,6 +57,13 @@ var items: PackedInt32Array = PackedInt32Array()
 var item_pass: PackedByteArray = PackedByteArray()
 ## True when the straight way to the goal of the fish is closed by a grown footprint.
 var goal_blocked: bool = false
+## The route round the items to `route_goal` (plan waypoints, the goal last) and the next
+## waypoint (ADR 0016 Amendment 4). Empty when the goal is in sight.
+var route: PackedVector2Array = PackedVector2Array()
+var route_index: int = 0
+var route_goal: Vector3 = Vector3.INF
+## True when the route runs through an open gap: the gap steering takes the fish through it.
+var route_off: bool = false
 ## 1 for each near item that is one side of an open gap the fish heads for (item steering).
 var gap_marks: PackedByteArray = PackedByteArray()
 ## True while the fish is deep inside the grown footprint of an item it cannot pass over (pressed

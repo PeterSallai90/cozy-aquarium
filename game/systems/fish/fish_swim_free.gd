@@ -102,37 +102,13 @@ static func _candidates(
 	scratch: FishSwimLimits.Vertical
 ) -> Array[Vector3]:
 	var start: Vector2 = Vector2(at.x, at.z)
-	var edges: Array[Array] = []
-	for index: int in near:
-		var item: FishSwimObstacle = obstacles.get_at(index)
-		var reach: Vector2 = item.half_size + Vector2(grow.x, grow.x)
-		var corners: Array[Vector2] = [
-			item.to_plan(Vector2(-reach.x, -reach.y)),
-			item.to_plan(Vector2(reach.x, -reach.y)),
-			item.to_plan(Vector2(reach.x, reach.y)),
-			item.to_plan(Vector2(-reach.x, reach.y)),
-		]
-		for k: int in 4:
-			edges.append([corners[k], corners[(k + 1) % 4], index])
-	var glass: Array[Vector2] = [
-		Vector2(-hard.x, -hard.y),
-		Vector2(hard.x, -hard.y),
-		Vector2(hard.x, hard.y),
-		Vector2(-hard.x, hard.y)
-	]
-	var rim: Array[Array] = []
-	for k: int in 4:
-		rim.append([glass[k], glass[(k + 1) % 4], -1])
+	var edges: Array[Array] = edge_list(obstacles, near, grow.x)
+	var rim: Array[Array] = rim_list(hard)
 	var plan: Array[Vector2] = []
 	for edge: Array in edges:
 		plan.append(_closest(start, edge[0], edge[1]))
 		plan.append(edge[0])
-	for first: int in edges.size():
-		for second: int in range(first + 1, edges.size()):
-			if edges[first][2] != edges[second][2]:
-				_cross(edges[first], edges[second], plan)
-		for wall: Array in rim:
-			_cross(edges[first], wall, plan)
+	plan.append_array(edge_crossings(edges, rim))
 	var result: Array[Vector3] = []
 	for point: Vector2 in plan:
 		result.append(
@@ -158,6 +134,52 @@ static func _candidates(
 		if up.y >= lifted - 1.0e-6:
 			result.append(up)
 	return result
+
+
+## The edges ([from, to, owner]) of the footprints of the items `near`, each grown by `grow` metres
+## on every side (square corners); the first point of an edge is its corner.
+static func edge_list(
+	obstacles: FishSwimObstacles, near: PackedInt32Array, grow: float
+) -> Array[Array]:
+	var edges: Array[Array] = []
+	for index: int in near:
+		var item: FishSwimObstacle = obstacles.get_at(index)
+		var reach: Vector2 = item.half_size + Vector2(grow, grow)
+		var corners: Array[Vector2] = [
+			item.to_plan(Vector2(-reach.x, -reach.y)),
+			item.to_plan(Vector2(reach.x, -reach.y)),
+			item.to_plan(Vector2(reach.x, reach.y)),
+			item.to_plan(Vector2(-reach.x, reach.y)),
+		]
+		for k: int in 4:
+			edges.append([corners[k], corners[(k + 1) % 4], index])
+	return edges
+
+
+## The four glass lines ([from, to, -1]) of the limits `hard` (x and z).
+static func rim_list(hard: Vector2) -> Array[Array]:
+	var glass: Array[Vector2] = [
+		Vector2(-hard.x, -hard.y),
+		Vector2(hard.x, -hard.y),
+		Vector2(hard.x, hard.y),
+		Vector2(-hard.x, hard.y)
+	]
+	var rim: Array[Array] = []
+	for k: int in 4:
+		rim.append([glass[k], glass[(k + 1) % 4], -1])
+	return rim
+
+
+## The intersections of the edges of different items with each other and with the glass lines.
+static func edge_crossings(edges: Array[Array], rim: Array[Array]) -> Array[Vector2]:
+	var found: Array[Vector2] = []
+	for first: int in edges.size():
+		for second: int in range(first + 1, edges.size()):
+			if edges[first][2] != edges[second][2]:
+				_cross(edges[first], edges[second], found)
+		for wall: Array in rim:
+			_cross(edges[first], wall, found)
+	return found
 
 
 static func _closest(point: Vector2, a: Vector2, b: Vector2) -> Vector2:

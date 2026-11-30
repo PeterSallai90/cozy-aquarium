@@ -616,3 +616,42 @@ shape in open water). For failure 2 it depends on the layout: if the seeded 10-i
 regions of the angelfish tank with no way out, no steering meets the cruise bound there. The
 precondition above makes that visible. Changing the seed or the layout is then a BA decision on
 the acceptance criteria.
+
+### Implementation notes (Amendment 4, developer)
+
+Deviations from the text above, each found by a test:
+
+- **Route mask for an override fish.** The route is planned and followed with the species mask
+  (`passable_mask`), not the all-zero line-of-sight mask of rule 4. With the zero mask the tetra
+  override run over a low stone (`test_fish_items_avoid`, the pass-over tests) planned a detour
+  round a stone it may swim over. `goal_blocked`, `target_ok` and `free_hop` keep the zero mask for
+  an override fish, so an override goal is still not accepted through the space over a low item.
+- **`goal_blocked` and the route are computed for every refresh** of a world with items, also when
+  no item is near the fish, so a route to a goal behind a far item is planned before the fish
+  reaches the reach of that item.
+- **Ends of a leg.** A leg that ends at the start or the goal is also tried backwards. An end deeper
+  than `item_escape_depth_ratio` inside a grown footprint (an escaping fish, an override goal near
+  an item) then only counts the box itself, as the start does in the line of sight.
+- **Routes through an open gap are not followed.** A route whose leg crosses the open part of a gap
+  between two items (`FishSwimRoute.threads_gap`) is stored with `route_off` and the fish seeks the
+  real goal, so the gap steering of Amendment 1 (heading ray, centring, box brake) takes it through.
+  A corner-to-corner leg runs about 2 mm from one face of a gap of 1.25 x the need, and a fish that
+  follows it brushes the face (`test_fish_items_three`, the cruise test in `test_fish_items_gaps`).
+  Waypoints in the middle of the gap, an entrance waypoint a lead before the mouth and pure pursuit
+  along the leg were tried and each broke one of the two tests, so they are not in. The route is for
+  the closed shapes and the pockets.
+- **Waypoint skipping** uses the species mask and the real in-sight test (`item_route_reach_bl` or
+  the waypoint after it in sight, as in the text). `forces` keeps the real goal, as in the text.
+- **Stuck-rule targets.** `target_ok` takes a `min_distance`; the stuck rule (`_unstick`, non-override
+  paths) asks for one body length, so it never picks a target a few centimetres away in a pocket.
+  `fallback` no longer returns the nearest free point for a fish that is merely outside the soft
+  glass limits (only for one inside a grown footprint) and tries eight directions at three lengths for
+  a free point with a route at least one body length away, then the first such point, then the old
+  single point.
+- **`FishSwimFree`.** The edges of the grown footprints, the glass lines and their crossings are now
+  `edge_list`, `rim_list` and `edge_crossings`, shared with `FishSwimRoute`; the order of the
+  candidates of `_candidates` changed (crossings come after all the corners).
+- **Vertices** are the corners of the grown footprints and the crossings of grown edges with each
+  other and with the soft glass; they are sorted by position and merged within 1 micrometre, so the
+  item order does not matter. Only items within `recovery_search_m` of the middle of the from-to
+  segment (plus half its length) supply vertices; every item blocks.

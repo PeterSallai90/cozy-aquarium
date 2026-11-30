@@ -325,8 +325,11 @@ func _update(f: FishSwimMember, h: float) -> void:
 		catching_up = false
 		overriding = false
 	var want: Vector3 = Vector3.ZERO
+	var aim: Vector3 = goal
+	if seek and not f.escaping and not f.route.is_empty():
+		aim = _items.seek_point(_world, f, goal)
 	if seek:
-		var off: Vector3 = goal - pos
+		var off: Vector3 = aim - pos
 		var flat: float = Vector2(off.x, off.z).length()
 		var aim_y: float = goal.y if overriding else clampf(goal.y, f.ahead_low, f.ahead_high)
 		if flat > p.body_length_m * 0.25:
@@ -603,14 +606,15 @@ func _unstick(f: FishSwimMember) -> void:
 		f.detour_left = _tuning.detour_s
 	elif f.mode == FishSwimState.Mode.DART:
 		f.mode = f.resume_mode
-		_pick_target(f)
+		_pick_target(f, f.params.body_length_m)
 	else:
-		_pick_target(f)
+		_pick_target(f, f.params.body_length_m)
 
 
 ## A new wander target: the target of a school-mate in view when the fish follows, else a random
-## point of the band at a random place.
-func _pick_target(f: FishSwimMember) -> void:
+## point of the band at a random place. With items and a `min_distance` (the stuck rule: one body
+## length) a target nearer than that is not taken.
+func _pick_target(f: FishSwimMember, min_distance: float = 0.0) -> void:
 	if _world == null:
 		return
 	var p: FishSwimParams = f.params
@@ -632,7 +636,7 @@ func _pick_target(f: FishSwimMember) -> void:
 		if _world.obstacles.is_empty():
 			f.target = followed
 			return
-		if _items.target_ok(_world, f, followed):
+		if _items.target_ok(_world, f, followed, min_distance):
 			f.target = _items.checked
 			return
 	var first: Vector3 = _goals.random(f, soft, _world)
@@ -641,7 +645,7 @@ func _pick_target(f: FishSwimMember) -> void:
 		return
 	for attempt: int in _tuning.unstick_target_tries:
 		var drawn: Vector3 = first if attempt == 0 else _goals.random(f, soft, _world)
-		if _items.target_ok(_world, f, drawn):
+		if _items.target_ok(_world, f, drawn, min_distance):
 			f.target = _items.checked
 			return
 	f.target = _items.fallback(_world, f, first)

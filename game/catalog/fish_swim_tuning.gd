@@ -201,6 +201,15 @@ var item_vertical_radius_ratio_by_species: Dictionary[StringName, float] = {&"an
 ## An item that landed under a fish is freed of it above top + r_v
 ## plus this share of r_v (room for the pitch to carry it down a little).
 @export var item_over_margin_ratio: float = 0.25
+## Route corners (ADR 0016 Amendment 4) lie this share of the gated radius further out than the
+## stop line of a footprint.
+@export var item_route_margin_ratio: float = 0.1
+## A route waypoint counts as reached within this many body lengths.
+@export var item_route_reach_bl: float = 0.5
+## A route longer than this multiple of the straight distance is not taken.
+@export var item_route_max_ratio: float = 3.0
+## Expansions of one route search at most.
+@export var item_route_max_nodes: int = 64
 ## An open gap is centred only while the way points at most this cosine along the gap axis.
 @export var item_gap_axis_cos: float = 0.8
 ## The centring push of an open gap reaches full strength at this share of the avoidance radius.
