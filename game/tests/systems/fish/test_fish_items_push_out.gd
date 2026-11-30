@@ -156,3 +156,25 @@ func test_168_the_passable_rule_and_the_crossing_height_follow_the_amendment_for
 ) -> void:
 	for id: StringName in FishApi.IDS:
 		_mask_case(id)
+
+
+func test_168_a_target_over_a_low_item_is_lifted_to_the_crossing_height() -> void:
+	var made: Rigged = _rigged()
+	if made == null:
+		return
+	var member: FishSwimMember = made.member
+	var params: FishSwimParams = member.params
+	var inset: float = ItemApi.tuning_number(Api.tuning(), "band_inset_m")
+	var slack: float = ItemApi.tuning_number(Api.tuning(), "item_cross_slack")
+	member.position = Vector3(-0.12, 0.1, 0.0)
+	var target: Vector3 = Vector3(0.0, TOP + 0.001, 0.0)
+	assert_bool(made.items.target_ok(made.world, member, target)).is_true()
+	FishSwimLimits.vertical(made.world, params, 0.0, 0.0, made.vertical)
+	var wanted: float = minf(
+		TOP + params.item_radius_v_m * (1.0 + slack), made.vertical.max_y - inset
+	)
+	(
+		assert_float(made.items.checked.y)
+		. override_failure_message("the target is lifted to c, not to top + r_v")
+		. is_equal_approx(wanted, 1e-9)
+	)

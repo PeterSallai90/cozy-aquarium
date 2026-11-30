@@ -19,9 +19,9 @@ const MEDIUM: StringName = &"tank_medium_1"
 const SETTLE_S: float = 30.0
 const DEPTH_EVERY: int = 6
 const CORY_COUNT: int = 6
-const ANGEL_COUNT: int = 2
+const GAP_FACTOR: float = 0.8
 const CORY_RUN_S: float = 120.0
-const ANGEL_RUN_S: float = 300.0
+const ANGEL_RUN_S: float = 150.0
 const PASS_START_X: float = -0.2
 const PASS_TARGET_X: float = 0.2
 const PASS_RUN_S: float = 30.0
@@ -40,11 +40,6 @@ static func stone_spots() -> Array[Vector2]:
 		Vector2(0.15, -0.05),
 		Vector2(0.30, 0.05),
 	]
-
-
-## The clay amphoras of the angelfish scene (x, z) in tank_medium_1, scale 1, no rotation.
-static func amphora_spots() -> Array[Vector2]:
-	return [Vector2(-0.15, 0.0), Vector2(0.05, 0.07), Vector2(0.2, -0.05)]
 
 
 static func _items(id: StringName, spots: Array[Vector2]) -> Array[PlacedItem]:
@@ -68,15 +63,35 @@ static func cory(with_items: bool) -> Dictionary:
 	return _cache[key]
 
 
-## The angelfish scene (with or without the amphoras), 1/60 s.
+## The angelfish scene of the review (round 3, major finding 2): one angelfish in tank_medium_1 from
+## x = -0.2, z = 0 at half its band, facing +x, steering seed 777, and two clay amphoras at x = 0
+## with a gap of 0.8 x the gap the fish needs between them (a closed gap: round or over).
+## 30 s settle, then 120 s of depth samples. With the amphoras but without the pass-over fix the
+## fish ends up hovering at the band top (mean 0.227 m, band top 0.233 m) against a no-item control
+## mean of 0.188 m.
 static func angel(with_items: bool) -> Dictionary:
 	var key: String = "angel/%s" % with_items
 	if not _cache.has(key):
-		var items: Array[PlacedItem] = []
-		if with_items:
-			items = _items(ItemRig.AMPHORA, amphora_spots())
-		_cache[key] = scene(MEDIUM, FishApi.ANGEL, ANGEL_COUNT, items, ANGEL_RUN_S, Rig.STEP)
+		_cache[key] = _angel(with_items)
 	return _cache[key]
+
+
+static func _angel(with_items: bool) -> Dictionary:
+	var setup: Rig.Setup = ItemRig.open_one(FishApi.ANGEL, -0.2, 0.0, 0.5, MEDIUM)
+	if setup == null or not ItemApi.available():
+		return {"ok": false}
+	var items: Array[PlacedItem] = []
+	if with_items:
+		var member: Rig.Member = setup.members[0]
+		var definition: ItemDefinition = ItemRig.catalog().get_definition(ItemRig.AMPHORA)
+		var offset: float = (
+			ItemRig.need(member) * GAP_FACTOR / 2.0 + definition.footprint_cm.z / 200.0
+		)
+		items = [
+			Factory.item("d3000000", ItemRig.AMPHORA, Vector3(0.0, 0.0, -offset), 0.0, 1.0),
+			Factory.item("d3000001", ItemRig.AMPHORA, Vector3(0.0, 0.0, offset), 0.0, 1.0),
+		]
+	return scene_of(setup, items, ANGEL_RUN_S, Rig.STEP)
 
 
 ## The neon tetra sent from x = -0.2 to x = 0.2 over the river stone at the origin (the pass-over
@@ -162,6 +177,13 @@ static func scene(
 	var setup: Rig.Setup = Rig.open(tank_id, Rig.crowd(id, count))
 	if setup == null or not ItemApi.available():
 		return {"ok": false}
+	return scene_of(setup, items, seconds, step)
+
+
+## The same for a setup that is already built.
+static func scene_of(
+	setup: Rig.Setup, items: Array[PlacedItem], seconds: float, step: float
+) -> Dictionary:
 	var boxes: Array[ItemRig.Box] = ItemRig.item_boxes(items, setup.surface)
 	if not items.is_empty():
 		var made: Object = ItemApi.from_items(items, ItemRig.catalog(), setup.surface)
