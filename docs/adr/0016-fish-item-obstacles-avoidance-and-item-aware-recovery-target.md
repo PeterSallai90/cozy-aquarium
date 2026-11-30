@@ -304,3 +304,18 @@ goal-blocked creep roles. The species values are unchanged (pitch limits 25, 30 
    `pitch_rate_max`) within 1 s per fish, the same count holding on the no-item control.
 8. Passable rule and crossing height pinned from the resource (rule 1 formulas), tuning pins for
    the table above (removed properties absent), and the #35 suites unchanged (empty set).
+
+### Notes on the tests (Amendment 2, after the tests at 2f6bb87)
+
+- Test 7 (bobbing): the no-item controls already show up to 5 pitch-rate sign flips in 1 s, so
+  each item scene is held to at most `max(2, worst count of its no-item control)`; the tetra
+  pass-over run stays at 2 or fewer.
+- Test API, kept stable: `FishSwimItems.passable_mask(world, params)` and
+  `FishSwimItems.clearance(world, params, index)` (the crossing height `c`) keep their names;
+  `FishSwimItems.target_ok(world, f, target)` with `checked` (lifted to `c`) as today. The
+  commitment gets one read-only seam, `FishSwimSim.is_crossing(uid: String, item_uid: String) -> bool`
+  (true while the fish is committed to that item), so commit, abort and release can be tested
+  through the simulation without reaching into `FishSwimMember`.
+- Test 2 and 3: `accel_max` is the per-fish `FishSwimParams.accel_max` (top speed /
+  `accel_ramp_s`); the lift check may take the larger of the pitch before and after a step, with a
+  tolerance of 1e-5 m/s (the 32-bit position rounding over the smallest step is below 1e-5 m/s).
