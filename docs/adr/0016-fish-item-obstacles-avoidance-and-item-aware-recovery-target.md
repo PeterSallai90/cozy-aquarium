@@ -335,3 +335,31 @@ Deviations the tests forced; the design above is otherwise implemented as writte
 - API: `is_obstacle(world, f, k, y)` takes the world (it reads the item); `FishSwimItems.speed_cap`
   joins braking and creep and `apply_floor` applies the floor (the simulation file stays under the
   line limit).
+
+### Notes after the implementation review (Amendment 2, ddc0ecf)
+
+- **Pitch floor (replaces the floor formula of rule 3).** The minimum run applies only in the
+  holding regime. With `d` the distance along the heading to the footprint grown by `gate`
+  (outside it), or the plan distance to the box footprint (inside the grown ring):
+  - holding, when `y_pred >= c` or the plan point is over the box footprint:
+    `floor = atan2(c - y_pred, item_cross_run_bl * body_length)`;
+  - climbing, otherwise: `floor = atan2(c - y_pred, max(d - lag, 0))`, so the fish aims at `c`
+    at the edge itself. A steep result is clamped to the pitch limit, and `_steer_pitch` rate-limits
+    it as before.
+  The straight-line landing estimate (`_lands`) is dropped. Commit and abort use `able()` only,
+  with the same `d`, `y_pred`, `lag` and `room` as the floor (rule 2, with `d` in place of `e`).
+- **No flapping in one substep.** Commit and abort read the same `d`. Because
+  `item_cross_pitch_fraction <= 1`, `able(planned)` implies `able(1.0)`, so a commitment made in a
+  substep is never aborted in the same substep. A commitment made in the grown ring ("over" by (a))
+  uses the same `d` as its abort check.
+- **Open gap (Amendment 1, "a wider one can be threaded").** When the heading passes between two
+  grown footprints that do not touch, neither item holds the fish (no `hold`, no full push). Only
+  the sideways part of the corner pushes acts, and it points toward the middle line between the two
+  footprints. Braking uses the grown footprints along the actual ray only. So an off-axis approach
+  is centred on the gap axis and is never pushed back as if the gap were closed.
+- **Open owner choice: low items near the band top (angelfish over the clay amphora in
+  `tank_medium_1`, `top + r_v` = 0.230 m, band top 0.2325 m).** Both options below are technically
+  sound. Option A is rule 1 as written. Option B uses the band top without `band_inset_m` in the
+  passable rule and in `c`, and while a fish is committed the room clamp of `_update` uses the band
+  top (`vert.max_y`) instead of `ahead_high`. That stays inside the #35 band clamp (band plus
+  `band_margin_m`), and the 0.9 `r_v` clearance leaves 8.5 mm below `c`.
