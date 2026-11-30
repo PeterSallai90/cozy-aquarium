@@ -156,3 +156,151 @@ The steering terms of rule 4 were tuned against the tests; the final shape, all 
   eased out as for a box). The pass-over cost: `passable_mask` and the crossing heights are
   computed once per species for a world and its obstacle set and reused (0.4 us per call with 100
   items). Items it cannot pass over still block line of sight, braking and creep.
+
+## Amendment 2: the pass-over design (#168, after review round 3 of the playtest cycle)
+
+Date: 2026-11-30. Replaces the bullet "Items the fish passes over" of Amendment 1 and the passable
+rule of rule 4. Everything else of this ADR and of Amendment 1 stays.
+
+### Why
+
+Three fixes of the pass-over behaviour each created a new problem, because pass-over was spread
+over four mechanisms that fought each other: a climb weight added to the wish in a 29 cm zone
+around every low item (whether or not the fish was going over it), the depth pull-back held in
+that zone, a brake until a crossing height, and a last-resort clamp that wrote `next.y` and
+`travel_pitch` directly. The result broke the #35 smoothness caps (pitch steps of about 40 x
+`pitch_rate_max`, vertical speed steps of about 16 x `accel_max`, corydoras at river stones) and
+pinned the angelfish near the band top in `tank_medium_1` (0.227 m against a 0.188 m control).
+The design below has one decision (cross or go round), one vertical term (a pitch floor that only
+exists while the fish crosses), and a last-resort clamp that never lifts.
+
+### Decision
+
+1. **Passable and crossing height (per species, cached as now).** An item is passable for a fish
+   when `top + r_v <= band_top - band_inset_m`, `band_top` being the band top of the fish at the
+   item (the height the steering can reach: `ahead_high` is the band less `band_inset_m`). The
+   crossing height is `c = min(top + r_v * (1 + item_cross_slack), band_top - band_inset_m)`, so
+   `c >= top + r_v` always: the Definitions line (centre minus `r_v` at or above the top) is the
+   requirement, `c` the aim. Impassable items behave exactly as today.
+2. **Commitment: one decision per fish and item.** `FishSwimItems.update_crossing(world, f, pos)`
+   runs every substep (only while `f.items` is not empty), before `forces`, for every passable item
+   of the near list. With `gate = r * item_gate_ratio`:
+   - `e`: the horizontal distance along the heading `(sin yaw, cos yaw)` to the footprint grown by
+     `gate` (`line_span`; 0 when the plan point is inside it); when the ray misses, the plan
+     distance to that grown footprint.
+   - `lag = speed * pitch_response_s` (distance covered while the pitch catches up);
+     `y_pred = y + speed * sin(travel_pitch) * pitch_response_s` (height after that lag);
+     `reach_y = max(speed * look_ahead_s, 2 * body_length)` (as in `_update`);
+     `room = atan2(max(room_high - (top + r_v), 0), reach_y)` with `room_high` = `ahead_high`
+     (`hard_high` while overriding): the room pitch at the requirement line, the smallest the room
+     clamp of `_update` allows on the way up to it.
+   - `able(fraction)`: `y_pred + tan(min(fraction * pitch_limit, room)) * max(e - lag, 0) >= top + r_v`.
+   - **Commit** when not refused (below) and either (a) over: the plan point is inside the grown
+     footprint and `y >= top`; or (b) ahead: the heading ray hits the grown footprint within
+     `H = r + item_avoid_reach_bl * body_length + lag + max(top + r_v - y_pred, 0) / tan(min(item_cross_pitch_fraction * pitch_limit, room))`
+     (a zero pitch with a positive need: no commit) and `able(item_cross_pitch_fraction)` holds.
+     Each substep in which (a) or (b) holds sets `cross_until[uid] = clock + item_cross_hold_s`.
+   - **Abort** a commitment while the plan point is outside the grown footprint and `able(1.0)`
+     fails (the full pitch limit no longer reaches the line before the edge): remove it and set
+     `cross_refused_until[uid] = clock + item_cross_hold_s`. The gap between the planning fraction
+     and the full limit is the hysteresis.
+   - **Release** when `clock > cross_until[uid]` and the plan point is outside the grown footprint.
+   - A commitment over the footprint is never aborted: the fish is above the top and climbs.
+   No random number is drawn. The state is `cross_until` and `cross_refused_until`
+   (`Dictionary[String, float]` on `FishSwimMember`, keyed by item uid like `around_until`), cleared
+   by `set_obstacles` (a fish over an item re-commits by (a) in the next substep).
+3. **What a committed item does.** Nothing horizontal: no repulsion, face fade, hold, go-round
+   side, brake (`free_ahead`) or creep (`creep_cap`). Vertically it sets a **pitch floor**
+   `floor = atan2(c - y_pred, max(e - lag, item_cross_run_bl * body_length))`, clamped to the pitch
+   limit; with several committed items the largest. In `_update`, after `pitch_want` is computed
+   from the wish and clamped to the pitch limit and **before** the room clamp:
+   `pitch_want = maxf(pitch_want, floor)`. Then the room clamp and `_steer_pitch` as today, so the
+   pitch rate cap, the pitch response, the pitch limit and the band room apply to the climb as to
+   any steering. The floor aims at `c` at the grown edge and, over the item, holds the fish at `c`
+   with the gain of one run; `y_pred` damps it, so a fish descending onto an item levels off
+   before it, not after. The depth pull-back, the wish and the speed are not touched: above `c`
+   the floor is negative and the fish keeps its own height; after the release the pull-back takes
+   it back to its preferred height at the normal rate.
+4. **What a passable item does when not committed.** While `y < top + r_v` it is an obstacle with
+   the full impassable treatment (repulsion, sides, brake, creep, strength 1); at or above
+   `top + r_v` it does nothing. This replaces `weight()` and the `clearance` brake height:
+   `FishSwimItems.is_obstacle(f, k, y)` is the one predicate for `forces`, `free_ahead`,
+   `creep_cap` and the dart room check. Line of sight (`segment_blocked`, `goal_blocked`, the
+   target filter) keeps skipping passable items (rule 6 unchanged): a fish that cannot commit
+   because it is too low and too close goes round the item as round any other. `target_ok` lifts
+   a target over a passable item to `c` instead of `top + r_v`.
+5. **Last-resort box clamp (`push_out`) never lifts and never touches the pitch.** It acts on the
+   box itself (no grown footprint, no clearance band):
+   - centre already inside a box (being eased out, or placed on): left alone, as today;
+   - `next` inside a box and `f.position` was over that footprint at `y >= top`: the fish may not
+     sink into it, `next.y = maxf(next.y, minf(f.position.y, top + item_tight_margin_m))`;
+   - `next` inside a box from the side: the shortest horizontal way out to the face plus
+     `item_tight_margin_m`, clamped to the glass (as today); `y` unchanged.
+   Invariant: after `push_out`, `next.y <= maxf(next_in.y, f.position.y)` and `travel_pitch` is
+   unchanged. The upward branches (lift to the crossing height, lift onto the top, `_skims`) are
+   removed. The clamp is reached only when the steering failed; the tests below make that rare.
+6. **Unchanged guarantees.** With an empty obstacle set no item code runs (all calls stay behind
+   `not f.items.is_empty()` or `not obstacles.is_empty()`) and no random number is drawn, so every
+   #35 trajectory is identical. The gap rules (stop line, closed gap, go round, target filter) do
+   not change: they concern impassable items and non-committed passable items below the line,
+   exactly as before. Recovery, the stuck rule and patience are unchanged.
+
+### Tuning (`FishSwimTuning` and `fish_swim_tuning.tres`)
+
+| Change | Property | Default | Meaning |
+| --- | --- | --- | --- |
+| remove | `item_climb_weight` | (3.0) | replaced by the pitch floor |
+| remove | `item_clear_margin` | (0.93) | the clamp no longer lifts; the passable rule uses `band_inset_m` |
+| rename | `item_release_slack` to `item_cross_slack` | 0.15 | crossing height `c` is this share of `r_v` above the line |
+| add | `item_cross_pitch_fraction` | 0.6 | share of the pitch limit a fish plans its climb with when it commits |
+| add | `item_cross_run_bl` | 1.0 | shortest run (body lengths) over which the floor aims at `c` |
+| add | `item_cross_hold_s` | 1.0 | a commitment or a refusal is kept this long |
+
+Reused: `band_inset_m`, `item_gate_ratio`, `item_avoid_reach_bl`, `item_tight_margin_m`,
+`pitch_response_s`, `look_ahead_s`. `item_creep_zone_factor` keeps only its near-list and
+goal-blocked creep roles. The species values are unchanged (pitch limits 25, 30 and 20 degrees).
+
+### What can and cannot be guaranteed
+
+- Hard (by construction): the travel pitch changes only in `_steer_pitch`, so
+  `|delta travel_pitch| <= pitch_rate_max * h` in every step, recovery included; items never raise
+  `y` above the motion along the travel direction; no centre enters a box from outside.
+- Kinematic: the vertical speed is `speed * sin(travel_pitch)` apart from the hard clamps, so its
+  change per second is at most `accel_max * sin(pitch_limit) + speed * pitch_rate_max`. This is
+  the bound the #35 steering obeys; "vertical acceleration <= `accel_max`" alone is not a #35
+  property (neon tetra at top speed: 0.124 + 0.184 = 0.31 m/s^2 against an `accel_max` of
+  0.29 m/s^2), so the tests use the kinematic bound and check it on a no-item control first.
+- Steering result (tested, not clamped): the clearance over a footprint of at least
+  `0.9 * r_v` (`ItemRig.clip_problem`) and at least `r_v` once on the pass-over run. If the tests
+  show the steering cannot hold it at 1/30, 1/60 and 1/144 s, the developer reports it; moving
+  pass-over to its own issue is then an owner decision, not part of this design.
+
+### Tests (the tester writes them first)
+
+1. Pitch rate: `|delta travel_pitch| <= pitch_rate_max * dt + 1e-6` in every step, added to the
+   shared caps checker of `fish_swim_rig.gd` (so the #35 runs check it too) and run on the item
+   runs: corydoras at river stones in the large tank (the review repro), the tetra pass-over run,
+   the angelfish amphora run in `tank_medium_1`, the 10-item runs.
+2. Vertical acceleration from `FishSwimState.velocity`:
+   `|delta velocity.y| / dt <= accel_max * sin(pitch_limit) + max(speed before, after) * pitch_rate_max + 1e-6`,
+   in non-recovering steps and not in the step after one, same runs; the no-item control of each
+   run must pass first.
+3. Items never lift: `velocity.y <= maxf(speed * sin(travel_pitch), 0) + 1e-6` in every
+   non-recovering step of the item runs. Unit tests of `push_out`: entering a box from above stops
+   at `top + item_tight_margin_m` and never above the previous `y`; from the side it moves
+   horizontally only; `travel_pitch` unchanged in both.
+4. Depth distribution: angelfish in `tank_medium_1` with the amphoras against the no-item control
+   (same seeds and length): mean centre height within 0.01 m of the control, standard deviation
+   of the height at least half the control's, share of samples within `band_margin_m` of the band
+   top at most the control's plus 0.1.
+5. No clipping: `clip_problem` (0.9 `r_v`) and no centre inside a box on the pass-over run and its
+   twin at 1/30, 1/60 and 1/144 s; the pass-over criterion (detour at most one adult length, one
+   sample at least `top + r_v` over the footprint) unchanged.
+6. Go round when the climb is not possible: a neon tetra low in its band, started one body length
+   from the grown footprint of a passable box and heading at it, never has its centre over the
+   footprint below `top + 0.9 * r_v`, never inside the box, and is not slower than 5 percent of
+   its top speed for more than 6 s.
+7. No bobbing: on the item runs at most 2 sign flips of the pitch rate (above 5 percent of
+   `pitch_rate_max`) within 1 s per fish, the same count holding on the no-item control.
+8. Passable rule and crossing height pinned from the resource (rule 1 formulas), tuning pins for
+   the table above (removed properties absent), and the #35 suites unchanged (empty set).
