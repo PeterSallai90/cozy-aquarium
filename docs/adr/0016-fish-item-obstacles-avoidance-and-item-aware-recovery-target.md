@@ -363,3 +363,20 @@ Deviations the tests forced; the design above is otherwise implemented as writte
   passable rule and in `c`, and while a fish is committed the room clamp of `_update` uses the band
   top (`vert.max_y`) instead of `ahead_high`. That stays inside the #35 band clamp (band plus
   `band_margin_m`), and the 0.9 `r_v` clearance leaves 8.5 mm below `c`.
+
+### Implementation notes after the owner decision (Amendment 2, developer, second pass)
+
+- Owner option B is in: the passable rule and `c` use the band top without `band_inset_m`.
+- Floor, commit and abort follow the review notes (`_lands` is dropped; holding and climbing
+  regimes; one `d`).
+- **Open gap.** `FishSwimItems._open_gaps` marks the two items of a pair whose footprints are more
+  than twice the avoidance radius apart when the gap middle lies ahead of the heading or of the
+  way to the goal. Marked items neither hold, push, slow (`creep_cap`) nor count for `blocked`; the
+  sideways push toward the middle line is `item_around_weight * clamp(offset / (0.25 r), -1, 1)`
+  (a steeper gain oscillated between the glass walls; the glass avoidance of the #35 steering pushes
+  a fish in the 10 cm deep medium tank toward -z, so the push must beat it within the 4.3 mm
+  corridor). `FishSwimMember.gap_marks` carries the marks to `creep_cap`.
+- **Open: closed gap with a passable item.** A wandering angelfish at its preferred depth
+  (0.188 m) cannot commit to the amphora (line 0.230 m): even with the room clamp ignored the
+  planned climb (0.6 of the pitch limit) needs a run of about 0.2 m, more than the tank leaves.
+  Crossing needs a run-up before the stop line, which the notes do not describe.

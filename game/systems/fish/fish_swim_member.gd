@@ -57,6 +57,8 @@ var items: PackedInt32Array = PackedInt32Array()
 var item_pass: PackedByteArray = PackedByteArray()
 ## True when the straight way to the goal of the fish is closed by a grown footprint.
 var goal_blocked: bool = false
+## 1 for each near item that is one side of an open gap the fish heads for (item steering).
+var gap_marks: PackedByteArray = PackedByteArray()
 ## True while the fish is deep inside the grown footprint of an item it cannot pass over (pressed
 ## into a gap, an item placed beside it): it swims to `escape_goal`, the nearest free point.
 var escaping: bool = false
