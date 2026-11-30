@@ -198,15 +198,13 @@ var item_vertical_radius_ratio_by_species: Dictionary[StringName, float] = {&"an
 @export var item_touch_m: float = 0.002
 ## An escaping fish looks for its way out again after moving this share of its avoidance radius.
 @export var item_escape_refresh_ratio: float = 0.5
-## The crossing height of a low item is top + vertical radius plus this share of the vertical radius
-## (room for a dip of the pitch), but never above the top of the band less band_inset_m.
-@export var item_cross_slack: float = 0.15
-## A fish plans its climb over a low item with this share of its pitch limit when it commits.
-@export var item_cross_pitch_fraction: float = 0.6
-## The shortest run (body lengths) over which the pitch floor aims at the crossing height.
-@export var item_cross_run_bl: float = 1.0
-## A commitment to cross a low item, and a refusal, are kept this long (seconds).
-@export var item_cross_hold_s: float = 1.0
+## A fish over the grown footprint of an item it cannot pass over is free of it above top + r_v
+## plus this share of r_v (room for the pitch to carry it down a little).
+@export var item_over_margin_ratio: float = 0.25
+## An open gap is centred only while the way points at most this cosine along the gap axis.
+@export var item_gap_axis_cos: float = 0.8
+## The centring push of an open gap reaches full strength at this share of the avoidance radius.
+@export var item_gap_centre_ratio: float = 0.25
 ## Weight of the repulsion from an item (the glass uses wall_avoid_weight).
 @export var item_avoid_weight: float = 2.0
 ## Weight of the sideways push that takes a fish round an item ahead of it.

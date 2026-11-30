@@ -459,3 +459,29 @@ crossing height. The fish then climbs with the normal seek slope (`wander_weight
 and its notes record what did not converge and why: the late commitment, the floor regimes, the
 band-top ceiling of option B, and the bobbing against the depth pull-back. The Amendment 2 test
 checklist (1 to 8) is the starting point for #173's tests.
+
+### Implementation notes (Amendment 3)
+
+- **Ray test window.** The ray of rule 5 is tested against the whole open segment between the two
+  nearest points, not the segment shrunk by `r` at each end. With the shrunk window a gap of 1.25 x
+  the need leaves a window of 0.5 `r`: a cruising fish that is a little off the axis is never marked,
+  so it is never centred and circles in front of an open gap (the cruising angelfish and the
+  three-item tests). With the whole segment the fish heading at the gap is marked and centred by
+  `item_gap_centre_ratio`; the box brake still stops it at the face of either item. A fish heading
+  at a closed gap next to an open one still crosses no open segment and is held off as before.
+- **Override line of sight.** `sight_mask` returns an all-zero mask while the fish is in the override
+  mode; `passable_mask` itself is per species and cached, as before.
+- **A fish over an item it cannot pass over.** An item can land under a fish that hovers above it,
+  at or above `top + r_v` but with a band that reaches lower than that. "Always an obstacle" then
+  froze the fish (the brake distance inside the grown footprint is 0), and the four angelfish of
+  the 10-item run cruised at a third of the balanced speed. Two additions, both pure steering with
+  no vertical term:
+  - `is_over`: at or above `top + r_v` over the grown footprint, past the escape depth, an item
+    only pushes the fish off sideways; it does not hold, slow or brake it (the box itself still
+    brakes it outside its footprint).
+  - Above `top + r_v` plus `item_over_margin_ratio` (0.25) of `r_v` the item is not an obstacle for
+    a fish that is already inside its grown footprint. The margin is room for the lagged pitch to
+    carry the fish down a little; a smaller one lets a corydoras sink under 0.9 `r_v` over a stone
+    (the clip test), a larger one freezes the angelfish in the margin band.
+  A fish that is not over the footprint is an obstacle at every height, as in rule 2. New tuning
+  value: `item_over_margin_ratio`.

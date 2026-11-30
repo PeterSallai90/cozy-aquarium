@@ -84,8 +84,6 @@ func set_obstacles(obstacles: FishSwimObstacles) -> void:
 		fish.escape_from = Vector3.INF
 		fish.around_sign.clear()
 		fish.around_until.clear()
-		fish.cross_until.clear()
-		fish.cross_refused_until.clear()
 		if not fish.recovering and not _world.obstacles.clipped(fish.position, 0.0).is_empty():
 			begin_recovery(fish.uid)
 		_items.refresh(_world, fish)
@@ -142,12 +140,6 @@ func replace_params(uid: String, params: FishSwimParams) -> void:
 	_refresh_pin(fish)
 	if not fish.recovering and _must_recover(fish):
 		begin_recovery(uid)
-
-
-## True while the fish is committed to cross the low item (ADR 0016 Amendment 2); read only.
-func is_crossing(uid: String, item_uid: String) -> bool:
-	var fish: FishSwimMember = _by_uid.get(uid)
-	return fish != null and fish.cross_until.has(item_uid)
 
 
 func clear() -> void:
@@ -377,8 +369,7 @@ func _update(f: FishSwimMember, h: float) -> void:
 			want.z = minf(want.z, 0.0) - minf(near_z / avoid, 1.5) * weight
 		elif pos.z + half.y - avoid < 0.0:
 			want.z = maxf(want.z, 0.0) + minf((avoid - half.y - pos.z) / avoid, 1.5) * weight
-	if not f.items.is_empty() or not f.cross_until.is_empty():
-		_items.update_crossing(_world, f, pos)
+	if not f.items.is_empty():
 		want = _items.forces(_world, f, pos, goal, want)
 	if mode != f.smooth_mode or mode == FishSwimState.Mode.DART:
 		f.smooth_mode = mode
@@ -407,7 +398,6 @@ func _update(f: FishSwimMember, h: float) -> void:
 		rate_wanted = clampf(err / t.yaw_response_s, -p.turn_rate_max, p.turn_rate_max)
 	_apply_yaw_rate(f, p, rate_wanted, h)
 	var pitch_want: float = clampf(atan2(want.y, flat_want), -p.pitch_limit, p.pitch_limit)
-	pitch_want = _items.apply_floor(_world, f, pos, pitch_want)
 	var room_low: float = f.vert.hard_low if overriding else f.ahead_low
 	var room_high: float = f.vert.hard_high if overriding else f.ahead_high
 	var reach_y: float = maxf(f.speed * t.look_ahead_s, 2.0 * p.body_length_m)
