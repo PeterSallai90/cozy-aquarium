@@ -11,6 +11,7 @@ const Api := preload("res://tests/helpers/fish_swim_api.gd")
 const FishApi := preload("res://tests/helpers/fish_api.gd")
 const Rig := preload("res://tests/helpers/fish_swim_rig.gd")
 const ItemApi := preload("res://tests/helpers/fish_item_api.gd")
+const Checks := preload("res://tests/helpers/fish_item_checks.gd")
 
 const STONE: StringName = &"river_stone"
 const BRANCH: StringName = &"driftwood_branch"
@@ -96,6 +97,7 @@ class Track:
 	var intends: PackedByteArray = PackedByteArray()
 	var smooth: Rig.Smooth = null
 	var limits: Rig.Limits = null
+	var vertical: Checks.Vertical = null
 
 	func seconds() -> float:
 		return (pos.size() - 1) * step
@@ -295,15 +297,18 @@ static func record(setup: Rig.Setup, seconds: float, step: float = Rig.STEP) -> 
 	track.member = setup.members[0]
 	track.smooth = Rig.Smooth.new(setup.members)
 	track.limits = Rig.Limits.new(setup)
+	track.vertical = Checks.Vertical.new(setup.members)
 	var obs: Rig.Observer = Rig.Observer.new(setup)
 	obs.read()
 	_sample(track, obs)
 	track.smooth.check(obs, 0.0, step)
+	track.vertical.check(obs, 0.0, step)
 	for index: int in roundi(seconds / step):
 		setup.sim.call("step", step)
 		obs.read()
 		_sample(track, obs)
 		track.smooth.check(obs, (index + 1) * step, step)
+		track.vertical.check(obs, (index + 1) * step, step)
 		track.limits.check(obs, (index + 1) * step, false)
 	return track
 
@@ -359,8 +364,7 @@ static func samples_inside(track: Track, box: Box, from: int = 0) -> int:
 ## The pass-over clearance of a track (the Definitions: a fish passes over an item at centre height
 ## minus vertical radius at or above the top): every sample not in the recovery ease whose plan
 ## position lies over a box footprint must be at least `top + 0.9 x vertical radius` high. Returns
-## an
-## empty string when it holds, else the worst sample as a message.
+## an empty string when it holds, else the worst sample as a message.
 static func clip_problem(track: Track, boxes: Array[Box]) -> String:
 	var wanted: float = CLEARANCE_FRACTION * radius_v(track.member)
 	var worst: float = INF

@@ -33,9 +33,10 @@ const TUNING_DEFAULTS: Dictionary[String, float] = {
 	"item_avoid_weight": 2.0,
 	"item_around_weight": 1.0,
 	"item_around_hold_s": 1.0,
-	"item_climb_weight": 3.0,
-	"item_clear_margin": 0.93,
-	"item_release_slack": 0.15,
+	"item_cross_slack": 0.15,
+	"item_cross_pitch_fraction": 0.6,
+	"item_cross_run_bl": 1.0,
+	"item_cross_hold_s": 1.0,
 	"item_tight_margin_m": 0.001,
 	"recovery_search_m": 1.0,
 	"unstick_target_tries": 8.0,
@@ -48,6 +49,13 @@ const TUNING_DEFAULTS: Dictionary[String, float] = {
 	"item_escape_refresh_ratio": 0.5,
 	"item_escape_depth_ratio": 0.05,
 }
+## The properties ADR 0016 Amendment 2 removed (the pitch floor replaced the climb weight, the
+## clamp no longer lifts) and the one it renamed (item_release_slack to item_cross_slack).
+const REMOVED_TUNING: PackedStringArray = [
+	"item_climb_weight",
+	"item_clear_margin",
+	"item_release_slack",
+]
 const ANGEL_VERTICAL_RATIO := 0.5
 const ANGEL_HORIZONTAL_RATIO := 0.18
 

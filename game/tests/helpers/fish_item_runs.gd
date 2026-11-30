@@ -22,6 +22,7 @@ const Rig := preload("res://tests/helpers/fish_swim_rig.gd")
 const ItemApi := preload("res://tests/helpers/fish_item_api.gd")
 const ItemRig := preload("res://tests/helpers/fish_item_rig.gd")
 const ViewRig := preload("res://tests/helpers/fish_view_rig.gd")
+const Checks := preload("res://tests/helpers/fish_item_checks.gd")
 
 const LAYOUT_SEED: int = 4242
 const CHANGE_SEED: int = 4243
@@ -150,23 +151,34 @@ class Layout:
 static func run(id: StringName, seconds: float, step: float) -> Dictionary:
 	var key: String = "%s/%d/%d" % [id, roundi(seconds), roundi(1.0 / step)]
 	if not _cache.has(key):
-		_cache[key] = _run(id, seconds, step)
+		_cache[key] = _run(id, seconds, step, true)
 	return _cache[key]
 
 
-static func _run(id: StringName, seconds: float, step: float) -> Dictionary:
+## The no-item control of a run: the same fish, seeds and length, no item and no change (ADR 0016
+## Amendment 2: the vertical checks must hold on it first).
+static func control(id: StringName, seconds: float, step: float) -> Dictionary:
+	var key: String = "control/%s/%d/%d" % [id, roundi(seconds), roundi(1.0 / step)]
+	if not _cache.has(key):
+		_cache[key] = _run(id, seconds, step, false)
+	return _cache[key]
+
+
+static func _run(id: StringName, seconds: float, step: float, with_items: bool) -> Dictionary:
 	var started: int = Time.get_ticks_msec()
 	var setup: Rig.Setup = Rig.open(Rig.LARGE, Rig.crowd(id, GROUP_SIZE[id]))
 	if setup == null or not ItemApi.available():
 		return {"ok": false}
 	var layout: Layout = Layout.new(setup, LAYOUT_SEED)
-	layout.fill(ITEMS)
+	if with_items:
+		layout.fill(ITEMS)
 	layout.random.seed = CHANGE_SEED
 	layout.push()
 	var count: int = setup.members.size()
 	var obs: Rig.Observer = Rig.Observer.new(setup)
 	var smooth: Rig.Smooth = Rig.Smooth.new(setup.members)
 	var limits: Rig.Limits = Rig.Limits.new(setup)
+	var vertical: Checks.Vertical = Checks.Vertical.new(setup.members)
 	var run_s: PackedFloat64Array = PackedFloat64Array()
 	var longest: PackedFloat64Array = PackedFloat64Array()
 	var clipped: PackedInt32Array = PackedInt32Array()
@@ -191,7 +203,7 @@ static func _run(id: StringName, seconds: float, step: float) -> Dictionary:
 	var change_steps: int = roundi(CHANGE_EVERY_S / step)
 	var k: int = 0
 	for index: int in total_steps:
-		if index > 0 and index % change_steps == 0:
+		if with_items and index > 0 and index % change_steps == 0:
 			k += 1
 			layout.change(k)
 			layout.push()
@@ -199,6 +211,7 @@ static func _run(id: StringName, seconds: float, step: float) -> Dictionary:
 		var time: float = (index + 1) * step
 		obs.read()
 		smooth.check(obs, time, step)
+		vertical.check(obs, time, step)
 		limits.check(obs, time, false)
 		for fish: int in count:
 			var hit: bool = false
@@ -253,6 +266,7 @@ static func _run(id: StringName, seconds: float, step: float) -> Dictionary:
 		"cruise_fraction": cruise_fraction,
 		"smooth": smooth,
 		"limits": limits,
+		"vertical": vertical,
 	}
 	result["wall_ms"] = Time.get_ticks_msec() - started
 	print(
