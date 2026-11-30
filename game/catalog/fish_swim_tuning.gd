@@ -198,20 +198,21 @@ var item_vertical_radius_ratio_by_species: Dictionary[StringName, float] = {&"an
 @export var item_touch_m: float = 0.002
 ## An escaping fish looks for its way out again after moving this share of its avoidance radius.
 @export var item_escape_refresh_ratio: float = 0.5
-## A fish crosses a low item from this multiple of the vertical radius above its top (a little
-## under 1: the top of its band can leave the full clearance out of reach by a few millimetres).
-@export var item_clear_margin: float = 0.93
-## A fish stops braking for a low item this much of the vertical radius above its full clearance
-## (room for a dip of the pitch), where the top of its band leaves that reachable.
-@export var item_release_slack: float = 0.15
+## The crossing height of a low item is top + vertical radius plus this share of the vertical radius
+## (room for a dip of the pitch), but never above the top of the band less band_inset_m.
+@export var item_cross_slack: float = 0.15
+## A fish plans its climb over a low item with this share of its pitch limit when it commits.
+@export var item_cross_pitch_fraction: float = 0.6
+## The shortest run (body lengths) over which the pitch floor aims at the crossing height.
+@export var item_cross_run_bl: float = 1.0
+## A commitment to cross a low item, and a refusal, are kept this long (seconds).
+@export var item_cross_hold_s: float = 1.0
 ## Weight of the repulsion from an item (the glass uses wall_avoid_weight).
 @export var item_avoid_weight: float = 2.0
 ## Weight of the sideways push that takes a fish round an item ahead of it.
 @export var item_around_weight: float = 1.0
 ## A chosen side of an item is kept this long, so a fish does not flip between sides.
 @export var item_around_hold_s: float = 1.0
-## Upward wish of a fish below the clearance height of a low item it may pass over.
-@export var item_climb_weight: float = 3.0
 ## Distance outside a box of the tight tier of the recovery target search (metres); also the
 ## step to which distances are snapped when the free-point search breaks ties (nearest to the fish).
 @export var item_tight_margin_m: float = 0.001

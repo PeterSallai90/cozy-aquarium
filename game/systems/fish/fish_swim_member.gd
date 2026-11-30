@@ -69,6 +69,10 @@ var override_blocked: bool = false
 ## The side (+1 or -1) a fish goes round an item by (item uid), and until when (simulation time).
 var around_sign: Dictionary[String, int] = {}
 var around_until: Dictionary[String, float] = {}
+## The low items (uid) the fish is committed to cross, until when; and the ones it refused to cross
+## (a commitment it had to drop), until when (simulation time). Cleared with set_obstacles.
+var cross_until: Dictionary[String, float] = {}
+var cross_refused_until: Dictionary[String, float] = {}
 ## The glass limits of the origin: hard (the clamp) and soft (what the steering keeps), x and z.
 var hard: Vector2 = Vector2.ZERO
 var soft: Vector2 = Vector2.ZERO

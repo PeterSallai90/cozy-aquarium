@@ -319,3 +319,19 @@ goal-blocked creep roles. The species values are unchanged (pitch limits 25, 30 
 - Test 2 and 3: `accel_max` is the per-fish `FishSwimParams.accel_max` (top speed /
   `accel_ramp_s`); the lift check may take the larger of the pitch before and after a step, with a
   tolerance of 1e-5 m/s (the 32-bit position rounding over the smallest step is below 1e-5 m/s).
+
+### Implementation notes (Amendment 2, developer)
+
+Deviations the tests forced; the design above is otherwise implemented as written.
+
+- **Commitment guards.** The plain rules clipped the corydoras scene (255 steps under `top + 0.9 r_v`).
+  Commit (a) in the grown ring (outside the footprint itself) also needs `able(planned)` measured to
+  the footprint edge; over the footprint at `y >= top` it always commits. Commit (b) also needs that
+  the floor itself lands at the line at the grown edge: `y_pred + max(c - y_pred, 0) * clamp((e - lag)
+  / max(e - lag, item_cross_run_bl * body_length), 0, 1) >= top + r_v` (with a short run the floor is
+  shallower than `able` assumes).
+- **Recovery trigger.** `item_clear_margin` is gone, so the recovery search and the placed-on-fish
+  check use the box itself (`clipped(point, 0)`): a fish over a footprint is not eased out.
+- API: `is_obstacle(world, f, k, y)` takes the world (it reads the item); `FishSwimItems.speed_cap`
+  joins braking and creep and `apply_floor` applies the floor (the simulation file stays under the
+  line limit).

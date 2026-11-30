@@ -82,7 +82,8 @@ func refresh(world: FishSwimWorld, f: FishSwimMember) -> void:
 	f.escape_from = pos
 
 
-## 1 for every item of the world the fish may swim over, 0 for the others. Computed once per species
+## 1 for every item of the world the fish may swim over (top + r_v at or below the band top less
+## band_inset_m at the item), 0 for the others. Computed once per species
 ## for a world and its obstacle set (a new world or set starts again).
 func passable_mask(world: FishSwimWorld, p: FishSwimParams) -> PackedByteArray:
 	if world != _mask_world or world.obstacles != _mask_obstacles:
@@ -96,25 +97,18 @@ func passable_mask(world: FishSwimWorld, p: FishSwimParams) -> PackedByteArray:
 	var clears: PackedFloat64Array = PackedFloat64Array()
 	for index: int in world.obstacles.size():
 		var item: FishSwimObstacle = world.obstacles.get_at(index)
-		var top: float = _band_top(world, p, item)
+		var top: float = _band_top(world, p, item) - _tuning.band_inset_m
 		var need: float = item.top_m + p.item_radius_v_m
 		mask.append(1 if need <= top else 0)
-		# The height from which a fish crosses: the full clearance plus a slack for the dip of a
-		# fish that is still pitching down, but never above what the top of its band leaves
-		# reachable (then a hair under the full clearance, at least item_clear_margin of the vertical
-		# radius, the height the last-resort clamp lifts a fish to).
-		var wanted: float = item.top_m + p.item_radius_v_m * (1.0 + _tuning.item_release_slack)
-		var reachable: float = maxf(
-			item.top_m + p.item_radius_v_m * _tuning.item_clear_margin,
-			minf(need, top - _tuning.band_margin_m)
-		)
-		clears.append(minf(wanted, reachable))
+		# The crossing height: the line plus a share of the vertical radius as a dip allowance, never
+		# above what the top of the band leaves reachable (at least the line for a passable item).
+		clears.append(minf(need + p.item_radius_v_m * _tuning.item_cross_slack, top))
 	_masks[p.species_key] = mask
 	_clears[p.species_key] = clears
 	return mask
 
 
-## The height above which a fish crosses item `index` (see passable_mask).
+## The crossing height c of item `index` (see passable_mask): what the climb aims at.
 func clearance(world: FishSwimWorld, p: FishSwimParams, index: int) -> float:
 	passable_mask(world, p)
 	return _clears[p.species_key][index]
@@ -135,12 +129,147 @@ func _band_top(world: FishSwimWorld, p: FishSwimParams, item: FishSwimObstacle) 
 	return _scratch.max_y
 
 
-## How much an item pushes a fish at height `y`: 1 for an item it cannot pass over and for a low
-## one below its crossing height, 0 once the fish is above that height.
-func weight(can_pass: bool, clear_y: float, y: float) -> float:
-	if not can_pass:
-		return 1.0
-	return 1.0 if y < clear_y else 0.0
+## True when item `k` of the near list is an obstacle for the fish at height `y`: always for an
+## item it cannot pass over, for a low one while the fish is below top + r_v and not committed.
+func is_obstacle(world: FishSwimWorld, f: FishSwimMember, k: int, y: float) -> bool:
+	if f.item_pass[k] != 1:
+		return true
+	var item: FishSwimObstacle = world.obstacles.get_at(f.items[k])
+	if f.cross_until.has(item.uid):
+		return false
+	return y < item.top_m + f.params.item_radius_v_m
+
+
+## The run of a fish to the footprint of an item grown by `gate`, along its heading: x is the
+## distance (0 inside; when the heading misses, the plan distance to the grown footprint), y is 1
+## when the heading hits it, else 0.
+func _run(item: FishSwimObstacle, plan: Vector2, heading: Vector2, gate: float) -> Vector2:
+	if item.inside_grown(plan, gate):
+		return Vector2(0.0, 1.0)
+	var span: Vector2 = item.line_span(plan, heading, gate)
+	if span.x == INF:
+		return Vector2(maxf(item.plan_distance(plan) - gate, 0.0), 0.0)
+	return Vector2(maxf(span.x, 0.0), 1.0)
+
+
+## The one decision per fish and low item (ADR 0016 Amendment 2 rule 2): commit to cross it when the
+## fish is over it or on a heading from which it can climb to top + r_v before the grown edge, drop
+## the commitment (a refusal for item_cross_hold_s) when even the full pitch limit no longer
+## reaches that line, release it item_cross_hold_s after the fish left the grown footprint.
+func update_crossing(world: FishSwimWorld, f: FishSwimMember, pos: Vector3) -> void:
+	var p: FishSwimParams = f.params
+	var t: FishSwimTuning = _tuning
+	var gate: float = p.item_radius_m * t.item_gate_ratio
+	var plan: Vector2 = Vector2(pos.x, pos.z)
+	var heading: Vector2 = Vector2(sin(f.yaw), cos(f.yaw))
+	var lag: float = f.speed * t.pitch_response_s
+	var y_pred: float = pos.y + f.speed * sin(f.travel_pitch) * t.pitch_response_s
+	var reach_y: float = maxf(f.speed * t.look_ahead_s, 2.0 * p.body_length_m)
+	var overriding: bool = f.mode == FishSwimState.Mode.OVERRIDE and not f.escaping
+	var room_high: float = f.vert.hard_high if overriding else f.ahead_high
+	var floor_run: float = t.item_cross_run_bl * p.body_length_m
+	var near: PackedStringArray = PackedStringArray()
+	for k: int in f.items.size():
+		if f.item_pass[k] != 1:
+			continue
+		var item: FishSwimObstacle = world.obstacles.get_at(f.items[k])
+		var uid: String = item.uid
+		near.append(uid)
+		var line: float = item.top_m + p.item_radius_v_m
+		var run: Vector2 = _run(item, plan, heading, gate)
+		var inside: bool = item.inside_grown(plan, gate)
+		var room: float = atan2(maxf(room_high - line, 0.0), reach_y)
+		var aim: float = clearance(world, p, f.items[k])
+		if f.cross_until.has(uid) and not inside:
+			var full: float = minf(p.pitch_limit, room)
+			if not _able(y_pred, line, run.x, lag, full):
+				f.cross_until.erase(uid)
+				f.cross_refused_until[uid] = clock + t.item_cross_hold_s
+		if f.cross_refused_until.get(uid, -1.0) <= clock:
+			var planned: float = minf(t.item_cross_pitch_fraction * p.pitch_limit, room)
+			var edge: float = item.plan_distance(plan)
+			# Over the footprint at or above its top the fish is committed. In the grown ring only when it
+			# can still climb to the line before the footprint (else it is an obstacle and goes round).
+			var over: bool = (
+				inside
+				and pos.y >= item.top_m
+				and (
+					edge <= 0.0
+					or (
+						_able(y_pred, line, edge, lag, planned)
+						and _lands(y_pred, line, aim, edge, lag, floor_run)
+					)
+				)
+			)
+			var ahead: bool = false
+			if (
+				run.y > 0.5
+				and _able(y_pred, line, run.x, lag, planned)
+				and _lands(y_pred, line, aim, run.x, lag, floor_run)
+			):
+				var need: float = maxf(line - y_pred, 0.0)
+				var horizon: float = p.item_radius_m + t.item_avoid_reach_bl * p.body_length_m + lag
+				if need > 0.0 and tan(planned) > 1.0e-9:
+					horizon += need / tan(planned)
+					ahead = run.x <= horizon
+				else:
+					ahead = need <= 0.0 and run.x <= horizon
+			if over or ahead:
+				f.cross_until[uid] = clock + t.item_cross_hold_s
+		if f.cross_until.has(uid) and clock > f.cross_until[uid] and not inside:
+			f.cross_until.erase(uid)
+	if f.cross_until.is_empty():
+		return
+	# A commitment to an item that left the near list is over once its hold time has run out.
+	for uid: String in f.cross_until.keys():
+		if clock > f.cross_until[uid] and not near.has(uid):
+			f.cross_until.erase(uid)
+
+
+## True when the pitch floor, which aims at `aim` over the longer of the run after the lag and
+## `min_run`, brings a fish from the predicted height to `line` at the end of the run.
+func _lands(y_pred: float, line: float, aim: float, run: float, lag: float, min_run: float) -> bool:
+	var share: float = clampf((run - lag) / maxf(run - lag, min_run), 0.0, 1.0)
+	return y_pred + maxf(aim - y_pred, 0.0) * share >= line
+
+
+## The wished pitch raised to the pitch floor of the items the fish crosses (cross_floor).
+func apply_floor(world: FishSwimWorld, f: FishSwimMember, pos: Vector3, wanted: float) -> float:
+	if f.cross_until.is_empty():
+		return wanted
+	return maxf(wanted, cross_floor(world, f, pos))
+
+
+## True when a fish climbing at `angle` from the predicted height reaches `line` after the run.
+func _able(y_pred: float, line: float, run: float, lag: float, angle: float) -> bool:
+	return y_pred + tan(angle) * maxf(run - lag, 0.0) >= line
+
+
+## The pitch (radians) a fish must at least have to reach the crossing height of the items it is
+## committed to at the grown edge, and to hold it over them; -INF with no commitment.
+func cross_floor(world: FishSwimWorld, f: FishSwimMember, pos: Vector3) -> float:
+	var best: float = -INF
+	if f.cross_until.is_empty():
+		return best
+	var p: FishSwimParams = f.params
+	var gate: float = p.item_radius_m * _tuning.item_gate_ratio
+	var plan: Vector2 = Vector2(pos.x, pos.z)
+	var heading: Vector2 = Vector2(sin(f.yaw), cos(f.yaw))
+	var lag: float = f.speed * _tuning.pitch_response_s
+	var y_pred: float = pos.y + f.speed * sin(f.travel_pitch) * _tuning.pitch_response_s
+	for k: int in f.items.size():
+		if f.item_pass[k] != 1:
+			continue
+		var item: FishSwimObstacle = world.obstacles.get_at(f.items[k])
+		if not f.cross_until.has(item.uid):
+			continue
+		var run: float = _run(item, plan, heading, gate).x
+		var aim: float = clearance(world, p, f.items[k])
+		var length: float = maxf(run - lag, _tuning.item_cross_run_bl * p.body_length_m)
+		best = maxf(best, atan2(aim - y_pred, length))
+	if best == -INF:
+		return best
+	return clampf(best, -p.pitch_limit, p.pitch_limit)
 
 
 ## True while a fish is deep inside the grown footprint of an item it cannot pass over.
@@ -156,7 +285,8 @@ func is_deep(f: FishSwimMember, item: FishSwimObstacle, plan: Vector2, can_pass:
 
 
 ## Adds the item terms to the wish: repulsion inside the clearance, the part of the wish that points
-## into an item ahead removed, the go-around side, and the climb over a low item.
+## into an item ahead removed and the go-around side. Vertically it changes nothing: the pitch floor
+## of cross_floor lifts a fish that crosses.
 func forces(
 	world: FishSwimWorld, f: FishSwimMember, pos: Vector3, goal: Vector3, want: Vector3
 ) -> Vector3:
@@ -167,8 +297,6 @@ func forces(
 	var plan: Vector2 = Vector2(pos.x, pos.z)
 	var heading: Vector2 = Vector2(sin(f.yaw), cos(f.yaw))
 	var flat: Vector2 = Vector2(want.x, want.z)
-	var climb: float = 0.0
-	var over: bool = false
 	var hold: Vector2 = Vector2.ZERO
 	var faces: Vector2 = Vector2.ZERO
 	var pushes: Vector2 = Vector2.ZERO
@@ -176,16 +304,10 @@ func forces(
 	var blocked: bool = free_ahead(world, f, pos, heading.x, heading.y) <= radius + reach
 	for k: int in f.items.size():
 		var item: FishSwimObstacle = world.obstacles.get_at(f.items[k])
-		var can_pass: bool = f.item_pass[k] == 1
-		var strength: float = weight(can_pass, clearance(world, p, f.items[k]), pos.y)
-		if strength <= 0.0:
-			# Near or over a low item and past the brake height: the climb goes on up to the full
-			# clearance, so the pull back to the preferred height never drops the fish onto it.
-			if can_pass and item.plan_distance(plan) < radius + reach * t.item_creep_zone_factor:
-				if pos.y < item.top_m + p.item_radius_v_m:
-					climb += t.item_climb_weight
-					over = true
+		if not is_obstacle(world, f, k, pos.y):
 			continue
+		var can_pass: bool = f.item_pass[k] == 1
+		var strength: float = 1.0
 		var distance: float = item.plan_distance(plan)
 		if distance >= radius + reach:
 			continue
@@ -227,9 +349,6 @@ func forces(
 			)
 			var tangent: Vector2 = Vector2(-normal.y, normal.x) * side
 			pushes += tangent * (t.item_around_weight * strength * minf(fade, 1.0))
-		if can_pass:
-			climb += t.item_climb_weight
-			over = over or distance <= 0.0
 	# The part of the wish that points into the items (summed, so the order does not matter).
 	if hold.length_squared() > 1.0e-12:
 		var toward: Vector2 = hold.normalized()
@@ -242,9 +361,7 @@ func forces(
 		if toward_face < 0.0:
 			flat -= across * toward_face * minf(faces.length(), 1.0)
 	flat += pushes
-	# Over a low item the fish does not sink (the pull to its preferred height waits).
-	var rise: float = maxf(want.y, 0.0) if over else want.y
-	return Vector3(flat.x, rise + climb, flat.y)
+	return Vector3(flat.x, want.y, flat.y)
 
 
 ## The side (+1 or -1 of the tangent of the outward normal) a fish goes round an item by: the side
@@ -279,15 +396,25 @@ func creep_cap(world: FishSwimWorld, f: FishSwimMember, pos: Vector3) -> float:
 	var cap: float = INF
 	for k: int in f.items.size():
 		var item: FishSwimObstacle = world.obstacles.get_at(f.items[k])
-		var can_pass: bool = f.item_pass[k] == 1
-		if (
-			weight(can_pass, clearance(world, p, f.items[k]), pos.y) <= 0.0
-			or is_deep(f, item, plan, can_pass)
-		):
+		if not is_obstacle(world, f, k, pos.y) or is_deep(f, item, plan, f.item_pass[k] == 1):
 			continue
 		var share: float = clampf((item.plan_distance(plan) - p.item_radius_m) / reach, 0.0, 1.0)
 		cap = minf(cap, p.top_speed_m_s * lerpf(_tuning.item_creep_fraction, 1.0, share))
 	return cap
+
+
+## The speed limit of the items: the braking speed for the free distance ahead along the direction
+## and the creep cap near them. INF with no item near.
+func speed_cap(
+	world: FishSwimWorld, f: FishSwimMember, pos: Vector3, dir_x: float, dir_z: float
+) -> float:
+	if f.items.is_empty():
+		return INF
+	var p: FishSwimParams = f.params
+	var braking: float = sqrt(
+		2.0 * p.accel_max * maxf(free_ahead(world, f, pos, dir_x, dir_z), 0.0)
+	)
+	return minf(braking * _tuning.brake_safety, creep_cap(world, f, pos))
 
 
 ## The free distance ahead along a horizontal direction before the footprints (grown by the gated
@@ -307,12 +434,10 @@ func free_ahead(
 	for k: int in f.items.size():
 		var item: FishSwimObstacle = world.obstacles.get_at(f.items[k])
 		var can_pass: bool = f.item_pass[k] == 1
-		if weight(can_pass, clearance(world, p, f.items[k]), from.y) <= 0.0:
+		if not is_obstacle(world, f, k, from.y):
 			continue
 		if is_deep(f, item, plan, can_pass):
-			# On its way out of the clearance: only the box itself stops the fish. A low item is
-			# braked for like any other until the fish centre has climbed to its crossing height
-			# (the weight above is then 0).
+			# On its way out of the clearance: only the box itself stops the fish.
 			var margin: float = _tuning.item_tight_margin_m
 			best = minf(best, item.brake_distance(plan, dir, margin, 0.0))
 			continue
@@ -320,7 +445,7 @@ func free_ahead(
 	return best
 
 
-## True when a target is free of the items (above a low one it is lifted to its clearance height)
+## True when a target is free of the items (above a low one it is lifted to its crossing height)
 ## and the fish sees it (the straight way does not cross a grown footprint); the accepted target is
 ## in checked.
 func target_ok(world: FishSwimWorld, f: FishSwimMember, target: Vector3) -> bool:
@@ -333,7 +458,9 @@ func target_ok(world: FishSwimWorld, f: FishSwimMember, target: Vector3) -> bool
 		)
 		if blocked < 0:
 			break
-		lifted.y = obstacles.get_at(blocked).top_m + p.item_radius_v_m
+		if passable_mask(world, p)[blocked] != 1:
+			return false
+		lifted.y = clearance(world, p, blocked)
 		FishSwimLimits.vertical(world, p, lifted.x, lifted.z, _scratch)
 		if lifted.y > _scratch.max_y:
 			return false
@@ -400,56 +527,26 @@ func fallback(world: FishSwimWorld, f: FishSwimMember, first: Vector3) -> Vector
 	)
 
 
-## True when the point is over the footprint of the item, in the box or below its crossing height.
-func _skims(item: FishSwimObstacle, point: Vector3, clear_m: float) -> bool:
-	return point.y < item.top_m + clear_m and item.inside_grown(Vector2(point.x, point.z), 0.0)
-
-
-## A centre that stepped into a box is put back outside by the shortest way (the last resort; the
-## steering keeps the fish out). A fish that already was inside is left alone: it is on its way out.
+## A centre that stepped into a box is put back outside (the last resort; the steering keeps the
+## fish out). It never lifts a fish and never touches its pitch: a fish coming down onto the item
+## stops sinking, one coming from the side is pushed out sideways. A fish that already was inside is
+## left alone: it is on its way out.
 func push_out(
-	world: FishSwimWorld, f: FishSwimMember, next: Vector3, v: FishSwimLimits.Vertical
+	world: FishSwimWorld, f: FishSwimMember, next: Vector3, _v: FishSwimLimits.Vertical
 ) -> Vector3:
 	var obstacles: FishSwimObstacles = world.obstacles
 	var margin: float = _tuning.item_tight_margin_m
-	var clear_m: float = f.params.item_radius_v_m * _tuning.item_clear_margin
+	var from_plan: Vector2 = Vector2(f.position.x, f.position.z)
 	for index: int in obstacles.size():
 		var item: FishSwimObstacle = obstacles.get_at(index)
-		if not _skims(item, next, clear_m):
+		if not item.contains(next) or item.contains(f.position):
 			continue
-		if _skims(item, f.position, clear_m):
-			# Already over it below the crossing height: the fish does not sink further.
-			if next.y < f.position.y:
-				next.y = maxf(next.y, minf(f.position.y, item.top_m + clear_m))
-				f.travel_pitch = maxf(f.travel_pitch, 0.0)
+		if f.position.y >= item.top_m and item.inside_grown(from_plan, 0.0):
+			next.y = maxf(next.y, minf(f.position.y, item.top_m + margin))
 			continue
 		var local: Vector2 = item.to_local(Vector2(next.x, next.z))
 		var gap_u: float = item.half_size.x - absf(local.x)
 		var gap_v: float = item.half_size.y - absf(local.y)
-		# Up to the crossing height when the water allows it (the fish then swims over the item).
-		var above: bool = next.y > item.top_m
-		var lift: float = item.top_m + clear_m - next.y
-		if (above or lift <= minf(gap_u, gap_v)) and item.top_m + clear_m <= v.hard_high:
-			# The lift is what the pitch limit allows over this step (a fish is lifted over a few
-			# steps rather than flung up), and the fish is pitched up by it: it points where it goes.
-			var step_m: float = Vector2(next.x - f.position.x, next.z - f.position.z).length()
-			var most: float = maxf(step_m * tan(f.params.pitch_limit), 0.0)
-			var target: float = (
-				item.top_m + clear_m + f.params.item_radius_v_m * _tuning.item_release_slack
-			)
-			next.y = minf(target, maxf(next.y, f.position.y) + most)
-			var rise: float = next.y - f.position.y
-			if rise > 0.0 and step_m > 1.0e-9:
-				f.travel_pitch = clampf(
-					atan2(rise, step_m), maxf(f.travel_pitch, 0.0), f.params.pitch_limit
-				)
-			else:
-				f.travel_pitch = maxf(f.travel_pitch, 0.0)
-			continue
-		if item.contains(next) and item.top_m - next.y <= minf(gap_u, gap_v):
-			if item.top_m + margin <= v.hard_high:
-				next.y = item.top_m + margin
-				continue
 		if gap_u < gap_v:
 			local.x = (1.0 if local.x >= 0.0 else -1.0) * (item.half_size.x + margin)
 		else:
