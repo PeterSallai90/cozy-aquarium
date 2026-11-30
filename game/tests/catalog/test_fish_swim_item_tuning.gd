@@ -29,6 +29,8 @@ const FIXED: PackedStringArray = [
 	"item_escape_refresh_ratio",
 	"item_escape_depth_ratio",
 	"item_climb_weight",
+	"item_clear_margin",
+	"item_release_slack",
 ]
 
 

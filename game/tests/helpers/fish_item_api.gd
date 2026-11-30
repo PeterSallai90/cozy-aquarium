@@ -34,6 +34,8 @@ const TUNING_DEFAULTS: Dictionary[String, float] = {
 	"item_around_weight": 1.0,
 	"item_around_hold_s": 1.0,
 	"item_climb_weight": 3.0,
+	"item_clear_margin": 0.93,
+	"item_release_slack": 0.15,
 	"item_tight_margin_m": 0.001,
 	"recovery_search_m": 1.0,
 	"unstick_target_tries": 8.0,
