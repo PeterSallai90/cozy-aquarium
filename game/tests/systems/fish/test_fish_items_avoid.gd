@@ -185,10 +185,15 @@ func _pass_run(step: float, full_height: bool) -> Dictionary:
 		var problem: String = ItemRig.tall_problem(setup, member, box, 0.0, 0.0)
 		assert_str(problem).override_failure_message("fixture: " + problem).is_empty()
 	else:
+		# The precondition from the model (BA decision 7282049597): the stone lies below the whole
+		# reachable band, band_min - band_margin_m >= top + r_v.
+		var margin: float = ItemApi.tuning_number(Api.tuning(), "band_margin_m")
 		var clearance: float = box.top + ItemRig.radius_v(member)
 		(
-			assert_float(ItemRig.band_low(setup, member, 0.0, 0.0))
-			. override_failure_message("fixture: the band must start above the stone plus 0.9 cm")
+			assert_float(ItemRig.band_low(setup, member, 0.0, 0.0) - margin)
+			. override_failure_message(
+				"fixture: band_min - band_margin_m must be at least the stone top plus r_v"
+			)
 			. is_greater_equal(clearance)
 		)
 	ItemApi.set_obstacles(setup.sim, ItemApi.set_of([obstacle]))

@@ -3,11 +3,10 @@ extends GdUnitTestSuite
 ## ADR 0015 rule 4): every avoidance number is a FishSwimTuning property written into
 ## fish_swim_tuning.tres, never a literal in the steering code: the horizontal avoidance radius
 ## ratio 0.25 (angelfish 0.18 per species), the vertical ratio 0.3 with the tall-bodied angelfish at
-## 0.5 as a per-species entry, the reach, the repulsion, go-around and climb weights, the tight-tier
+## 0.5 as a per-species entry, the reach, the repulsion, go-around weights, the tight-tier
 ## margin, the recovery search distance and the number of target tries. The values in FIXED are
-## pinned (BA decisions, ADR 0016 Amendment 1 and the pass-over numbers of Amendment 2); the
-## others are starting values of the plan. Amendment 2 removed item_climb_weight and
-## item_clear_margin and renamed item_release_slack to item_cross_slack.
+## pinned (BA decisions, ADR 0016 Amendment 1 and the open-gap numbers of Amendment 3); the others
+## are starting values of the plan. The climb and crossing properties are absent.
 
 const Api := preload("res://tests/helpers/fish_swim_api.gd")
 const ItemApi := preload("res://tests/helpers/fish_item_api.gd")
@@ -15,8 +14,8 @@ const FishApi := preload("res://tests/helpers/fish_api.gd")
 const ItemRig := preload("res://tests/helpers/fish_item_rig.gd")
 const Rig := preload("res://tests/helpers/fish_swim_rig.gd")
 
-## The values fixed by the BA decisions of #168, by ADR 0016 Amendment 1 and the pass-over numbers
-## of Amendment 2; the others are starting values of the plan.
+## The values fixed by the BA decisions of #168, by ADR 0016 Amendment 1 and the open-gap numbers
+## of Amendment 3; the others are starting values of the plan.
 const FIXED: PackedStringArray = [
 	"item_radius_ratio",
 	"item_vertical_radius_ratio",
@@ -29,10 +28,8 @@ const FIXED: PackedStringArray = [
 	"item_touch_m",
 	"item_escape_refresh_ratio",
 	"item_escape_depth_ratio",
-	"item_cross_slack",
-	"item_cross_pitch_fraction",
-	"item_cross_run_bl",
-	"item_cross_hold_s",
+	"item_gap_axis_cos",
+	"item_gap_centre_ratio",
 ]
 
 
@@ -157,13 +154,13 @@ func test_168_the_angelfish_has_the_horizontal_ratio_of_0_18_and_the_others_use_
 	assert_float(ItemApi.horizontal_ratio(tuning, FishApi.CORY)).is_equal_approx(0.25, 1e-9)
 
 
-func test_168_the_climb_weight_the_clear_margin_and_the_release_slack_are_removed() -> void:
+func test_168_the_climb_and_crossing_tuning_properties_are_absent() -> void:
 	var tuning: Resource = _tuning()
 	if tuning == null:
 		return
 	for field: String in ItemApi.REMOVED_TUNING:
 		(
 			assert_float(ItemApi.tuning_number(tuning, field))
-			. override_failure_message("%s must be gone (ADR 0016 Amendment 2)" % field)
+			. override_failure_message("%s must be gone (ADR 0016 Amendments 2 and 3)" % field)
 			. is_equal(ItemApi.MISSING_NUMBER)
 		)

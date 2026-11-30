@@ -812,38 +812,79 @@ func test_168_control_a_cruising_angelfish_in_the_medium_tank_visits_both_halves
 	_expect_cruise(_cruise(0.0, false), "control, no items")
 
 
-func test_168_a_cruising_angelfish_crosses_two_amphoras_with_a_gap_of_0_8_x_its_need() -> void:
+## Owner decision (ADR 0016 Amendment 3): the 14 cm clay amphoras reach into the angelfish band, so
+## they are ordinary obstacles. At 0.8 x the need the gap is closed: the fish never enters it, is
+## never inside an amphora, stays calm and is never stalled for more than 6 s. It may go round.
+func test_168_a_cruising_angelfish_with_two_amphoras_and_a_gap_of_0_8_x_its_need_stays_out_calm(
+) -> void:
 	if not _available():
 		return
 	var run: Dictionary = _cruise(NARROW, true)
-	_expect_cruise(run, "cruising angelfish, amphoras 0.8 x need")
 	if run.is_empty():
 		return
-	# Owner decision B: with a closed gap the angelfish swims over the amphoras when that is safe,
-	# with the full vertical radius above the rim (clip_problem above holds 0.9 of it).
 	var track: ItemRig.Track = run["track"]
 	var boxes: Array[ItemRig.Box] = run["boxes"]
+	var gap: float = _angel_gap(NARROW)
+	(
+		assert_bool(
+			ItemRig.entered_gap(track, -AMPHORA_HALF_LENGTH_M, AMPHORA_HALF_LENGTH_M, gap / 2.0)
+		)
+		. override_failure_message("cruising angelfish, closed gap: entered the gap")
+		. is_false()
+	)
+	(
+		assert_float(ItemRig.inside_run(track, boxes))
+		. override_failure_message(
+			"cruising angelfish, closed gap: the centre was inside an amphora"
+		)
+		. is_less_equal(0.0)
+	)
+	(
+		assert_float(ItemRig.slow_streak(track))
+		. override_failure_message("cruising angelfish, closed gap: slow for more than 6 s")
+		. is_less_equal(ItemRig.SLOW_LIMIT_S)
+	)
+	(
+		assert_int(int(track.smooth.violations.get("flips", 0)))
+		. override_failure_message("cruising angelfish, closed gap: heading flips")
+		. is_equal(0)
+	)
+	assert_int(track.smooth.total()).override_failure_message(track.smooth.report()).is_equal(0)
+	assert_int(track.limits.total()).override_failure_message(track.limits.report()).is_equal(0)
+
+
+## At 1.25 x the need the gap is open: the angelfish passes through it (never over the amphoras,
+## which are not below its band) and visits both halves of the tank.
+func test_168_a_cruising_angelfish_passes_through_the_gap_of_two_amphoras_of_1_25_x_its_need(
+) -> void:
+	if not _available():
+		return
+	var run: Dictionary = _cruise(WIDE, true)
+	_expect_cruise(run, "cruising angelfish, amphoras 1.25 x need")
+	if run.is_empty():
+		return
+	var track: ItemRig.Track = run["track"]
+	var boxes: Array[ItemRig.Box] = run["boxes"]
+	var gap: float = _angel_gap(WIDE)
 	var over: int = 0
 	for point: Vector3 in track.pos:
 		for box: ItemRig.Box in boxes:
-			if (
-				box.plan_inside(point.x, point.z)
-				and point.y >= box.top + ItemRig.radius_v(track.member)
-			):
+			if box.plan_inside(point.x, point.z):
 				over += 1
 	(
 		assert_int(over)
 		. override_failure_message(
-			"never swam over an amphora with the full vertical radius above it"
+			"swam over an amphora, it must pass through the gap: %d steps" % over
 		)
-		. is_greater(0)
+		. is_equal(0)
 	)
-
-
-func test_168_a_cruising_angelfish_crosses_two_amphoras_with_a_gap_of_1_25_x_its_need() -> void:
-	if not _available():
-		return
-	_expect_cruise(_cruise(WIDE, true), "cruising angelfish, amphoras 1.25 x need")
+	(
+		assert_bool(
+			ItemRig.entered_gap(track, -AMPHORA_HALF_LENGTH_M, AMPHORA_HALF_LENGTH_M, gap / 2.0)
+		)
+		. override_failure_message("never went through the open gap")
+		. is_true()
+	)
 
 
 ## The same cruise with water-line boxes the fish cannot pass over: it has to thread the open gap

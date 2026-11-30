@@ -128,42 +128,6 @@ static func _tetra(step: float, with_stone: bool) -> Dictionary:
 	return {"ok": true, "track": track, "boxes": boxes, "setup": setup}
 
 
-## The tetra low in its band, one body length from the grown footprint of a box it may pass over
-## in principle (top + vertical radius under the band top) but cannot climb to in the room it has:
-## the box top is 0.7 of the band height above the band bottom less the vertical radius. The fish
-## is sent along x = -0.2 .. 0.2 through the box at the origin. The box is a test box, built from
-## the stone footprint.
-static func too_close(step: float) -> Dictionary:
-	var key: String = "close/%d" % roundi(1.0 / step)
-	if not _cache.has(key):
-		_cache[key] = _too_close(step)
-	return _cache[key]
-
-
-static func _too_close(step: float) -> Dictionary:
-	var probe: Rig.Setup = ItemRig.open_one(FishApi.NEON, 0.0, 0.0, 0.0)
-	if probe == null or not ItemApi.available():
-		return {"ok": false}
-	var member: Rig.Member = probe.members[0]
-	var low: float = ItemRig.band_low(probe, member, 0.0, 0.0)
-	var high: float = ItemRig.band_top(probe, member, 0.0, 0.0)
-	var top: float = low + 0.7 * (high - low) - ItemRig.radius_v(member)
-	var size: Vector3 = ItemRig.footprint_cm(ItemRig.STONE)
-	var box: ItemRig.Box = ItemRig.Box.new(
-		"b3000001", Vector2.ZERO, Vector2(size.x / 200.0, size.z / 200.0), 0.0, top
-	)
-	var gate: float = (
-		ItemRig.radius_h(member) * ItemApi.tuning_number(Api.tuning(), "item_gate_ratio")
-	)
-	var start_x: float = -(box.half.x + gate + member.length_m)
-	var setup: Rig.Setup = ItemRig.open_one(FishApi.NEON, start_x, 0.0, 0.0)
-	var boxes: Array[ItemRig.Box] = [box]
-	ItemRig.apply(setup, boxes)
-	var target: Vector3 = Vector3(-start_x, ItemRig.height_in_band(setup, member, 0.0, 0.0), 0.0)
-	var track: ItemRig.Track = ItemRig.follow(setup, target, PASS_RUN_S, step)
-	return {"ok": true, "track": track, "box": box, "setup": setup, "start_x": start_x}
-
-
 ## A scene: `count` fish of `id` wandering for `seconds` in tank `tank_id` among `items` (none: the
 ## control). The measures are in the returned dictionary.
 static func scene(

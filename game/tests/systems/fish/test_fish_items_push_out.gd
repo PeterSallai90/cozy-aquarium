@@ -2,11 +2,9 @@ extends GdUnitTestSuite
 ## #168 the last-resort box clamp and the passable rule of ADR 0016 Amendment 2 (owner: developer;
 ## tester checklist 3 and 8): push_out never lifts a fish and never touches its pitch (entering a
 ## box from above it stops at the top plus item_tight_margin_m and never above the previous height,
-## entering from the side it moves sideways only), a low-enough item is passable when top + vertical
-## radius <= band top (owner decision B: no band inset), and the crossing height is the smaller of
-## top + r_v x (1 + item_cross_slack) and the band top. The crossing height is read with
-## FishSwimItems.clearance(world, params, index), the accessor of the mask that Amendment 2 keeps
-## ("cached per species as now").
+## entering from the side it moves sideways only), an item is passable only when it lies below the
+## whole reachable band, band_min - band_margin_m >= top + r_v (ADR 0016 Amendment 3, rule 1; there
+## is no crossing height any more), read with FishSwimItems.passable_mask(world, params).
 
 const FishApi := preload("res://tests/helpers/fish_api.gd")
 const Api := preload("res://tests/helpers/fish_swim_api.gd")
@@ -110,22 +108,24 @@ func _mask_case(id: StringName) -> void:
 		assert_bool(false).override_failure_message(ItemApi.missing_message()).is_true()
 		return
 	var member: Rig.Member = setup.members[0]
-	var slack: float = ItemApi.tuning_number(Api.tuning(), "item_cross_slack")
+	var margin: float = ItemApi.tuning_number(Api.tuning(), "band_margin_m")
 	var radius: float = ItemRig.radius_v(member)
-	var band_top: float = ItemRig.band_top(setup, member, 0.0, 0.0)
-	var edge: float = band_top - radius
-	assert_float(edge).override_failure_message("fixture: the %s band is too low" % id).is_greater(
-		0.02
-	)
-	var boxes: Array[ItemRig.Box] = []
-	var tops: Array[float] = []
+	# The bed is flat, so the smallest band bottom over the grown footprint is the band bottom.
+	var band_min: float = ItemRig.band_low(setup, member, 0.0, 0.0)
+	var edge: float = band_min - margin - radius
+	var tops: Array[float] = [0.004, 0.06, 0.2]
 	for offset: float in OFFSETS:
 		tops.append(edge + offset)
-	for index: int in tops.size():
-		var x: float = -0.4 + 0.2 * index
+	var boxes: Array[ItemRig.Box] = []
+	var heights: Array[float] = []
+	for top: float in tops:
+		if top < 0.002:
+			continue
+		heights.append(top)
+		var x: float = -0.45 + 0.12 * boxes.size()
 		boxes.append(
 			ItemRig.Box.new(
-				"b50000%02d" % index, Vector2(x, 0.0), Vector2(0.03, 0.03), 0.0, tops[index]
+				"b50000%02d" % boxes.size(), Vector2(x, 0.0), Vector2(0.03, 0.03), 0.0, top
 			)
 		)
 	setup.world.set("obstacles", ItemRig.obstacle_set(boxes))
@@ -135,47 +135,19 @@ func _mask_case(id: StringName) -> void:
 	var mask: PackedByteArray = items.passable_mask(world, params)
 	assert_int(mask.size()).is_equal(boxes.size())
 	for index: int in mini(mask.size(), boxes.size()):
-		var passable: bool = tops[index] + radius <= band_top
+		var passable: bool = band_min - margin >= heights[index] + radius
 		(
 			assert_int(mask[index])
 			. override_failure_message(
 				(
-					"%s top %.5f: passable is top + r_v <= band top (%.5f)"
-					% [id, tops[index], band_top]
+					"%s top %.5f: passable is band_min - band_margin >= top + r_v (%.5f >= %.5f)"
+					% [id, heights[index], band_min - margin, heights[index] + radius]
 				)
 			)
 			. is_equal(1 if passable else 0)
 		)
-		if not passable:
-			continue
-		var wanted: float = minf(tops[index] + radius * (1.0 + slack), band_top)
-		(
-			assert_float(items.clearance(world, params, index))
-			. override_failure_message("%s top %.5f: crossing height" % [id, tops[index]])
-			. is_equal_approx(wanted, TOLERANCE)
-		)
 
 
-func test_168_the_passable_rule_and_the_crossing_height_follow_the_amendment_for_every_species(
-) -> void:
+func test_168_an_item_is_passable_only_below_the_whole_reachable_band_for_every_species() -> void:
 	for id: StringName in FishApi.IDS:
 		_mask_case(id)
-
-
-func test_168_a_target_over_a_low_item_is_lifted_to_the_crossing_height() -> void:
-	var made: Rigged = _rigged()
-	if made == null:
-		return
-	var member: FishSwimMember = made.member
-	var params: FishSwimParams = member.params
-	var slack: float = ItemApi.tuning_number(Api.tuning(), "item_cross_slack")
-	member.position = Vector3(-0.12, 0.1, 0.0)
-	var target: Vector3 = Vector3(0.0, TOP + 0.001, 0.0)
-	assert_bool(made.items.target_ok(made.world, member, target)).is_true()
-	FishSwimLimits.vertical(made.world, params, 0.0, 0.0, made.vertical)
-	var wanted: float = minf(TOP + params.item_radius_v_m * (1.0 + slack), made.vertical.max_y)
-	(
-		assert_float(made.items.checked.y)
-		. override_failure_message("the target is lifted to c, not to top + r_v")
-		. is_equal_approx(wanted, TOLERANCE)
-	)

@@ -1,8 +1,8 @@
 extends GdUnitTestSuite
 ## #168 pass-over checks of ADR 0016 Amendment 2 (owner: developer; tester checklist 1, 2, 3, 4, 5,
-## 6 and 7): the travel pitch rate cap, the kinematic bound of the vertical acceleration, "items
+## and 7): the travel pitch rate cap, the kinematic bound of the vertical acceleration, "items
 ## never lift", no bobbing, the depth distribution of the angelfish among the amphoras, no
-## clipping and the tetra that is too close to climb. They run on the corydoras at river stones in
+## clipping. They run on the corydoras at river stones in
 ## the large tank, the tetra pass-over run, the angelfish at amphoras in tank_medium_1 and the
 ## 10-item runs, each with its no-item control, which has to pass the same checks first (the #35
 ## steering must obey them without any item). Test decisions: the pitch rate cap is checked in the
@@ -224,72 +224,3 @@ func test_168_angelfish_among_the_amphoras_keep_the_depth_distribution_of_the_co
 		)
 		. is_less_equal(share_control + NEAR_TOP_EXTRA)
 	)
-
-
-func _close_case(step: float) -> void:
-	if not ItemApi.available():
-		assert_bool(false).override_failure_message(ItemApi.missing_message()).is_true()
-		return
-	var made: Dictionary = Scenes.too_close(step)
-	(
-		assert_bool(bool(made.get("ok", false)))
-		. override_failure_message("the run could not start")
-		. is_true()
-	)
-	if not bool(made.get("ok", false)):
-		return
-	var track: ItemRig.Track = made["track"]
-	var box: ItemRig.Box = made["box"]
-	var label: String = "tetra too close to climb at 1/%d" % roundi(1.0 / step)
-	var setup: Rig.Setup = made["setup"]
-	var member: Rig.Member = track.member
-	var low: float = ItemRig.band_low(setup, member, 0.0, 0.0)
-	var high: float = ItemRig.band_top(setup, member, 0.0, 0.0)
-	# The fixture: low enough to be passable in principle, too high for the fish to climb in one
-	# body length.
-	(
-		assert_bool(
-			(
-				box.top > 0.0
-				and box.top + ItemRig.radius_v(member) <= high
-				and box.top + ItemRig.radius_v(member) > low + 0.5 * (high - low)
-			)
-		)
-		. override_failure_message("fixture: the box is not passable or not out of reach")
-		. is_true()
-	)
-	(
-		assert_int(ItemRig.samples_inside(track, box))
-		. override_failure_message(label + ": the centre was inside the box")
-		. is_equal(0)
-	)
-	var boxes: Array[ItemRig.Box] = [box]
-	var clip: String = ItemRig.clip_problem(track, boxes)
-	assert_str(clip).override_failure_message("%s: %s" % [label, clip]).is_empty()
-	(
-		assert_float(ItemRig.reached_x(track, -float(made["start_x"]) - 0.02))
-		. override_failure_message(label + ": never got round the box")
-		. is_greater_equal(0.0)
-	)
-	(
-		assert_float(ItemRig.slow_streak(track))
-		. override_failure_message(label + ": slow for more than 6 s, it is stuck")
-		. is_less_equal(ItemRig.SLOW_LIMIT_S)
-	)
-	assert_int(track.smooth.total()).override_failure_message(track.smooth.report()).is_equal(0)
-	assert_int(track.vertical.total()).override_failure_message(track.vertical.report()).is_equal(0)
-
-
-func test_168_a_tetra_too_close_to_climb_goes_round_without_clipping_and_is_not_stuck_at_1_60(
-) -> void:
-	_close_case(Rig.STEP)
-
-
-func test_168_a_tetra_too_close_to_climb_goes_round_without_clipping_and_is_not_stuck_at_1_30(
-) -> void:
-	_close_case(SLOW_STEP)
-
-
-func test_168_a_tetra_too_close_to_climb_goes_round_without_clipping_and_is_not_stuck_at_1_144(
-) -> void:
-	_close_case(FAST_STEP)
