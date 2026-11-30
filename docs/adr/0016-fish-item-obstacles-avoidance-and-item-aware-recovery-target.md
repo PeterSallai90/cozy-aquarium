@@ -479,9 +479,16 @@ checklist (1 to 8) is the starting point for #173's tests.
   - `is_over`: at or above `top + r_v` over the grown footprint, past the escape depth, an item
     only pushes the fish off sideways; it does not hold, slow or brake it (the box itself still
     brakes it outside its footprint).
-  - Above `top + r_v` plus `item_over_margin_ratio` (0.25) of `r_v` the item is not an obstacle for
-    a fish that is already inside its grown footprint. The margin is room for the lagged pitch to
-    carry the fish down a little; a smaller one lets a corydoras sink under 0.9 `r_v` over a stone
-    (the clip test), a larger one freezes the angelfish in the margin band.
-  A fish that is not over the footprint is an obstacle at every height, as in rule 2. New tuning
-  value: `item_over_margin_ratio`.
+  - Freed only for an item that landed under the fish (review B1). `set_obstacles` (and a new fish)
+    records, per fish, the items it is over: above `top + r_v` plus `item_over_margin_ratio` (0.25,
+    kept) of `r_v`, inside the footprint itself, of an item it cannot pass over. `is_obstacle` is
+    false and `is_over` applies for exactly these items, until `refresh` sees the fish outside the
+    footprint and drops the record. A fish that arrives from the side has no record: the item is an
+    obstacle at every height, in the ring and at the corners too. A first version freed any fish
+    above the margin inside the footprint grown by the gate, so fish arriving from the side swam
+    over items they may not pass. The margin stays as the room for the lagged pitch to carry the
+    fish down a little.
+  - Consequences of "never over" for the other parts of the steering: `segment_blocked` and
+    `target_ok` treat an item the fish cannot pass over as blocking at every height (the mask is
+    per species and band, not per height), and a contact push between fish (`keep_off`) never
+    carries a fish onto the footprint of such an item.

@@ -100,17 +100,13 @@ func crossings(from: Vector3, to: Vector3, skip: PackedInt32Array) -> int:
 	return count
 
 
-## True when the segment runs through the footprint of an item grown by `radius` below the height
-## top + `radius_v`. A start deeper than `tolerance` inside a grown footprint only counts the box
-## itself (the fish is on its way out of that zone). Items flagged 1 in `passable` (the fish swims
-## over them) never block.
+## True when the segment runs through the footprint of an item grown by `radius`, at any height: an
+## item the fish cannot pass over (not flagged in `passable`) is gone round, never over (ADR 0016
+## Amendment 3). A start deeper than `tolerance` inside a grown footprint only counts the
+## box itself (the fish is on its way out of that zone). Items flagged 1 in `passable` (the fish
+## swims over them) never block.
 func segment_blocked(
-	from: Vector3,
-	to: Vector3,
-	radius: float,
-	radius_v: float,
-	tolerance: float,
-	passable: PackedByteArray
+	from: Vector3, to: Vector3, radius: float, tolerance: float, passable: PackedByteArray
 ) -> bool:
 	var plan: Vector2 = Vector2(from.x, from.z)
 	for index: int in _list.size():
@@ -118,9 +114,9 @@ func segment_blocked(
 			continue
 		var item: FishSwimObstacle = _list[index]
 		if item.grown_depth(plan, radius) > tolerance:
-			if _enters(item, from, to, 0.0, item.top_m):
+			if _enters(item, from, to, 0.0, INF):
 				return true
-		elif _enters(item, from, to, radius, item.top_m + radius_v):
+		elif _enters(item, from, to, radius, INF):
 			return true
 	return false
 

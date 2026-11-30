@@ -86,6 +86,7 @@ func set_obstacles(obstacles: FishSwimObstacles) -> void:
 		fish.around_until.clear()
 		if not fish.recovering and not _world.obstacles.clipped(fish.position, 0.0).is_empty():
 			begin_recovery(fish.uid)
+		_items.note_landed(_world, fish)
 		_items.refresh(_world, fish)
 		_goals.refresh_override(fish, _world)
 
@@ -115,6 +116,7 @@ func add_fish(uid: String, params: FishSwimParams, rest_pose: FishRestPose.Pose)
 	if _world != null and not _world.obstacles.is_empty():
 		if not _world.obstacles.clipped(fish.position, 0.0).is_empty():
 			begin_recovery(uid)
+		_items.note_landed(_world, fish)
 		_items.refresh(_world, fish)
 
 
@@ -821,6 +823,8 @@ func _nudge(f: FishSwimMember, by: Vector3, h: float) -> void:
 	var next: Vector3 = _clamp_position(
 		f, f.params, f.position + by, f.mode == FishSwimState.Mode.OVERRIDE, 0.0
 	)
+	if _world != null and not f.items.is_empty():
+		next = _items.keep_off(_world, f, next)
 	f.nudged += by.length()
 	f.position = next
 	f.state.position = next

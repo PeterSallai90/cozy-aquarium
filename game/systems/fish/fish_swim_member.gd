@@ -68,6 +68,9 @@ var escape_from: Vector3 = Vector3.INF
 ## True when the override target had to be moved out of the items (the arrival exemption of the
 ## stuck rule does not apply then).
 var override_blocked: bool = false
+## Items (uid) that landed under the fish while it hovered above them; the fish is free of them
+## until it leaves their grown footprint (ADR 0016 Amendment 3).
+var landed_under: Dictionary[String, bool] = {}
 ## The side (+1 or -1) a fish goes round an item by (item uid), and until when (simulation time).
 var around_sign: Dictionary[String, int] = {}
 var around_until: Dictionary[String, float] = {}

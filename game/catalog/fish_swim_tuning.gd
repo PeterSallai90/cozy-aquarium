@@ -198,7 +198,7 @@ var item_vertical_radius_ratio_by_species: Dictionary[StringName, float] = {&"an
 @export var item_touch_m: float = 0.002
 ## An escaping fish looks for its way out again after moving this share of its avoidance radius.
 @export var item_escape_refresh_ratio: float = 0.5
-## A fish over the grown footprint of an item it cannot pass over is free of it above top + r_v
+## An item that landed under a fish is freed of it above top + r_v
 ## plus this share of r_v (room for the pitch to carry it down a little).
 @export var item_over_margin_ratio: float = 0.25
 ## An open gap is centred only while the way points at most this cosine along the gap axis.
