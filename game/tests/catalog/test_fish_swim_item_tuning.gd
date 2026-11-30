@@ -15,7 +15,8 @@ const ItemRig := preload("res://tests/helpers/fish_item_rig.gd")
 const Rig := preload("res://tests/helpers/fish_swim_rig.gd")
 
 ## The values fixed by the BA decisions of #168, by ADR 0016 Amendment 1 and the open-gap numbers
-## of Amendment 3; the others are starting values of the plan.
+## of Amendment 3, the over margin (review m2) and the four route values of Amendment 4;
+## the others are starting values of the plan.
 const FIXED: PackedStringArray = [
 	"item_radius_ratio",
 	"item_vertical_radius_ratio",
@@ -30,6 +31,11 @@ const FIXED: PackedStringArray = [
 	"item_escape_depth_ratio",
 	"item_gap_axis_cos",
 	"item_gap_centre_ratio",
+	"item_over_margin_ratio",
+	"item_route_margin_ratio",
+	"item_route_reach_bl",
+	"item_route_max_ratio",
+	"item_route_max_nodes",
 ]
 
 
