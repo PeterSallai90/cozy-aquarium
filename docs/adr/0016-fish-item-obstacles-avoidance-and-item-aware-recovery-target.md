@@ -492,3 +492,127 @@ checklist (1 to 8) is the starting point for #173's tests.
     `target_ok` treat an item the fish cannot pass over as blocking at every height (the mask is
     per species and band, not per height), and a contact push between fish (`keep_off`) never
     carries a fish onto the footprint of such an item.
+
+## Amendment 4: routes round items when the goal is out of sight (#168)
+
+Date: 2026-11-30. Extends rule 6 and the "Closed gap" note of Amendment 1. Amendment 3 stays.
+
+### Why
+
+Since a fish may no longer swim over an item that reaches into its band (Amendment 3, review B1),
+it has to go round every such item in the plan. The steering has no notion of a route. It goes
+round with local terms (repulsion, a go-round side held for `item_around_hold_s`, creep) and
+accepts only targets in a straight line of sight. Two #168 criteria fail at 654ce7d, and both
+come from this missing route, not from a sealed pocket:
+
+- **Angelfish at two catalog amphoras, 0.8 x gap, override goal behind them.** The two items and
+  the closed gap form one 9 x 19.5 cm shape in open water, so a route round exists, and the
+  criterion says so. The override goal is fixed, so target picking is not involved. The fish
+  circles at the end of the shape (x -0.19 to -0.05, z about -0.095, inside the grown ring of the
+  -z end). This is a local minimum of the go-round terms: the pull to the goal behind the shape
+  and the push off the corner cancel. The fish used to leave it over a corner, which is now
+  forbidden.
+- **Angelfish, 10-item run, mean cruise 0.134 against 0.28.** In pockets between dense clusters
+  and the glass almost no random target is in a straight line of sight, so every pick falls back
+  to a point a few millimetres away. More draws (80) do not help, because the filter, not the
+  sampling, rejects the targets.
+
+Same root cause, two symptoms: the go-round terms (failure 1) and the straight-sight target filter
+(failure 2). Neither is the #171 case. #171 owns a fish inside a dropped item with no clear way
+out (the fewest-items fallback) and the 100-item stress run. A pocket with an exit is #168's
+"goes round, does not get stuck".
+
+### Decision
+
+1. **Route planner, pure and static.** `FishSwimRoute` (`game/systems/fish/fish_swim_route.gd`,
+   RefCounted, no Node) plans in the plan view:
+   `plan(world, params, tuning, mask, from: Vector2, to: Vector2, out: PackedVector2Array) -> bool`.
+   - **Vertices:** the convex corners of the free space for the fish. These are the corners of
+     every footprint, grown by `r * item_gate_ratio * (1 + item_route_margin_ratio)`, that lie
+     outside every other such grown footprint and inside the soft glass limits. Add the
+     intersections of these grown edges with each other and with the soft glass lines that are
+     convex corners of the free space. This is the boundary set `FishSwimFree._candidates` already
+     builds; share that code rather than copying it.
+   - **Edges:** two vertices (or `from`, `to`) are joined when the straight segment does not
+     cross a footprint grown by the gated radius of an item that is not passable in `mask`
+     (`segment_blocked`, plan only, as for line of sight; the margin keeps a leg along a corner
+     visible).
+   - **Search:** A* with the straight-line distance as heuristic. Only items within
+     `recovery_search_m` of the from-to segment supply vertices. At most `item_route_max_nodes`
+     expansions; vertex indices break ties, so the result does not depend on the item order.
+   - **Result:** `out` gets the waypoints, without `from` and with `to` last. The function returns
+     false when there is no route within the node limit or when the route is longer than
+     `item_route_max_ratio` times the straight distance.
+   - A closed gap (narrower than `2 r`) is inside the grown footprints, so no route goes through
+     it. The gap rules hold by construction, as for line of sight.
+2. **Steering follows the route.** A fish whose seek goal (cruise target, override goal or detour
+   hop; not the escape goal, which is the nearest free point) is not in sight (`goal_blocked` from
+   `refresh`) plans a route to that goal's plan position. It stores the waypoints on
+   `FishSwimMember`: `route: PackedVector2Array`, `route_index: int`, `route_goal: Vector3`.
+   - **When it plans:** in `refresh` (every `neighbour_period_s`), when the goal is blocked and the
+     route is empty, was planned for another goal, or its next waypoint is no longer in sight.
+   - **What it seeks:** in `_update`, while a route is set, the seek direction points at the next
+     waypoint (height of the real goal, so the vertical wish is unchanged).
+   - **When it moves on:** to the next waypoint within `item_route_reach_bl` body lengths, or as
+     soon as the waypoint after it (or the goal) is in sight. It drops the route when the goal is
+     in sight.
+   - **Unchanged:** arrival, the stuck rule, the override arrival exemption and `target_reach_m`
+     still use the real goal. Repulsion, braking, creep, the go-round side and the open-gap
+     centring stay as they are; with a visible waypoint the go-round side rarely acts.
+   - No route found: the fish keeps the local go-round terms as today, and the stuck rule applies.
+3. **Targets need a route, not a straight sight line.** `target_ok` (wander, follow and stuck-rule
+   targets, hops) accepts a free target when it is in sight or when `FishSwimRoute.plan` finds a
+   route to it. The accepted route is stored for the fish, so it is not planned twice. "A new
+   target never in the same gap" still holds: a target in or behind a closed gap is not free, or
+   has no route through the gap. `fallback` is used only when none of the
+   `unstick_target_tries` draws has a route. A fish with no route to any draw is in a sealed
+   pocket: the no-route case of #168 (calm, never in a gap, never inside an item) or #171.
+4. **Line of sight for override fish** stays as in Amendment 3: no item counts as passable.
+5. **Cost and determinism.** Planning runs only for a fish whose goal is out of sight, at most once
+   per `neighbour_period_s` per fish, and for target picks. With 10 items that is at most about
+   40 vertices, each expansion testing a segment against the near items. No random number is
+   drawn by the planner, so the stuck rule's draws are the same as before. With an empty obstacle
+   set nothing runs (the no-items guarantee). #49 measures the cost with 100 items; the node limit
+   and the `recovery_search_m` window are the levers. #171 builds its fewest-items fallback on the
+   same planner (crossing cost instead of blocking).
+
+### Tuning (`FishSwimTuning` and `fish_swim_tuning.tres`)
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `item_route_margin_ratio` | 0.1 | route corners lie this share of the gated radius further out than the stop line |
+| `item_route_reach_bl` | 0.5 | a waypoint counts as reached within this many body lengths |
+| `item_route_max_ratio` | 3.0 | a route longer than this times the straight distance is not taken |
+| `item_route_max_nodes` | 64 | expansions of one route search |
+
+### Tests
+
+- **Unit (`test_fish_items_route.gd`, pure `FishSwimRoute`):**
+  - goal in sight: empty route;
+  - one box between: two corners on the shorter side, every leg clear of the gated footprints;
+  - two boxes with a 0.8 x gap: no leg crosses the gap; with a 1.25 x gap: straight;
+  - an item touching the glass: no route on the glass side;
+  - a sealed pocket: false;
+  - the route is longer than `item_route_max_ratio` times the straight distance: false;
+  - the same route for the obstacles in reverse order;
+  - an empty set: no vertices.
+- **Steering:**
+  - the two failing tests stay as written (they are the criteria);
+  - add a pocket probe: an angelfish in a hand-built pocket of items and glass with one exit of
+    1.5 x its need leaves the pocket (centre outside the pocket rectangle) within 20 s, never over
+    or inside an item, never in a gap under its need;
+  - stuck-rule targets in that pocket are at least one body length from the fish.
+- **10-item run precondition:** for each species the seeded layout (seed 4242) leaves the free
+  space connected. `FishSwimRoute.plan` from every fish's start to the band centre of the tank
+  middle succeeds (or to the nearest free point if the middle is covered). A failure is a fixture
+  problem, reported as such, not a steering failure.
+- **Pins:** the four tuning values, and the #35 suites unchanged.
+
+### Confidence and what is not promised
+
+The geometry is exact and is tested on its own. The steering part is the seek of a visible goal,
+which already passes the open-water and gap tests. Confidence is good for failure 1 (one convex
+shape in open water). For failure 2 it depends on the layout: if the seeded 10-item layout leaves
+regions of the angelfish tank with no way out, no steering meets the cruise bound there. The
+precondition above makes that visible. Changing the seed or the layout is then a BA decision on
+the acceptance criteria.
