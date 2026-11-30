@@ -380,3 +380,82 @@ Deviations the tests forced; the design above is otherwise implemented as writte
   (0.188 m) cannot commit to the amphora (line 0.230 m): even with the room clamp ignored the
   planned climb (0.6 of the pitch limit) needs a run of about 0.2 m, more than the tank leaves.
   Crossing needs a run-up before the stop line, which the notes do not describe.
+
+## Amendment 3: climbing pass-over split out to #173 (#168)
+
+Date: 2026-11-30. Owner decision on #168
+([comment 7282021117](https://github.com/PeterSallai90/cozy-aquarium/issues/168#issuecomment-7282021117)),
+BA decisions 7282049079, 7282049597 and 7282050171. This amendment supersedes rules 1 to 4 of
+Amendment 2, its tuning table, its notes on the floor, commitment and flapping, and the owner
+choice (option B) recorded there. Rule 5 of Amendment 2 (`push_out`), its test notes on the
+kinematic bounds, and the open-gap note stay.
+
+### Why
+
+Five rounds of reactive climbing terms traded clearance, bobbing and crossing against each other.
+The fish's vertical motion runs through a lagged (0.6 s), rate-capped pitch, and the depth
+pull-back works against any climb. A crossing that holds all three needs the crossing height to be
+planned for the whole leg, which is new design work. #168 ships without climbing; #173 [B24d]
+carries it.
+
+### Decision
+
+1. **Passable rule.** An item is passable for a fish when it lies below the fish's whole reachable
+   band: `band_min - band_margin_m >= top + r_v`, where `band_min` is the smallest band bottom of
+   the fish over the item's footprint grown by `r` (sampled at the centre and the four grown
+   corners; the bed is flat between samples in the tests, as in #35). The #35 band clamp
+   (`_clamp_position`, band less `band_margin_m`) then keeps the centre at or above `top + r_v`
+   over the item by construction: no climb, no floor and no new vertical term. `passable_mask`
+   keeps its name and its per-species cache.
+2. **Every other item is an ordinary obstacle.** This includes a low item that reaches into the
+   band. The fish goes round it with the full Amendment 1 treatment (repulsion, sides, brake,
+   creep, gap rules, target filter, line of sight). A passable item is still an obstacle while
+   the fish is below `top + r_v` (`is_obstacle`). That only happens outside the band clamp: a fish
+   in the recovery ease, or one that is outside its band after a world change.
+3. **Override fish.** An overriding fish ignores its band (ADR 0015 rule 7), so rule 1 does not
+   protect it. For it the line-of-sight mask (`refresh`, `target_ok`, `free_hop`) treats no item as
+   passable, so an override goal is never reached through the space over a low item.
+4. **Removed.** The commitment (`update_crossing`, `cross_until`, `cross_refused_until`,
+   `FishSwimSim.is_crossing`); the pitch floor (`cross_floor`, `apply_floor`, `_able`, `_run`);
+   the crossing height (`clearance`, `_clears`) and the target lift in `target_ok` (a target
+   blocked by any item is rejected); option B's band-top passable rule; and the tuning
+   `item_cross_slack`, `item_cross_pitch_fraction`, `item_cross_run_bl` and `item_cross_hold_s`.
+   `item_climb_weight`, `item_clear_margin` and `item_release_slack` stay removed.
+5. **Kept.** `push_out` never lifts and never writes the pitch (Amendment 2 rule 5). The open-gap
+   centring of 419a5f7 (`_open_gaps`, the `skip` mask of `free_ahead`, `gap_marks`) stays, with
+   two corrections:
+   - **Ray test.** A pair is marked only when the ray along the way (heading, or the way to the
+     goal) from the fish crosses the open part of the segment between the two nearest points,
+     shrunk by `r` at each end, within the reach. "Middle in the forward half-plane" alone can mark
+     an item that also closes a narrow gap with a third item, and then the fish is not held off it.
+   - **Box brake.** A marked item still brakes for its box. `free_ahead` uses
+     `brake_distance(plan, dir, item_tight_margin_m, 0)` for it instead of skipping it, as for a
+     fish pressed deep into an item.
+
+   The literals 0.8 (the most the way may point along the gap axis) and 0.25 (the centring gain
+   as a share of `r`) become `FishSwimTuning` values: `item_gap_axis_cos` 0.8 and
+   `item_gap_centre_ratio` 0.25 (ADR 0015 rule 4). The width tolerance 1.0e-4 m becomes a named
+   constant.
+6. **Unchanged guarantees.** With an empty obstacle set no item code runs and no random number is
+   drawn. The gap rules, the no-route case (BA decision 7282050171: calm, never in the gap, never
+   inside an item), recovery, the stuck rule and patience are as in Amendment 1.
+
+### Tests
+
+Amendment 2 tests 1 (pitch rate), 2 (kinematic vertical acceleration), 3 (items never lift and the
+`push_out` unit tests), 5 (`clip_problem` and never inside a box, now also on the 10-item runs) and
+7 (pitch-rate flips at most `max(2, control)`) stay. Test 4 (depth distribution) stays as a guard
+that no vertical item term comes back. Test 6 (too close to climb), the commitment suite and the
+0.8x two-amphora crossing move to #173. Test 8 changes to rule 1, and the tuning pins change to the
+removed and added properties. The tetra-over-stone criterion asserts
+`band_min - band_margin_m >= top + r_v` from the model first (BA decision 7282049597).
+
+### For #173
+
+Start from planning the crossing height when the target is picked. When the straight way to a
+target crosses a low item that reaches into the band, the leg gets a target height of at least the
+crossing height. The fish then climbs with the normal seek slope (`wander_weight`, the slope over
+`max(flat, 3 body lengths)`) from far off, instead of a floor in the last centimetres. Amendment 2
+and its notes record what did not converge and why: the late commitment, the floor regimes, the
+band-top ceiling of option B, and the bobbing against the depth pull-back. The Amendment 2 test
+checklist (1 to 8) is the starting point for #173's tests.
