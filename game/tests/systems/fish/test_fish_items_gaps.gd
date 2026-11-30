@@ -96,7 +96,7 @@ func _fixture_problem(setup: Rig.Setup, boxes: Array[ItemRig.Box]) -> String:
 
 
 ## One channel run of a species through a gap of `gap` metres: {"track", "boxes", "member",
-## "far"}; empty when a class is missing.
+## "far", "target", "setup"}; empty when a class is missing.
 func _channel(id: StringName, gap: float, step: float, seconds: float = RUN_S) -> Dictionary:
 	var probe: Rig.Setup = ItemRig.open_one(id, 0.0, 0.0)
 	if probe == null:
@@ -117,6 +117,7 @@ func _channel(id: StringName, gap: float, step: float, seconds: float = RUN_S) -
 		"member": member,
 		"far": _half_length(),
 		"target": target,
+		"setup": setup,
 	}
 
 
@@ -136,6 +137,23 @@ func _check_common(run: Dictionary, label: String) -> void:
 	assert_int(track.limits.total()).override_failure_message(track.limits.report()).is_equal(0)
 	var clip: String = ItemRig.clip_problem(track, boxes)
 	assert_str(clip).override_failure_message("%s: %s" % [label, clip]).is_empty()
+
+
+## Never over: no entry onto the footprint of an item the species may not pass over (the item
+## reaches into its band), from outside and outside the recovery ease.
+func _expect_never_over(run: Dictionary, label: String) -> void:
+	var setup: Rig.Setup = run["setup"]
+	var member: Rig.Member = run["member"]
+	var overs: ItemRig.Overs = ItemRig.over_entries(
+		run["track"], run["boxes"], ItemRig.blocked_uids(setup, member)
+	)
+	(
+		assert_int(overs.entries)
+		. override_failure_message(
+			"%s: swam over an item it cannot pass: %s" % [label, overs.report()]
+		)
+		. is_equal(0)
+	)
 
 
 func _expect_pass(run: Dictionary, gap: float, label: String) -> void:
@@ -164,6 +182,7 @@ func _expect_turn_back(run: Dictionary, gap: float, label: String) -> void:
 	if run.is_empty():
 		return
 	_check_common(run, label)
+	_expect_never_over(run, label)
 	var track: ItemRig.Track = run["track"]
 	var far: float = float(run["far"])
 	var member: Rig.Member = run["member"]
@@ -624,8 +643,9 @@ func _angel_gap(factor: float) -> float:
 	return ItemRig.need(member) * factor
 
 
-## The owner's report with the real amphoras (14 cm): the angelfish band is above them, so it may
-## swim over or round; it must never stall or circle in front of them and must reach the target.
+## The owner's report with the real amphoras (14 cm): they reach into the angelfish band, so the
+## fish goes round them, never over; it must never stall or circle in front of them and must reach
+## the target.
 func test_168_an_angelfish_is_not_stuck_in_front_of_two_amphoras_with_a_gap_under_its_need(
 ) -> void:
 	if not _available():
@@ -636,11 +656,13 @@ func test_168_an_angelfish_is_not_stuck_in_front_of_two_amphoras_with_a_gap_unde
 
 
 ## Reaches the target without circling: no flips, never inside a box, not slow for more than 6 s
-## before arriving. Going through the gap and going over the items are both allowed.
+## before arriving. Going through the gap or round the items is allowed; going over an item that
+## reaches into the band is not.
 func _expect_reach(run: Dictionary, label: String) -> void:
 	if run.is_empty():
 		return
 	_check_common(run, label)
+	_expect_never_over(run, label)
 	var track: ItemRig.Track = run["track"]
 	var member: Rig.Member = run["member"]
 	var target: Vector3 = run["target"]
@@ -759,7 +781,12 @@ func _cruise(factor: float, with_items: bool, tall: bool = false) -> Dictionary:
 			boxes.append(ItemRig.item_box(item, setup.surface))
 		ItemApi.set_obstacles(setup.sim, ItemApi.set_of(obstacles))
 	Rig.run(setup, CRUISE_SETTLE_S)
-	return {"track": ItemRig.record(setup, CRUISE_S), "boxes": boxes, "setup": setup}
+	return {
+		"track": ItemRig.record(setup, CRUISE_S),
+		"boxes": boxes,
+		"setup": setup,
+		"member": member,
+	}
 
 
 func _expect_cruise(run: Dictionary, label: String) -> void:
@@ -822,6 +849,7 @@ func test_168_a_cruising_angelfish_with_two_amphoras_and_a_gap_of_0_8_x_its_need
 	var run: Dictionary = _cruise(NARROW, true)
 	if run.is_empty():
 		return
+	_expect_never_over(run, "cruising angelfish, closed gap")
 	var track: ItemRig.Track = run["track"]
 	var boxes: Array[ItemRig.Box] = run["boxes"]
 	var gap: float = _angel_gap(NARROW)

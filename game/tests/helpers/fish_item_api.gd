@@ -169,11 +169,5 @@ static func horizontal_ratio(tuning: Resource, species_id: StringName) -> float:
 	return tuning_number(tuning, "item_radius_ratio")
 
 
-## True while the fish `uid` is committed to cross the item `item_uid` (FishSwimSim.is_crossing, the
-## read-only seam of ADR 0016 Amendment 2).
-static func crossing(sim: Object, uid: String, item_uid: String) -> bool:
-	return bool(sim.call("is_crossing", uid, item_uid))
-
-
 static func set_obstacles(sim: Object, obstacles: Object) -> void:
 	sim.call("set_obstacles", obstacles)

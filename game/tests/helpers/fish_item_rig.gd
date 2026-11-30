@@ -86,6 +86,56 @@ class Box:
 		return ItemApi.obstacle(uid, centre, half, angle, top)
 
 
+## Entries of fish onto the footprint of an item the species may not pass over (the non-passable
+## mask of FishSwimItems.passable_mask): the centre moves from outside a footprint to inside it
+## while the fish is not in the recovery ease. ADR 0016 Amendment 3: such an item is gone round,
+## never over. Exemption, as for the C2 clip check: in a step where an item was changed (added,
+## moved, rotated, undone) a fish already over a footprint is not counted for it; once it leaves
+## that footprint the exemption is over (the recovery limit is never longer than the stay).
+class Overs:
+	extends RefCounted
+	var entries: int = 0
+	var examples: PackedStringArray = PackedStringArray()
+	var lowest: float = INF
+	var _over: Array[Dictionary] = []
+
+	func _init(count: int) -> void:
+		for _fish: int in count:
+			_over.append({})
+
+	## One fish after one step. `blocked` maps an item uid to true when the species may not pass
+	## over it; `changed` is true in the step of an item change and for the first sample.
+	func read(
+		fish: int,
+		at: Vector3,
+		recovering: bool,
+		boxes: Array[Box],
+		blocked: Dictionary,
+		changed: bool,
+		time: float
+	) -> void:
+		var now: Dictionary = {}
+		for box: Box in boxes:
+			if not bool(blocked.get(box.uid, false)) or not box.plan_inside(at.x, at.z):
+				continue
+			now[box.uid] = true
+			if changed or recovering or _over[fish].has(box.uid):
+				continue
+			entries += 1
+			lowest = minf(lowest, at.y - box.top)
+			if examples.size() < 4:
+				examples.append(
+					(
+						"t=%.2f fish %d item %s %.3f m above its top"
+						% [time, fish, box.uid, at.y - box.top]
+					)
+				)
+		_over[fish] = now
+
+	func report() -> String:
+		return "%d entries, lowest %.3f m above a top, e.g. %s" % [entries, lowest, str(examples)]
+
+
 ## A recording of the steps of one fish (sample 0 is the state before the first step).
 class Track:
 	extends RefCounted
@@ -479,3 +529,33 @@ static func ease_problems(track: Track) -> String:
 		if speeds[speeds.size() - ramp_steps] > 0.6 * peak:
 			problems.append("ramps down faster than 0.3 s")
 	return ", ".join(problems)
+
+
+## The uids of the items of the world of `setup` that `member` may not pass over (production mask:
+## FishSwimItems.passable_mask, ADR 0016 Amendment 3 rule 1, pinned by test_fish_items_push_out).
+static func blocked_uids(setup: Rig.Setup, member: Rig.Member) -> Dictionary:
+	var world: FishSwimWorld = setup.world as FishSwimWorld
+	var items: FishSwimItems = FishSwimItems.new(Api.tuning() as FishSwimTuning)
+	var mask: PackedByteArray = items.passable_mask(world, member.params as FishSwimParams)
+	var blocked: Dictionary = {}
+	for index: int in mini(mask.size(), world.obstacles.size()):
+		if mask[index] == 0:
+			blocked[world.obstacles.get_at(index).uid] = true
+	return blocked
+
+
+## The entries of a recorded fish onto non-passable footprints (the whole track; sample 0 is the
+## start state and counts as nothing).
+static func over_entries(track: Track, boxes: Array[Box], blocked: Dictionary) -> Overs:
+	var overs: Overs = Overs.new(1)
+	for index: int in track.pos.size():
+		overs.read(
+			0,
+			track.pos[index],
+			track.recovering[index] != 0,
+			boxes,
+			blocked,
+			index == 0,
+			index * track.step
+		)
+	return overs

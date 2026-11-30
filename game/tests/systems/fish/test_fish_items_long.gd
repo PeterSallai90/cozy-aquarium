@@ -66,6 +66,14 @@ func _check_run(run: Dictionary, label: String) -> void:
 			)
 			. is_equal(0)
 		)
+	var overs: ItemRig.Overs = run["over"]
+	(
+		assert_int(overs.entries)
+		. override_failure_message(
+			"%s: a fish swam over an item it cannot pass: %s" % [label, overs.report()]
+		)
+		. is_equal(0)
+	)
 	var smooth: Rig.Smooth = run["smooth"]
 	(
 		assert_int(smooth.total())

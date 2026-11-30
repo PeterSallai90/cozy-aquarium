@@ -13,7 +13,9 @@ extends RefCounted
 ## Fish per run (acceptance criteria): 8 neon tetras, 6 bronze corydoras or 4 angelfish, the uids
 ## from the #35 generator (seed 12345), the steering random source seeded 777. Measures: the longest
 ## continuous time per fish with the centre inside an item box while not in the recovery ease, the
-## smoothness checker of #35 on every step, the hard limits on every step, and the idle share and
+## entries onto the footprint of an item the species may not pass over (never over, outside the
+## recovery ease and the step of a change), the smoothness checker of #35 on every step, the hard
+## limits on every step, and the idle share and
 ## cruise speed of the population (the #35 balanced-motion yardsticks). Test helper only.
 
 const Api := preload("res://tests/helpers/fish_swim_api.gd")
@@ -227,6 +229,8 @@ static func _run(id: StringName, seconds: float, step: float, with_items: bool) 
 	for _fish: int in count:
 		exempt.append({})
 	var just_changed: bool = false
+	var overs: ItemRig.Overs = ItemRig.Overs.new(count)
+	var blocked: Dictionary = {}
 	for index: int in total_steps:
 		just_changed = false
 		if with_items and index > 0 and index % change_steps == 0:
@@ -237,6 +241,8 @@ static func _run(id: StringName, seconds: float, step: float, with_items: bool) 
 		setup.sim.call("step", step)
 		var time: float = (index + 1) * step
 		obs.read()
+		if index == 0 or just_changed:
+			blocked = ItemRig.blocked_uids(setup, setup.members[0])
 		smooth.check(obs, time, step)
 		vertical.check(obs, time, step)
 		limits.check(obs, time, false)
@@ -245,6 +251,15 @@ static func _run(id: StringName, seconds: float, step: float, with_items: bool) 
 			var at: Vector3 = obs.position[fish]
 			var wanted: float = ItemRig.CLEARANCE_FRACTION * ItemRig.radius_v(setup.members[fish])
 			var spared: Dictionary = exempt[fish]
+			overs.read(
+				fish,
+				at,
+				obs.recovering[fish] != 0,
+				layout.boxes,
+				blocked,
+				just_changed or index == 0,
+				time
+			)
 			for box: ItemRig.Box in layout.boxes:
 				var over: bool = box.plan_inside(at.x, at.z)
 				if just_changed and over and at.y < box.top + wanted and box.uid in layout.changed:
@@ -306,6 +321,7 @@ static func _run(id: StringName, seconds: float, step: float, with_items: bool) 
 		"smooth": smooth,
 		"limits": limits,
 		"vertical": vertical,
+		"over": overs,
 	}
 	result["wall_ms"] = Time.get_ticks_msec() - started
 	print(
