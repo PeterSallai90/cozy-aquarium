@@ -54,6 +54,8 @@ class Layout:
 	var setup: Rig.Setup = null
 	var boxes: Array[ItemRig.Box] = []
 	var current: Object = null
+	## The uids of the items whose box is new or different since the last push.
+	var changed: Array[String] = []
 	var uids: Array[String] = []
 	var used: int = 0
 	var changes: int = 0
@@ -137,7 +139,23 @@ class Layout:
 	## What FishView does after an item signal: the new set goes to the simulation when its shape
 	## changed. The oracle boxes are built again from the model, independently of production.
 	func push() -> void:
+		var before: Array[ItemRig.Box] = boxes
 		boxes = ItemRig.item_boxes(model.get_items(), setup.surface)
+		changed = []
+		for box: ItemRig.Box in boxes:
+			var same: bool = false
+			for old: ItemRig.Box in before:
+				if (
+					old.uid == box.uid
+					and old.centre.is_equal_approx(box.centre)
+					and old.half.is_equal_approx(box.half)
+					and is_equal_approx(old.angle, box.angle)
+					and is_equal_approx(old.top, box.top)
+				):
+					same = true
+					break
+			if not same:
+				changed.append(box.uid)
 		var fresh: Object = ItemApi.from_items(model.get_items(), catalog, setup.surface)
 		if fresh == null:
 			return
@@ -202,11 +220,20 @@ static func _run(id: StringName, seconds: float, step: float, with_items: bool) 
 	var settle_steps: int = roundi(SETTLE_S / step)
 	var change_steps: int = roundi(CHANGE_EVERY_S / step)
 	var k: int = 0
+	## C2 exemption: a fish whose centre lies over an item changed in this step, below top + 0.9
+	## vertical radius, is not counted against that item until it first reaches that height or
+	## leaves the footprint, for at most EASE_LIMIT_S (the recovery limit).
+	var exempt: Array[Dictionary] = []
+	for _fish: int in count:
+		exempt.append({})
+	var just_changed: bool = false
 	for index: int in total_steps:
+		just_changed = false
 		if with_items and index > 0 and index % change_steps == 0:
 			k += 1
 			layout.change(k)
 			layout.push()
+			just_changed = true
 		setup.sim.call("step", step)
 		var time: float = (index + 1) * step
 		obs.read()
@@ -215,20 +242,32 @@ static func _run(id: StringName, seconds: float, step: float, with_items: bool) 
 		limits.check(obs, time, false)
 		for fish: int in count:
 			var hit: bool = false
+			var at: Vector3 = obs.position[fish]
+			var wanted: float = ItemRig.CLEARANCE_FRACTION * ItemRig.radius_v(setup.members[fish])
+			var spared: Dictionary = exempt[fish]
+			for box: ItemRig.Box in layout.boxes:
+				var over: bool = box.plan_inside(at.x, at.z)
+				if just_changed and over and at.y < box.top + wanted and box.uid in layout.changed:
+					spared[box.uid] = time + ItemRig.EASE_LIMIT_S
+				if not spared.has(box.uid):
+					continue
+				if not over or at.y >= box.top + wanted or time > float(spared[box.uid]):
+					spared.erase(box.uid)
 			if obs.recovering[fish] == 0:
 				for box: ItemRig.Box in layout.boxes:
-					if box.inside(obs.position[fish]):
+					if spared.has(box.uid):
+						continue
+					if box.inside(at):
 						hit = true
 						break
 			if obs.recovering[fish] == 0:
 				for box: ItemRig.Box in layout.boxes:
-					if box.plan_inside(obs.position[fish].x, obs.position[fish].z):
-						var margin: float = obs.position[fish].y - box.top
+					if spared.has(box.uid):
+						continue
+					if box.plan_inside(at.x, at.z):
+						var margin: float = at.y - box.top
 						worst_margin[fish] = minf(worst_margin[fish], margin)
-						if (
-							margin
-							< ItemRig.CLEARANCE_FRACTION * ItemRig.radius_v(setup.members[fish])
-						):
+						if margin < wanted:
 							clipped[fish] += 1
 			if hit:
 				run_s[fish] += step

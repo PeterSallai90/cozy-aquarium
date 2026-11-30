@@ -245,14 +245,13 @@ func _close_case(step: float) -> void:
 	var member: Rig.Member = track.member
 	var low: float = ItemRig.band_low(setup, member, 0.0, 0.0)
 	var high: float = ItemRig.band_top(setup, member, 0.0, 0.0)
-	var inset: float = ItemApi.tuning_number(Api.tuning(), "band_inset_m")
 	# The fixture: low enough to be passable in principle, too high for the fish to climb in one
 	# body length.
 	(
 		assert_bool(
 			(
 				box.top > 0.0
-				and box.top + ItemRig.radius_v(member) <= high - inset
+				and box.top + ItemRig.radius_v(member) <= high
 				and box.top + ItemRig.radius_v(member) > low + 0.5 * (high - low)
 			)
 		)

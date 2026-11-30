@@ -728,7 +728,7 @@ func test_168_an_angelfish_swims_through_two_water_line_amphoras_with_a_gap_of_1
 ## tank a cruising angelfish (no override) next to two catalog amphoras in the middle must still
 ## visit both halves of the tank, over the amphoras or through the gap, 180 s after settling,
 ## without stalling, circling or entering a box. The first run is the control without items.
-func _cruise(factor: float, with_items: bool) -> Dictionary:
+func _cruise(factor: float, with_items: bool, tall: bool = false) -> Dictionary:
 	var setup: Rig.Setup = ItemRig.open_one(
 		FishApi.ANGEL, -CRUISE_START_X, 0.0, 0.5, MEDIUM, PI / 2.0
 	)
@@ -746,12 +746,20 @@ func _cruise(factor: float, with_items: bool) -> Dictionary:
 			var item: PlacedItem = Factory.item(
 				"d300000%d" % index, ItemRig.AMPHORA, Vector3(0.0, 0.0, z), 0.0, 1.0
 			)
+			if tall:
+				# The same footprint at water-line height: the fish cannot swim over it.
+				var box: ItemRig.Box = ItemRig.water_box(
+					item.uid, ItemRig.AMPHORA, 0.0, z, 0.0, setup.water_line
+				)
+				boxes.append(box)
+				obstacles.append(box.obstacle())
+				continue
 			var base: float = float(setup.surface.call(0.0, z))
 			obstacles.append(ItemApi.from_item(item, definition, base))
 			boxes.append(ItemRig.item_box(item, setup.surface))
 		ItemApi.set_obstacles(setup.sim, ItemApi.set_of(obstacles))
 	Rig.run(setup, CRUISE_SETTLE_S)
-	return {"track": ItemRig.record(setup, CRUISE_S), "boxes": boxes}
+	return {"track": ItemRig.record(setup, CRUISE_S), "boxes": boxes, "setup": setup}
 
 
 func _expect_cruise(run: Dictionary, label: String) -> void:
@@ -807,10 +815,48 @@ func test_168_control_a_cruising_angelfish_in_the_medium_tank_visits_both_halves
 func test_168_a_cruising_angelfish_crosses_two_amphoras_with_a_gap_of_0_8_x_its_need() -> void:
 	if not _available():
 		return
-	_expect_cruise(_cruise(NARROW, true), "cruising angelfish, amphoras 0.8 x need")
+	var run: Dictionary = _cruise(NARROW, true)
+	_expect_cruise(run, "cruising angelfish, amphoras 0.8 x need")
+	if run.is_empty():
+		return
+	# Owner decision B: with a closed gap the angelfish swims over the amphoras when that is safe,
+	# with the full vertical radius above the rim (clip_problem above holds 0.9 of it).
+	var track: ItemRig.Track = run["track"]
+	var boxes: Array[ItemRig.Box] = run["boxes"]
+	var over: int = 0
+	for point: Vector3 in track.pos:
+		for box: ItemRig.Box in boxes:
+			if (
+				box.plan_inside(point.x, point.z)
+				and point.y >= box.top + ItemRig.radius_v(track.member)
+			):
+				over += 1
+	(
+		assert_int(over)
+		. override_failure_message(
+			"never swam over an amphora with the full vertical radius above it"
+		)
+		. is_greater(0)
+	)
 
 
 func test_168_a_cruising_angelfish_crosses_two_amphoras_with_a_gap_of_1_25_x_its_need() -> void:
 	if not _available():
 		return
 	_expect_cruise(_cruise(WIDE, true), "cruising angelfish, amphoras 1.25 x need")
+
+
+## The same cruise with water-line boxes the fish cannot pass over: it has to thread the open gap
+## (or go round) and visit both halves, so a pass-over cannot hide a defect of the open gap.
+func test_168_a_cruising_angelfish_passes_two_water_line_amphoras_with_a_gap_of_1_25_x_its_need(
+) -> void:
+	if not _available():
+		return
+	var run: Dictionary = _cruise(WIDE, true, true)
+	if run.is_empty():
+		return
+	var boxes: Array[ItemRig.Box] = run["boxes"]
+	var track: ItemRig.Track = run["track"]
+	var problem: String = ItemRig.tall_problem(run["setup"], track.member, boxes[0], 0.0, 0.0)
+	assert_str(problem).override_failure_message("fixture: " + problem).is_empty()
+	_expect_cruise(run, "cruising angelfish, water-line amphoras 1.25 x need")
