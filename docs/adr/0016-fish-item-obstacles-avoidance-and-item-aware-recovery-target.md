@@ -752,3 +752,185 @@ Built as in the notes above (D1, D2, `threads_gap`, climb slope). Deviations and
   only fish in the grown footprint of a changed item). A change to `brake_distance` for a fish at a
   corner (heading in along the nearest face, out along the other) made no difference. This needs a
   closer look at the wish at the stop line (`forces`) and at the fallback target, and is not a lever.
+
+### Diagnosis of 3397143 and the fixes (architect, Amendment 4)
+
+Date: 2026-12-02. Found with throw-away headless probes on the seeded 10-minute angelfish run
+(1/60 s, layout and change script of `fish_item_runs.gd`). The probes read the `FishSwimMember`
+fields at every step and tried each fix by replacing `FishSwimSim._items` with a subclass of
+`FishSwimItems`. None of this is committed. The probe loop has no observer, so it gives 0.201
+where the test gives 0.198. Variants that should be equivalent differ by about 0.02 to 0.03 on
+one seeded run.
+
+**Where the cruise goes.** Two of the four angelfish cruise about 340 s each with `blocked_time`
+above 20 s, and nearly all slow cruise steps are theirs. Their goal is blocked (`goal_blocked`) and
+they have no route. The stuck rule fires for them (20 and 27 times), but their stop-turn-creep cycle
+resets `low_time` 87 to 117 times per fish first. When it fires, the new target is again one they
+cannot reach. In a sample of those steps, `FishSwimRoute.plan` from the fish to its target succeeds
+45 percent of the time: a route exists but the fish has none. The other 55 percent it finds nothing,
+even without the ratio and node limits. `item_route_max_ratio` never decides: planning without it
+changes no step of the run.
+
+**Cause 1: a false escape skips the route (bug).** For an item the fish cannot pass over,
+`refresh` sets `escaping` from the plan depth alone (Amendment 3, at every height), and then
+`_refresh_route` returns early. Only after that does `refresh` look for the escape goal with
+`FishSwimLimits.nearest_valid(..., clear = true)`. Its `FishSwimFree.nearest` and
+`FishSwimObstacles.blocking` are 3D tests, so a fish above `top + r_v` of a low item that reaches
+into its band counts as free there. The search returns the fish's own position and `escaping` is
+reset to false. The fish ends with no escape, no route and a brake distance of 0 at the stop line.
+The case here is the angelfish over the stones with top 0.09 m: it may not pass them, and its band
+starts near 0.10 m. Most of the "route exists but the fish has none" steps are this case.
+
+**Cause 2: the gap steering marks passages the brake does not let through.** `_open_pair` calls a
+pair open when the Euclidean distance between the two footprints exceeds `2 r`. The brake stops at
+the footprint grown as a square by `r` (`brake_distance`). The two agree for parallel faces. For
+two corners, a passage with a Euclidean width between `2 r` and about `2.83 r` is marked open, so
+`forces` exempts both items. But the square stop rects overlap, so the brake holds the fish at the
+corner with its wish into the item, and no item term turns it away. That is 3 000 to 5 000 slow
+steps per run ("marked item, corner, wish into it"). A fish that does get through such a place, or
+through a gap just over `2 r x item_gate_ratio` that the route vertices (grown 10 percent more) do
+not reach, is in an area the planner does not connect. Fish 0 at t = 55 s sits in a gap of 2.1 `r`
+between two stones. The fixture flood fill puts its nearest free cell in a side area (label 5, not
+the main area), and none of 46 sampled main-area cells has a route from it.
+
+**Cause 3: the stuck rule picks again the point it gave up on.** `fallback` depends only on the
+fish's position and its near items. When no candidate has a route it returns the plain point away
+from the items, so a fish that has not moved gets the same unrouted point every 5 s.
+
+**Tried and not to be built.**
+- **The projection in `forces`.** It removes the into-item part of the wish in two steps: along the
+  summed corner normal (`hold`), then along the summed face normal (`faces`). The second step can
+  bring back an into-item part of the first. Fish 0 at t = 55 s: the school spacing wish
+  (-13.5, 1.2) loses its part into one stone's face and then points into the other stone's corner.
+  A correct cone projection (each normal on its own, applied last) lowered the cruise to 0.176, and
+  to 0.153 together with the other fixes. With the fixes below the fish no longer waits there.
+- **Planning a held target without `item_route_max_ratio`** made no difference.
+- **Lever (ii) of the review notes** stays out.
+
+#### Change list (developer)
+
+1. **Escape before route** (`FishSwimItems.refresh`). The escape goal is found before
+   `_refresh_route` runs. The special case: `nearest_valid(..., clear = true)` returns the fish's
+   own position, but the plan depth still says the fish is deeper than the tolerance in the gated
+   footprint of an item it cannot pass over (free only by height).
+   - Then the escape goal is the point just outside that gated footprint. Take the deepest such
+     item, cross its nearest face to `r x item_gate_ratio + _WIDTH_TOLERANCE_M`, clamp to the soft
+     glass, and keep the fish's height.
+   - `escaping` stays true and the fish swims there, braked only by the box (`_is_deep`).
+   - Only when no item is deeper than the tolerance is `escaping` false, and then the route is
+     planned in the same refresh.
+   - `FishSwimFree.nearest`, `blocking` and the recovery ease stay as they are.
+2. **One open-gap test with the brake** (`FishSwimItems._open_pair`, so also `_open_gaps` and
+   `_threads_gap`). Keep the distance test. Add one more condition: a pair is open only when the
+   two footprints, grown as squares by the stop radius `r` (the rect of `brake_distance`), do not
+   overlap.
+   - The test is a separating-axis test on the two oriented rectangles: four axes, and a gap of
+     more than `_WIDTH_TOLERANCE_M` on one of them. Put it in a new pure method,
+     `FishSwimObstacle.grown_apart(other, grow) -> bool`.
+   - For parallel faces it gives the same answer as today (open above `2 r`, the #168 criterion),
+     so the gap tests and the criterion do not change. For corners it marks only passages that the
+     brake lets a fish through.
+   - A version that grows by the gated radius gave the same runs.
+3. **The stuck rule never picks the point it gives up** (`FishSwimSim._unstick` and
+   `_pick_target`, `FishSwimItems.target_ok` and `fallback`). No stored state and no timer are
+   added to the stuck rule: the failed point is `f.target` at the moment the rule fires.
+   - `_unstick` passes `f.target` as `avoid` to `_pick_target` (not on the override path), and
+     `_pick_target` passes it on to `target_ok` and `fallback`. A candidate within one body length
+     (plan) of `avoid` is rejected.
+   - After its 24 candidates and before the plain point, `fallback` tries the corners of the free
+     space the fish can see:
+     - **Corners:** the vertices `FishSwimRoute._vertices` gives with `from = to =` the fish and the
+       `sight_mask`. Make it public as `vertices`. Make each one free with
+       `nearest_valid(..., clear = true)`.
+     - **A corner counts** when it is in sight (`segment_blocked` is false with the gate and the
+       tolerance), is not near `avoid`, and is at least a quarter body length from the fish.
+     - **Order:** corners at least one body length from the fish come first; ties go to the larger
+       distance from `avoid`. The winner must pass `target_ok` without `min_distance`.
+     - **Effect:** in a sealed pocket the fish moves calmly from corner to corner, which is the
+       no-route case.
+     - The plain point stays the last resort.
+4. **A held target that has lost its route is replaced** (`FishSwimItems._refresh_route`, acted on
+   in `FishSwimSim._refresh_neighbours`). This is rule 3 of Amendment 4 ("targets need a route")
+   applied while a target is held, not only when it is picked. It is not a stuck-rule timer.
+   - **When:** a cruising fish that is not overriding or escaping, whose goal is blocked, and for
+     which `FishSwimRoute.plan` from its position finds no route.
+   - **What:** it gets a new target through `_pick_target(f, body_length, f.target)` (item 3).
+   - **How often:** at most once per `stuck_time_s` per fish. This needs one `FishSwimMember`
+     field, `route_lost_at` (the simulation time of the last replacement), and no new tuning
+     value. A spacing of 1 s cruised less (0.270).
+   - **Wiring:** `FishSwimItems` sets a flag (`route_lost`) that the sim reads, because the items
+     class cannot call `_pick_target`.
+
+The override path (`free_hop`, the detour) does not change, and no tuning value changes. Items 1
+to 4 run only while the world has items, so the no-item guarantee holds.
+
+**Expected effect.** Ten-minute cruise at 1/60 s, probe loop, one seed (the bounds are 0.28 to
+0.72):
+
+| Variant | Angelfish | Neon tetra | Bronze corydoras |
+| --- | --- | --- | --- |
+| 3397143 as built | 0.201 | 0.404 | 0.430 |
+| item 1 only | 0.266 | | |
+| items 1 and 3 | 0.241 | | |
+| items 1, 2 and 3 | 0.281 | | |
+| items 1, 2 and 4 | 0.246 | | |
+| items 1 to 4, as specified | 0.323 | 0.435 | 0.433 |
+
+With items 1 to 4 no angelfish cruises with `blocked_time` above 20 s. The slow steps that remain
+are turns in place at a stop line, or turns toward a target in sight. 0.323 is about two
+run-to-run spreads above 0.28, so the tester's run of the real test decides.
+
+**Tests (tester first) and pins.**
+- **Unit tests:**
+  - `grown_apart`: parallel faces at `2 r` plus and minus the tolerance, and two corners at 45
+    degrees with a Euclidean gap of `2.5 r` (not apart).
+  - `refresh`: a fish above `top + r_v` of a low item it cannot pass over, inside its gated ring,
+    gets an escape goal outside that ring, or a route when it is free.
+  - The stuck rule: two firings in a row never give targets within one body length of each other.
+  - A fish in a hand-built sealed pocket gets corners in sight.
+  - A cruising fish whose target loses its route (an item placed across the only way) gets a new
+    target within one `neighbour_period_s`, and not again within `stuck_time_s`.
+- **Pins to watch:**
+  - `test_fish_items_pocket`: stuck-rule targets at least one body length away. The corner rule
+    prefers one body length but accepts a quarter.
+  - `test_fish_items_gaps` and `test_fish_items_three`: no change expected for parallel slabs.
+  - The #35 suites: nothing runs without items.
+
+#### The corydoras pitch flips (`test_fish_items_crossing`, 5 against 4)
+
+D2 is not the cause: in the burst (fish 2, t = 465 s of the 10-item run) the fish has no record
+(`landed_under` empty) and no descent floor. The route-length slope is not the cause either.
+
+The fish is idle (mode 0, 0.002 m/s) beside an item, and `pitch_want` is
+`atan2(want.y, |flat want|)`. In idle there is no seek wish, so the flat wish is only the item terms
+of `forces` (push and go-round tangent). It falls from 0.6 to 0.03 within half a second while
+`want.y` stays at about -0.05. The pitch wish therefore swings between about -0.08 rad and the
+pitch limit, and the travel pitch rate changes sign five times in one second. In the no-item
+control the idle flat wish is 0, so its pitch wish keeps one sign.
+
+**Fix** (`FishSwimSim._update`, `FishSwimMember`). The item terms are horizontal ("Vertically it
+changes nothing"), so they must not move the pitch either.
+- Keep the wish from before `_items.forces` as `f.want_pre`.
+- Smooth it exactly as `f.want` (same blend, same reset on a mode change), and fade it at the
+  glass exactly as `want`.
+- Compute `pitch_want = atan2(want.y, |flat(f.want_pre)|)`.
+
+With no items `want_pre` equals `want`, so the #35 trajectories stay bit for bit the same, and the
+room clamp and D2 do not change. The fix also keeps the pitch steady for a seeking fish whose flat
+wish the stop line takes away. No probe measured it: the tester's crossing run is the check, with
+the bound still `max(2, control)`.
+
+#### Starts in a decorated tank (question from the BAs)
+
+`FishView` builds the world with its obstacles before it adds the fish (`_rebuild` on a load or
+`model_reset`, and `_on_fish_added`). The fish starts at `FishRestPose.compute`, which ignores items.
+Then `add_fish` handles the items:
+- **Centre in a box, or below `top + r_v` over an item it cannot pass over:** `needs_ease` starts
+  `begin_recovery`.
+- **Above such an item, inside its gated footprint:** `note_landed` records the item, and the fish
+  swims off.
+- **In the ring of such an item:** the escape of `refresh`, made reliable by item 1.
+
+A start in a sealed pocket is not handled. The fish stays in the pocket under the stuck rule (with
+item 3, calmly from corner to corner). That is the sealed-pocket behaviour of #171, but #171 does
+not test starts. A start pose that avoids items is proposed as a separate issue.
