@@ -77,6 +77,10 @@ func _check_run(run: Dictionary, label: String) -> void:
 		)
 		. is_equal(0)
 	)
+	var grown: ItemRig.Grown = run["grown"]
+	assert_int(grown.frozen).override_failure_message("%s: %s" % [label, grown.report()]).is_equal(
+		0
+	)
 	var smooth: Rig.Smooth = run["smooth"]
 	(
 		assert_int(smooth.total())

@@ -643,16 +643,51 @@ func _angel_gap(factor: float) -> float:
 	return ItemRig.need(member) * factor
 
 
-## The owner's report with the real amphoras (14 cm): they reach into the angelfish band, so the
-## fish goes round them, never over; it must never stall or circle in front of them and must reach
-## the target.
-func test_168_an_angelfish_is_not_stuck_in_front_of_two_amphoras_with_a_gap_under_its_need(
+## The owner's report with the real amphoras (14 cm) at 0.8 x the need: they reach into the
+## angelfish band, so the fish cannot swim over them, and the pair (19.5 cm wide) leaves no route
+## round in the large tank (code-reviewer ruling: the angelfish usable depth is 17.8 cm and the
+## planner finds none). It is a no-route case like the tall twin: the fish never enters the gap,
+## never sits inside an amphora, never swims over one, does not circle and is not stalled.
+func test_168_an_angelfish_at_two_amphoras_with_a_gap_under_its_need_has_no_route_and_stays_out(
 ) -> void:
 	if not _available():
 		return
 	var gap: float = _angel_gap(NARROW)
-	if gap > 0.0:
-		_expect_turn_back(_amphora_run(gap, TURN_BACK_S), gap, "angelfish, amphoras, 0.8 x need")
+	if gap <= 0.0:
+		return
+	var run: Dictionary = _amphora_run(gap, TURN_BACK_S)
+	if run.is_empty():
+		return
+	var depth: float = ItemRig.footprint_cm(ItemRig.AMPHORA).z / 100.0
+	(
+		assert_str(ItemRig.route_problem(run["setup"], run["member"], gap, depth))
+		. override_failure_message(
+			"fixture: the layout must have no route round (the test is about the no-route case)"
+		)
+		. is_not_empty()
+	)
+	var label: String = "angelfish, amphoras, 0.8 x need, no route"
+	_check_common(run, label)
+	_expect_never_over(run, label)
+	var track: ItemRig.Track = run["track"]
+	var far: float = float(run["far"])
+	(
+		assert_bool(
+			ItemRig.entered_gap(track, -far, far, gap / 2.0, float(run.get("gap_top", INF)))
+		)
+		. override_failure_message(label + ": entered the gap")
+		. is_false()
+	)
+	(
+		assert_int(int(track.smooth.violations.get("flips", 0)))
+		. override_failure_message(label + ": heading flips")
+		. is_equal(0)
+	)
+	(
+		assert_float(ItemRig.slow_streak(track))
+		. override_failure_message(label + ": slow for more than 6 s")
+		. is_less_equal(ItemRig.SLOW_LIMIT_S)
+	)
 
 
 ## Reaches the target without circling: no flips, never inside a box, not slow for more than 6 s

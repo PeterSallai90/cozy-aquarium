@@ -31,7 +31,6 @@ const FIXED: PackedStringArray = [
 	"item_escape_depth_ratio",
 	"item_gap_axis_cos",
 	"item_gap_centre_ratio",
-	"item_over_margin_ratio",
 	"item_route_margin_ratio",
 	"item_route_reach_bl",
 	"item_route_max_ratio",

@@ -46,7 +46,6 @@ const TUNING_DEFAULTS: Dictionary[String, float] = {
 	"item_touch_m": 0.002,
 	"item_escape_refresh_ratio": 0.5,
 	"item_escape_depth_ratio": 0.05,
-	"item_over_margin_ratio": 0.25,
 	"item_route_margin_ratio": 0.1,
 	"item_route_reach_bl": 0.5,
 	"item_route_max_ratio": 3.0,
@@ -62,6 +61,7 @@ const REMOVED_TUNING: PackedStringArray = [
 	"item_climb_weight",
 	"item_clear_margin",
 	"item_release_slack",
+	"item_over_margin_ratio",
 ]
 const ANGEL_VERTICAL_RATIO := 0.5
 const ANGEL_HORIZONTAL_RATIO := 0.18

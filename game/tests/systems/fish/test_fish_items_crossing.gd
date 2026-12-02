@@ -184,6 +184,24 @@ func test_168_angelfish_among_the_amphoras_keep_the_depth_distribution_of_the_co
 	if not ItemApi.available():
 		assert_bool(false).override_failure_message(ItemApi.missing_message()).is_true()
 		return
+	# This 0.8 x need amphora pair in the medium tank has no route round (the pair is wider than
+	# the usable depth of the angelfish): it is the crossing scene of #173, and #168 asserts only
+	# the safe behaviour of the fish there. The precondition pins that.
+	var probe: Rig.Setup = ItemRig.open_one(FishApi.ANGEL, -0.2, 0.0, 0.5, Scenes.MEDIUM)
+	var depth: float = ItemRig.footprint_cm(ItemRig.AMPHORA).z / 100.0
+	if probe != null:
+		(
+			assert_str(
+				ItemRig.route_problem(
+					probe,
+					probe.members[0],
+					ItemRig.need(probe.members[0]) * Scenes.GAP_FACTOR,
+					depth
+				)
+			)
+			. override_failure_message("fixture: the amphora pair must leave no route round")
+			. is_not_empty()
+		)
 	var with_items: Dictionary = Scenes.angel(true)
 	var control: Dictionary = Scenes.angel(false)
 	assert_bool(bool(with_items.get("ok", false)) and bool(control.get("ok", false))).is_true()
@@ -202,16 +220,19 @@ func test_168_angelfish_among_the_amphoras_keep_the_depth_distribution_of_the_co
 	)
 	var spread_items: float = Scenes.deviation(items_heights)
 	var spread_control: float = Scenes.deviation(control_heights)
-	(
-		assert_float(spread_items)
-		. override_failure_message(
-			(
-				"height deviation %.4f m under half of the control %.4f m"
-				% [spread_items, spread_control]
+	# A control spread under band_margin_m (1 cm) is too small to compare a share of (code-reviewer
+	# ruling).
+	if spread_control >= ItemApi.tuning_number(Api.tuning(), "band_margin_m"):
+		(
+			assert_float(spread_items)
+			. override_failure_message(
+				(
+					"height deviation %.4f m under half of the control %.4f m"
+					% [spread_items, spread_control]
+				)
 			)
+			. is_greater_equal(SPREAD_SHARE * spread_control)
 		)
-		. is_greater_equal(SPREAD_SHARE * spread_control)
-	)
 	var share_items: float = float(with_items["near_top"]) / maxf(items_heights.size(), 1.0)
 	var share_control: float = float(control["near_top"]) / maxf(control_heights.size(), 1.0)
 	(

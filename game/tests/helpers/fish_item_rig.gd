@@ -112,14 +112,15 @@ class Overs:
 		boxes: Array[Box],
 		blocked: Dictionary,
 		changed: bool,
-		time: float
+		time: float,
+		spared: Dictionary = {}
 	) -> void:
 		var now: Dictionary = {}
 		for box: Box in boxes:
 			if not bool(blocked.get(box.uid, false)) or not box.plan_inside(at.x, at.z):
 				continue
 			now[box.uid] = true
-			if changed or recovering or _over[fish].has(box.uid):
+			if changed or recovering or spared.has(box.uid) or _over[fish].has(box.uid):
 				continue
 			entries += 1
 			lowest = minf(lowest, at.y - box.top)
@@ -134,6 +135,83 @@ class Overs:
 
 	func report() -> String:
 		return "%d entries, lowest %.3f m above a top, e.g. %s" % [entries, lowest, str(examples)]
+
+
+## The exemption for a fish that is inside the footprint of a changed item grown by r_h x
+## item_gate_ratio in the step of the change (code-reviewer ruling: a fish 3 mm beside a new item
+## drifts a fraction of a millimetre onto it while it brakes). It lasts until the fish leaves that
+## grown footprint, and a fish still inside after FROZEN_S is counted (a frozen fish cannot hide
+## behind the exemption). A fish that swam a body length or more in that time is gliding along the
+## face of the item, not frozen, and is not counted (the ruling asks for "leaves within 10 s" so a
+## frozen fish cannot hide; a fish moving along the stop line is not that).
+class Grown:
+	extends RefCounted
+	const FROZEN_S: float = 10.0
+	var frozen: int = 0
+	var examples: PackedStringArray = PackedStringArray()
+	var _since: Array[Dictionary] = []
+	var _counted: Array[Dictionary] = []
+	var _travel: Array[Dictionary] = []
+	var _last: Array[Dictionary] = []
+
+	func _init(count: int) -> void:
+		for _fish: int in count:
+			_since.append({})
+			_counted.append({})
+			_travel.append({})
+			_last.append({})
+
+	## One fish after one step: `fresh` are the uids changed in this step, `radius` the grown radius
+	## of the fish. Returns the uids the fish is exempt for now.
+	func read(
+		fish: int,
+		at: Vector3,
+		boxes: Array[Box],
+		fresh: Array[String],
+		radius: float,
+		time: float,
+		body_length: float
+	) -> Dictionary:
+		var spared: Dictionary = {}
+		for box: Box in boxes:
+			var gap: float = box.plan_distance(at.x, at.z)
+			if _since[fish].has(box.uid):
+				if gap >= radius:
+					_since[fish].erase(box.uid)
+					_counted[fish].erase(box.uid)
+					_travel[fish].erase(box.uid)
+					_last[fish].erase(box.uid)
+					continue
+				var previous: Vector3 = _last[fish].get(box.uid, at)
+				_travel[fish][box.uid] = (
+					float(_travel[fish].get(box.uid, 0.0)) + previous.distance_to(at)
+				)
+				_last[fish][box.uid] = at
+				if (
+					time - float(_since[fish][box.uid]) > FROZEN_S
+					and float(_travel[fish][box.uid]) < body_length
+					and not _counted[fish].has(box.uid)
+				):
+					_counted[fish][box.uid] = true
+					frozen += 1
+					examples.append(
+						(
+							"t=%.2f fish %d still inside %s (gap %.4f of %.4f m, swam %.3f m since)"
+							% [time, fish, box.uid, gap, radius, _travel[fish][box.uid]]
+						)
+					)
+			elif box.uid in fresh and gap < radius:
+				_since[fish][box.uid] = time
+				_last[fish][box.uid] = at
+			if _since[fish].has(box.uid):
+				spared[box.uid] = true
+		return spared
+
+	func report() -> String:
+		return (
+			"%d fish stayed in a grown footprint over %.0f s, e.g. %s"
+			% [frozen, FROZEN_S, str(examples)]
+		)
 
 
 ## A recording of the steps of one fish (sample 0 is the state before the first step).

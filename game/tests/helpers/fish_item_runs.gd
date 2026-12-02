@@ -413,6 +413,8 @@ static func _run(id: StringName, seconds: float, step: float, with_items: bool) 
 		exempt.append({})
 	var just_changed: bool = false
 	var overs: ItemRig.Overs = ItemRig.Overs.new(count)
+	var grown: ItemRig.Grown = ItemRig.Grown.new(count)
+	var gate_ratio: float = ItemApi.tuning_number(Api.tuning(), "item_gate_ratio")
 	var blocked: Dictionary = {}
 	for index: int in total_steps:
 		just_changed = false
@@ -435,6 +437,18 @@ static func _run(id: StringName, seconds: float, step: float, with_items: bool) 
 			var at: Vector3 = obs.position[fish]
 			var wanted: float = ItemRig.CLEARANCE_FRACTION * ItemRig.radius_v(setup.members[fish])
 			var spared: Dictionary = exempt[fish]
+			var fresh: Array[String] = []
+			if just_changed:
+				fresh = layout.changed
+			var near: Dictionary = grown.read(
+				fish,
+				at,
+				layout.boxes,
+				fresh,
+				ItemRig.radius_h(setup.members[fish]) * gate_ratio,
+				time,
+				setup.members[fish].length_m
+			)
 			overs.read(
 				fish,
 				at,
@@ -442,26 +456,29 @@ static func _run(id: StringName, seconds: float, step: float, with_items: bool) 
 				layout.boxes,
 				blocked,
 				just_changed or index == 0,
-				time
+				time,
+				near
 			)
 			for box: ItemRig.Box in layout.boxes:
 				var over: bool = box.plan_inside(at.x, at.z)
 				if just_changed and over and at.y < box.top + wanted and box.uid in layout.changed:
 					spared[box.uid] = time + ItemRig.EASE_LIMIT_S
+				if near.has(box.uid):
+					continue
 				if not spared.has(box.uid):
 					continue
 				if not over or at.y >= box.top + wanted or time > float(spared[box.uid]):
 					spared.erase(box.uid)
 			if obs.recovering[fish] == 0:
 				for box: ItemRig.Box in layout.boxes:
-					if spared.has(box.uid):
+					if spared.has(box.uid) or near.has(box.uid):
 						continue
 					if box.inside(at):
 						hit = true
 						break
 			if obs.recovering[fish] == 0:
 				for box: ItemRig.Box in layout.boxes:
-					if spared.has(box.uid):
+					if spared.has(box.uid) or near.has(box.uid):
 						continue
 					if box.plan_inside(at.x, at.z):
 						var margin: float = at.y - box.top
@@ -511,6 +528,7 @@ static func _run(id: StringName, seconds: float, step: float, with_items: bool) 
 		"limits": limits,
 		"vertical": vertical,
 		"over": overs,
+		"grown": grown,
 	}
 	result["wall_ms"] = Time.get_ticks_msec() - started
 	print(

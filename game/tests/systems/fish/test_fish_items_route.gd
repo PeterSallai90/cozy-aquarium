@@ -275,18 +275,38 @@ func test_168_a_sealed_pocket_gives_no_route_in_either_direction() -> void:
 		)
 
 
-## A wall from the glass up to z = 0.1 between a start and a goal 10 cm apart: the way round
-## is more than three times the straight distance.
+## A wall from the glass up to z_top = glass_z - 2.5 m (m = gate x (1 + item_route_margin_ratio)),
+## and a start and a goal just beside its two faces next to the glass: the way round is more than
+## three times the straight distance, for every species (code-reviewer ruling: the geometry follows
+## the species, a fixed wall height of 0.1 m left no way round for the angelfish).
 func _long_way(id: StringName) -> void:
 	var probe: RouteRig.Fixture = RouteRig.fixture(id, [])
 	if not _ready_for(probe):
 		return
+	var m: float = _margin(probe)
+	var wall_half: float = 0.005
+	var z_top: float = probe.glass.y - 2.5 * m
 	var wall: ItemRig.Box = RouteRig.slab(
-		probe.setup, "d7000001", Vector2(-0.005, -probe.setup.interior.z / 2.0), Vector2(0.005, 0.1)
+		probe.setup,
+		"d7000001",
+		Vector2(-wall_half, -probe.setup.interior.z / 2.0),
+		Vector2(wall_half, z_top)
 	)
 	var fix: RouteRig.Fixture = RouteRig.fixture(id, [wall])
-	var start: Vector2 = Vector2(-0.05, -0.15)
-	var goal: Vector2 = Vector2(0.05, -0.15)
+	var side: float = wall_half + fix.gate + 0.01
+	var start: Vector2 = Vector2(-side, -(fix.glass.y - m))
+	var goal: Vector2 = Vector2(side, -(fix.glass.y - m))
+	for point: Vector2 in [start, goal]:
+		(
+			assert_bool(absf(point.x) <= fix.glass.x and absf(point.y) <= fix.glass.y)
+			. override_failure_message("%s: fixture, %s is outside the soft glass" % [id, point])
+			. is_true()
+		)
+		(
+			assert_bool(RouteRig.inside_grown(wall, point, fix.gate))
+			. override_failure_message("%s: fixture, %s is inside the grown wall" % [id, point])
+			. is_false()
+		)
 	var made: RouteRig.Planned = RouteRig.plan(fix, start, goal)
 	(
 		assert_bool(made.found)
