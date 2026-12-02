@@ -471,23 +471,31 @@ checklist (1 to 8) is the starting point for #173's tests.
   at a closed gap next to an open one still crosses no open segment and is held off as before.
 - **Override line of sight.** `sight_mask` returns an all-zero mask while the fish is in the override
   mode; `passable_mask` itself is per species and cached, as before.
-- **A fish over an item it cannot pass over.** An item can land under a fish that hovers above it,
-  at or above `top + r_v` but with a band that reaches lower than that. "Always an obstacle" then
-  froze the fish (the brake distance inside the grown footprint is 0), and the four angelfish of
-  the 10-item run cruised at a third of the balanced speed. Two additions, both pure steering with
-  no vertical term:
-  - `is_over`: at or above `top + r_v` over the grown footprint, past the escape depth, an item
-    only pushes the fish off sideways; it does not hold, slow or brake it (the box itself still
-    brakes it outside its footprint).
-  - Freed only for an item that landed under the fish (review B1). `set_obstacles` (and a new fish)
-    records, per fish, the items it is over: above `top + r_v` plus `item_over_margin_ratio` (0.25,
-    kept) of `r_v`, inside the footprint itself, of an item it cannot pass over. `is_obstacle` is
-    false and `is_over` applies for exactly these items, until `refresh` sees the fish outside the
-    footprint and drops the record. A fish that arrives from the side has no record: the item is an
-    obstacle at every height, in the ring and at the corners too. A first version freed any fish
-    above the margin inside the footprint grown by the gate, so fish arriving from the side swam
-    over items they may not pass. The margin stays as the room for the lagged pitch to carry the
-    fish down a little.
+- **A fish over an item it cannot pass over.** (Updated after the review of 5b02e0b, D1 and D2.)
+  An item can land under a fish that hovers above it, at or above `top + r_v` but with a band that
+  reaches lower than that. "Always an obstacle" then froze the fish (the brake distance inside the
+  grown footprint is 0). No fish may ever be held at speed 0 inside the grown footprint of an item
+  it cannot pass over. Each case has one way out, all pure steering:
+  - **Recorded (landed under).** `note_landed` (`set_obstacles`, a new fish) records an item the
+    fish cannot pass over when the fish is inside the footprint grown by the gated radius and at
+    or above `top + r_v`. `item_over_margin_ratio` is removed: the descent stop below replaces the
+    room it gave. While the record holds, `is_obstacle` is false and `is_over` applies: the item
+    pushes the fish off sideways but does not hold, slow or brake it. The record is dropped when
+    the fish leaves the footprint grown by the gated radius, not the bare footprint, so the item
+    never turns back into an obstacle around a fish that is still inside the stop line.
+  - **Descent stop.** While the plan point of a recorded fish is over the bare footprint, its
+    descent stops at `top + r_v`. In `_update` the room clamp uses `max(room_low, top + r_v)` as
+    its low end, so the fish levels off smoothly. As the last resort, `_clamp_position` sets
+    `next.y = max(next.y, min(f.position.y, top + r_v))`. This never lifts, so Amendment 2 rule 5
+    holds.
+  - **Not recorded, in the grown ring.** For an item the fish cannot pass over, the escape rule of
+    Amendment 1 applies at every height, not only below `top + r_v`: deeper than
+    `item_escape_depth_ratio` in the grown footprint, the fish swims to the nearest free point and
+    is braked only by the box. A fish arriving from the side is stopped at the stop line, so it is
+    never that deep. Only contact pushes, starts and world changes put a fish there.
+  - **Not recorded, over the bare footprint below `top + r_v`** (an item landed under a fish that
+    was too low): the recovery ease. Its trigger for items the fish cannot pass over is the box
+    grown upward by `r_v` (`clipped(point, r_v)`), not the box itself.
   - Consequences of "never over" for the other parts of the steering: `segment_blocked` and
     `target_ok` treat an item the fish cannot pass over as blocking at every height (the mask is
     per species and band, not per height), and a contact push between fish (`keep_off`) never
@@ -505,20 +513,22 @@ round with local terms (repulsion, a go-round side held for `item_around_hold_s`
 accepts only targets in a straight line of sight. Two #168 criteria fail at 654ce7d, and both
 come from this missing route, not from a sealed pocket:
 
-- **Angelfish at two catalog amphoras, 0.8 x gap, override goal behind them.** The two items and
-  the closed gap form one 9 x 19.5 cm shape in open water, so a route round exists, and the
-  criterion says so. The override goal is fixed, so target picking is not involved. The fish
-  circles at the end of the shape (x -0.19 to -0.05, z about -0.095, inside the grown ring of the
-  -z end). This is a local minimum of the go-round terms: the pull to the goal behind the shape
-  and the push off the corner cancel. The fish used to leave it over a corner, which is now
-  forbidden.
+- **Angelfish at two catalog amphoras, 0.8 x gap, override goal behind them.** (Corrected after
+  the review of 5b02e0b.) This is not a shape in open water. The pair with the closed gap spans
+  z = +-0.0973 at its outer faces and +-0.120 grown by the gated radius, wider than the water the
+  angelfish may use (soft limit +-0.0892 in the large-tank fixture, +-0.0392 in `tank_medium_1`).
+  So the shape is a wall from glass to glass, no route round exists, and the planner finds none
+  even with `item_route_max_ratio` 1000 and 10 000 nodes. Before review B1 the fish left over a
+  corner, which is now forbidden. The test becomes a no-route case (code-review ruling): calm,
+  never in the gap, never inside, never over, no heading flips, no slow streak over 6 s. The case
+  "0.8 x gap with a route round" is covered by the channel slabs and the pocket probe.
 - **Angelfish, 10-item run, mean cruise 0.134 against 0.28.** In pockets between dense clusters
   and the glass almost no random target is in a straight line of sight, so every pick falls back
   to a point a few millimetres away. More draws (80) do not help, because the filter, not the
   sampling, rejects the targets.
 
-Same root cause, two symptoms: the go-round terms (failure 1) and the straight-sight target filter
-(failure 2). Neither is the #171 case. #171 owns a fish inside a dropped item with no clear way
+Only the second is the missing route (the straight-sight target filter); the first is a no-route
+layout. Neither is the #171 case. #171 owns a fish inside a dropped item with no clear way
 out (the fewest-items fallback) and the 100-item stress run. A pocket with an exit is #168's
 "goes round, does not get stuck".
 
@@ -597,7 +607,9 @@ out (the fewest-items fallback) and the 100-item stress run. A pocket with an ex
   - the same route for the obstacles in reverse order;
   - an empty set: no vertices.
 - **Steering:**
-  - the two failing tests stay as written (they are the criteria);
+  - the 10-item angelfish run stays as written; the two-amphora 0.8 x test becomes the no-route
+    case above (calm, never in the gap, never inside, never over, flips 0, slow streak at most
+    6 s);
   - add a pocket probe: an angelfish in a hand-built pocket of items and glass with one exit of
     1.5 x its need leaves the pocket (centre outside the pocket rectangle) within 20 s, never over
     or inside an item, never in a gap under its need;
@@ -611,8 +623,8 @@ out (the fewest-items fallback) and the 100-item stress run. A pocket with an ex
 ### Confidence and what is not promised
 
 The geometry is exact and is tested on its own. The steering part is the seek of a visible goal,
-which already passes the open-water and gap tests. Confidence is good for failure 1 (one convex
-shape in open water). For failure 2 it depends on the layout: if the seeded 10-item layout leaves
+which already passes the open-water and gap tests. Failure 1 turned out to be a no-route layout
+(see Why). For failure 2 it depends on the layout: if the seeded 10-item layout leaves
 regions of the angelfish tank with no way out, no steering meets the cruise bound there. The
 precondition above makes that visible. Changing the seed or the layout is then a BA decision on
 the acceptance criteria.
@@ -673,3 +685,40 @@ Deviations from the text above, each found by a test:
   #168, comment 7291161058).
 - `test_fish_items_long`: items dropped at a change landing on or under a fish (events 0.1 to 0.4 s
   after a change); the BA rule of rejection-sampled changes covers it.
+
+### Notes after the review of 5b02e0b (Amendment 4)
+
+- **Open-gap legs (`threads_gap`, `route_off`).** The open-gap steering takes over from the route
+  only where it is defined, and only on the leg that threads the gap. `route_off` is evaluated in
+  `seek_point` for the current leg (fish to next waypoint) only, not for the whole route at
+  planning time. It is true only when that leg crosses the open segment of a pair that
+  `_open_gaps` would mark from the fish's position: width more than twice the radius, both items
+  within `r + item_avoid_reach_bl` body lengths of the fish, and the leg's direction pointing along
+  the gap axis by at most `item_gap_axis_cos`. `_open_gaps` and `threads_gap` share one predicate
+  for this. Otherwise the fish follows the route. As built at 5b02e0b the test had no width or
+  distance limit, and one fish had `route_off` set 42 to 89 percent of the time.
+- **Route masks.** `target_ok` accepts an override fish's target with the zero mask (no item
+  passable); `_refresh_route` plans and follows with the species mask. This is intended. Acceptance
+  is the stricter test, and following with the species mask finds the same route or a shorter
+  one, over items the fish may swim over (Amendment 4 developer notes).
+- **Climb slope while routing.** The vertical wish divides the height difference by the remaining
+  route length (to the next waypoint plus the rest of the route to the goal), with the
+  `3 x body length` minimum, not by the distance to the next waypoint. That length is continuous
+  across waypoint changes and equals the straight distance without a route, so the fish changes
+  height as it would without items and does not reach the goal height at the first corner.
+- **Cost, flagged for #49 and #171.** `fallback` can run up to 24 route plans in one call (8
+  directions x 3 lengths). It runs only after `unstick_target_tries` failed draws, which is rare
+  outside pockets. #49 measures it with 60 fish and 100 items; #171 (the 100-item stress run) has
+  to keep it bounded: one plan per fish per `neighbour_period_s`, or the candidates tried in
+  distance order with the first routed one taken.
+- **Main-area cruise levers, if the angelfish still misses 0.28 after D1.** Try them in this order:
+  1. **Creep zone while routing.** `goal_blocked` stays true while a fish follows a route, so
+     `creep_cap` uses the `item_creep_zone_factor` (3x) zone, about 27 cm for the angelfish. A fish
+     with a route whose next waypoint is in sight has a way. Its creep uses the normal reach; the 3x
+     zone stays for a fish with no route. This is the most likely cause of a low cruise near items.
+  2. **Waypoint margin.** `item_route_margin_ratio` 0.1 puts the corners about 2.3 mm outside the
+     brake line, so a fish on a corner-to-corner leg rides the stop line. Try 0.3 to 0.5 (7 to 11 mm
+     for the angelfish). Keep each corner at the largest margin, up to that value, that is still
+     outside the soft glass and every other grown footprint (else at margin 0), so narrow passages
+     in the 17.8 cm medium tank stay open. A new value is a pinned tuning change; the owner may
+     judge it at review.
