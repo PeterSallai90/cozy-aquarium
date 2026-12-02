@@ -949,3 +949,171 @@ Items 1 to 5 are built as specified, with these deviations:
   from `avoid`.
 - **Item 5.** `FishSwimLimits.fade_at_glass` holds the glass fade (shared by `want` and `want_pre`),
   because `fish_swim_sim.gd` is at the 1000 line limit.
+
+#### Review of 9906d9d and the second fix list (architect, Amendment 4)
+
+Date: 2026-12-02. Measured without committing game code: a modified copy of
+`fish_swim_items.gd` (and, for items 2 and 4 below, of `fish_swim_sim.gd`) replaced the original through
+`take_over_path` before any script loaded it, so the real test files and the real run helper
+(`FishItemRuns.run`, the metric of `test_fish_items_long`) ran on it unchanged. A copy of the
+committed files gives the committed results exactly (angelfish 0.142 on the test seed). For the
+spread, the same run was repeated with 8 more sim seeds (the `_rng` of the sim reseeded after the
+fixture is built; same layout, same change script, same per-fish mean).
+
+**Why the probe said 0.323 and the test says 0.142.**
+- **Not the change list.** The 0.323 variant also planned without `item_route_max_ratio`, kept a
+  list of failed targets for every pick with a `min_distance` (not only the one the stuck rule gave
+  up), re-picked on every failed plan, and accepted corners at a quarter body length. Item 4 of the
+  list said the ratio "never decides"; that variant still had it switched off.
+- **No brake margin.** In the probe an escaping fish was braked only by the box from the first
+  hair past the stop line. That is the dive that `test_fish_items_drop` rejects. The probe never ran
+  the drop tests.
+- **Another metric.** The probe pooled all cruise steps of the four fish; the test takes the mean
+  of the four per-fish means.
+- **One seed.** At 9906d9d the 8 other seeds give 0.086 to 0.150 (mean 0.117); the test seed (0.142)
+  is one of the better ones. One 10-minute run has a spread (standard deviation) of about 0.02. A
+  single probe number was never evidence of a margin over 0.28.
+
+**What holds the fish at 9906d9d.** The CI run of 9906d9d has 13 failures: the angelfish long run,
+the pocket with one exit of 1.5 x need (2), the item placed on a hovering fish with a second item
+beside it (9, all species) and the closed gap of three items. The copy reproduces 12 of them in
+the four short files. Four causes:
+1. **The escape threshold is the stop line.** `refresh` sets `escaping` at a depth over the
+   tolerance, which is where the brake stops a fish. `_is_deep` now asks for `item_tight_margin_m`
+   more, so a fish between the two is escaping (no route, an escape goal 1.5 mm away) and still
+   fully braked.
+2. **The brake past the stop line is all or nothing.** Past the line, `brake_distance` returns 0 for
+   any heading with the smallest part into the item. The fish then stands still unless its wish
+   turns it, and often nothing does: the wish was cut to the face tangent and the glass fade, the
+   push of a second item, or a face a few degrees off the heading puts a little of it back into the
+   item. The placed-on case is this: the fish escapes along the closed channel, the push off the
+   deep slab tilts its heading 0.09 rad into the other slab, whose stop line it is on, and its speed
+   stays 0 for the rest of the 30 s.
+3. **A marked open gap is braked as closed.** `speed_cap` calls `free_ahead` without
+   `f.gap_marks`, so a marked item brakes at its full stop rectangle, while the doc of
+   `_open_gaps` (and Amendment 1) says it brakes only for its box. In a gap a little over `2 r` the
+   two stop rectangles leave the centre almost no room, so the fish stops at the corner with its wish
+   into the item (the largest class of slow cruise steps in the long run, and the pocket and
+   three-item failures).
+4. **The line of sight from inside a grown footprint jumps at the tolerance.** Below it every leg
+   counts as blocked (the start is inside the gated rectangle), above it the item does not count at
+   all. This is wrong in both directions, but fixing it changed nothing measurable (below), so it
+   is noted, not changed.
+
+#### Second change list (developer)
+
+1. **One threshold for "pressed in"** (`FishSwimItems.refresh`). A fish starts escaping from an
+   item only when it is deeper than `tolerance + item_tight_margin_m`, the threshold `_is_deep`
+   already uses. Between the stop line and that depth the fish is at its stop line: braked, with
+   the line of sight and the route of any fish. Keep the developer's `_is_deep` margin.
+2. **Glide along the stop line** (new `FishSwimItems.glide(world, f, pos, dx, dz) -> Vector2`,
+   called in `FishSwimSim._update` right before `FishSwimLimits.glass_brake`, the result replacing
+   `dir_x`, `dir_z`). This is the item version of the glass glide.
+   - For each near item that is an obstacle at the fish's height and that it is neither deep in nor
+     over (`_is_deep`, `_is_over`), take the stop rectangle of `brake_distance` (footprint grown by
+     `gate - tolerance`).
+   - **The fish is on a face** when it is inside the rectangle, or within `item_tight_margin_m`
+     outside it across one face while inside the slab of the other axis. Inside, the face is the
+     nearest one (the rule of `brake_distance`). At a corner (outside across both axes) nothing
+     changes.
+   - **The glide:** when the travel direction points into that face by a sine of at most
+     `glass_glide_sin`, the part into the face is removed and the length is kept. Steeper headings
+     are left alone, and the brake stops them as before.
+   - **Why the drop tests hold:** the glide never adds a part into an item, so no fish goes deeper
+     than the brake lets it. It only lets a fish on its line move along it. The glass keeps the last
+     word: `glass_brake` runs after the glide, as today.
+   - **Effects:** the velocity may differ from the heading by the same angle as at the glass, which
+     the #35 head-first checks already allow. Nothing runs without items, so the #35 runs stay bit
+     for bit the same. No new tuning value: glass and items glide by the same angle.
+   - `fish_swim_sim.gd` is at the 1000-line limit; the call takes four lines, so move something
+     small out (for example the glass-avoid block into `FishSwimLimits`).
+3. **A marked gap item brakes for its box** (`FishSwimItems.speed_cap`). Pass `f.gap_marks` to
+   `free_ahead` as `skip`, as `forces` already does for `blocked`. This is what the `_open_gaps` doc
+   and Amendment 1 say. A fish that ends up deeper than the margin inside a marked item's stop zone
+   escapes by rule 1. That is rare, and it is calm.
+4. **The pitch wish of an idle fish** (`FishSwimSim._update`). With items 1 to 3 the fish folder
+   has one more failure: in the corydoras 10-item run, fish 3 has 5 pitch-rate sign flips within
+   1 s at t = 474.5 s, and the control has 4.
+   - **The cause is not an item.** The fish is idle, no glide and no escape act, and
+     `pitch_want = atan2(want.y, |flat(want_pre)|)`. The flat part of an idle wish is only the
+     social push, which comes and goes, and `want.y` is a few hundredths. So the pitch wish swings
+     between nearly flat and the pitch limit. This is the singularity of the no-item control too
+     (4 flips, which is why that test's bound is `max(2, control)`). Changing the trajectories
+     only moves where it shows.
+   - **Fix:** while the fish is idle, the flat length used for the pitch gets
+     `0.25 * wander_weight` added:
+     `atan2(want.y, |flat(want_pre)| + (0.25 * wander_weight if mode is IDLE else 0))`.
+   - **Effects:** cruise, dart, override and the recovery ease are unchanged. An idle fish still
+     returns to its height, a little more slowly in pitch. This does change the no-item idle pitch.
+     It is the one change here that is not limited to tanks with items, so the whole fish folder
+     (including all #35 suites) and `tests/scenes/tank` and `tests/catalog` were run with it: no
+     new failure.
+   - **Tuning:** the sim takes no tuning literal (ADR 0015 rule 4), so the 0.25 becomes a new
+     `FishSwimTuning` value, `idle_pitch_flat_floor` (0.25, a share of `wander_weight`), in the
+     `.tres` too. The tuning-docs and catalog tests may list the fields; the tester adds it there.
+
+**Tried and not to be built.**
+- **Line of sight from inside** (cause 4): a leg from a start inside a grown footprint is blocked
+  when it heads in across the nearest face (or, in a stricter form, unless it heads out).
+  - The two forms gave the same runs as each other.
+  - With items 1 to 3, 8 seeds: 0.229 against 0.212 without them. That is within the spread.
+  - The short-test results were the same.
+  - The discontinuity is real, but it is not what holds the fish, so it stays out of this round.
+- **No escape from an item marked as an open gap:** it breaks both 1.25 x need amphora gap tests
+  (slow over 6 s).
+- **A pitch floor only near items** (instead of item 4): the floor switches on and off with the
+  item list, and the neon tetra run had 11 flips in 1 s.
+- **Items 1 to 4 of the first list** stay as built (with the developer's deviations, see below).
+
+**Measured** (copies of the committed files with the items above; 10 minutes at 1/60 s, per-fish
+mean as in the test; "8 seeds" is the mean and range over sim seeds 11 to 18):
+
+| Variant | Tests run on the copy | Angelfish, test seed | Angelfish, 8 seeds |
+| --- | --- | --- | --- |
+| 9906d9d as committed | short files (pocket, gaps, three, drop): 12 failures, as CI | 0.142 | 0.117 (0.086 to 0.150) |
+| + item 1 | short files: 18 failures | 0.179 | 0.152 (0.134 to 0.173) |
+| + items 1 and 3 | short files: 11 failures | | |
+| + items 1 to 3 | short files: 0 failures; fish folder: 2 failures (angelfish cruise, corydoras pitch flips 5 against 4) | 0.240 | 0.212 (0.141 to 0.261) |
+| + items 1 to 4 (this list) | fish folder (171): 1 failure, angelfish cruise; `tests/scenes/tank` and `tests/catalog` (750): 0 | 0.214 | 0.223 (0.207 to 0.239) |
+| items 1 to 3 with `item_creep_fraction` 1.0 (diagnosis only, 4 seeds) | | | 0.259 (0.248 to 0.281) |
+
+With items 1 to 3 the neon tetra (0.427) and the bronze corydoras (0.403) stay inside the bounds.
+Their long runs have no inside run, no clip, no swim-over, no frozen fish and no cap or
+hard-limit break, and so does the angelfish run. The full suite outside these folders was not run
+on the copy. Its other tests do not reach the fish steering, but the developer runs the full suite
+on the real commit as required.
+
+#### The angelfish cruise bound (for the code-reviewer and the BAs)
+
+With every fix found, the 10-item angelfish run gives about 0.21 to 0.24 (seed spread 0.14 to
+0.26). Without the creep slow-down near items it gives about 0.26. The no-item control is 0.472.
+The run itself shows what is left:
+- **Designed slow-downs:** the creep cap near items (25 percent of top speed at the radius) and the
+  brake at each stop line.
+- **Turns in place:** the angelfish turns at stop lines and at the glass, and it cannot swim over
+  most items of this layout (Amendment 3).
+
+None of these is a freeze; the frozen-fish, inside and slow-streak checks all pass. So 0.28 is not
+reached by a fix of this design. It needs either a new steering feature (an earlier turn ahead of
+items, route smoothing) or another acceptance bound. The bound is BA decision Q7 (the #35 balanced
+bounds reused, widened by 20 percent).
+
+Changing the bound is an acceptance-criteria decision. How briskly the fish move in a decorated tank
+is also a look-and-feel question, so it goes to the owner (`needs:decision`) before anyone builds
+toward a number.
+
+The test method is a separate point (for the code-reviewer): one seeded 10-minute run has a spread
+of about 0.02 to 0.03, so a bound near the expected value passes or fails on chance. Proposal:
+- the mean over at least 4 sim seeds;
+- or a relative bound against the no-item control of the same seeds, which removes most of the
+  seed effect.
+
+#### Implementation notes of the fixes: review (architect)
+
+- **Brake margin in `_is_deep`:** keep. Item 1 extends it to the escape trigger, so both use one
+  threshold.
+- **Corners only at one body length:** keep. The sealed-pocket test asks for it, and the quarter
+  body length of the first list was wrong.
+- **`FishSwimLimits.fade_at_glass`:** keep (a pure helper with the same arithmetic).
+- **Merged `_unstick` branches:** keep. The dart case resumes its mode and then picks with `avoid`
+  as before. The override path is unchanged.
