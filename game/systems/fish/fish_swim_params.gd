@@ -44,6 +44,10 @@ var pitch_rate_max: float = 0.0
 var bias_step_per_s: float = 0.0
 ## Distance to the glass within which the fish steers away: turning radii at cruise speed.
 var avoid_m: float = 0.0
+## Avoidance radii around placed items (ADR 0016 rule 3): horizontal, and vertical (also the
+## clearance above a low item the fish may swim over).
+var item_radius_m: float = 0.0
+var item_radius_v_m: float = 0.0
 ## Braking distance = speed squared times this (1 / 2 a), scaled for the wall slide zone.
 var stop_zone_per_speed_sq: float = 0.0
 
@@ -104,5 +108,7 @@ static func create(
 	)
 	result.pitch_rate_max = result.turn_rate_max * tuning.pitch_rate_fraction
 	result.bias_step_per_s = result.nose_down_bias / tuning.bias_ease_s
+	result.item_radius_m = tuning.horizontal_ratio_of(species.id) * result.body_length_m
+	result.item_radius_v_m = tuning.vertical_ratio_of(species.id) * result.body_length_m
 	result.stop_zone_per_speed_sq = tuning.wall_slide_zone_factor / (2.0 * result.accel_max)
 	return result
