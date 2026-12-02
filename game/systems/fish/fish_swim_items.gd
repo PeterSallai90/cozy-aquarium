@@ -600,20 +600,15 @@ func _flat(a: Vector3, b: Vector3) -> float:
 func fallback(world: FishSwimWorld, f: FishSwimMember, first: Vector3) -> Vector3:
 	var p: FishSwimParams = f.params
 	# A fish that is itself inside the grown footprint of an item goes to the nearest free point.
+	# (A fish that is only outside the soft glass limits is no reason for it: that would give a target
+	# a few centimetres away.)
 	var gate: float = p.item_radius_m * _tuning.item_gate_ratio
-	if world.obstacles.blocking(f.position, gate, p.item_radius_v_m) >= 0:
-		var here: Vector3 = FishSwimLimits.nearest_valid(
-			world,
-			p,
-			f.position,
-			_tuning.wall_margin_m,
-			_tuning.band_inset_m,
-			_scratch,
-			_tuning,
-			true
-		)
-		if here.distance_to(f.position) > 1.0e-5:
-			return here
+	var here: Vector3 = FishSwimLimits.nearest_valid(
+		world, p, f.position, _tuning.wall_margin_m, _tuning.band_inset_m, _scratch, _tuning, true
+	)
+	var inside: bool = world.obstacles.blocking(f.position, gate, p.item_radius_v_m) >= 0
+	if here.distance_to(f.position) > 1.0e-5 and (inside or absf(here.y - f.position.y) > 1.0e-5):
+		return here
 	var plan: Vector2 = Vector2(f.position.x, f.position.z)
 	var reach: float = p.item_radius_m + _tuning.item_avoid_reach_bl * p.body_length_m
 	var away: Vector2 = Vector2.ZERO
@@ -629,9 +624,8 @@ func fallback(world: FishSwimWorld, f: FishSwimMember, first: Vector3) -> Vector
 	# The way away first, then turned by 45 degree steps to either side, for a long way and then
 	# shorter ones: the first point at least one body length from the fish that is free and has a
 	# route is the target (a point pulled back by the glass or an item is no target, the stuck rule
-	# would fire again at once). Failing that the first point a body length away, else the plain one.
+	# would fire again at once). Failing that (a sealed pocket) the plain point.
 	var length: float = reach + p.body_length_m
-	var far: Vector3 = Vector3.INF
 	for scale: float in _FALLBACK_LENGTHS:
 		for turn: float in _FALLBACK_TURNS:
 			var way: Vector2 = away.rotated(turn)
@@ -642,12 +636,8 @@ func fallback(world: FishSwimWorld, f: FishSwimMember, first: Vector3) -> Vector
 			var moved: float = _flat(made, f.position)
 			if moved < p.body_length_m - 1.0e-6:
 				continue
-			if not far.is_finite():
-				far = made
 			if target_ok(world, f, made):
 				return checked
-	if far.is_finite():
-		return far
 	return FishSwimLimits.nearest_valid(
 		world,
 		p,

@@ -655,3 +655,21 @@ Deviations from the text above, each found by a test:
   other and with the soft glass; they are sorted by position and merged within 1 micrometre, so the
   item order does not matter. Only items within `recovery_search_m` of the middle of the from-to
   segment (plus half its length) supply vertices; every item blocks.
+- **`fallback` returns the nearest free point of the fish itself** only when the fish is inside a
+  grown footprint or its height is off; a fish that is merely outside the soft glass limits looks for
+  a target like any other. It returns the plain point away from the items (no unrouted far point) when
+  no candidate has a route: an unrouted target behind a wall made fish press against it.
+
+### Known remaining failures at the end of the implementation
+
+- `test_fish_items_route`, angelfish, "same wall, ratio lifted": the wall reaches z = 0.1 and the
+  soft glass limit of the angelfish in the large tank is 0.0892, so no route exists inside the water
+  the fish may use. The test has no `route_problem` precondition for this species.
+- `test_fish_items_gaps` (two amphoras, 0.8 x need, angelfish) and `test_fish_items_crossing`
+  (depth distribution, angelfish at amphoras): the two amphoras with the closed gap span z = +-0.098,
+  wider than the angelfish can reach (0.0892 soft, 0.1 hard, large tank; 0.039 / 0.05 in the medium
+  tank), so the shape is a wall from glass to glass and no route round exists.
+- `test_fish_items_layout` (corydoras, angelfish): the 10-item fixture problem (BA decision on
+  #168, comment 7291161058).
+- `test_fish_items_long`: items dropped at a change landing on or under a fish (events 0.1 to 0.4 s
+  after a change); the BA rule of rejection-sampled changes covers it.
