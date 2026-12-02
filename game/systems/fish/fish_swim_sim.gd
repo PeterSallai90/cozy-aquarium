@@ -378,25 +378,22 @@ func _update(f: FishSwimMember, h: float) -> void:
 			want.z = minf(want.z, 0.0) - minf(near_z / avoid, 1.5) * weight
 		elif pos.z + half.y - avoid < 0.0:
 			want.z = maxf(want.z, 0.0) + minf((avoid - half.y - pos.z) / avoid, 1.5) * weight
+	var pre: Vector3 = want
 	if not f.items.is_empty():
 		want = _items.forces(_world, f, pos, goal, want)
 	if mode != f.smooth_mode or mode == FishSwimState.Mode.DART:
 		f.smooth_mode = mode
 		f.want = want
+		f.want_pre = pre
 	else:
 		f.want = f.want.lerp(want, _blend)
+		f.want_pre = f.want_pre.lerp(pre, _blend)
 		want = f.want
-	# Near the glass the part of the wish that points into it fades out: the fish slides along it.
 	var zone: float = f.speed * f.speed * p.stop_zone_per_speed_sq + t.wall_margin_m
-	if want.x > 0.0:
-		want.x *= clampf((half.x - pos.x) / zone, 0.0, 1.0)
-	elif want.x < 0.0:
-		want.x *= clampf((half.x + pos.x) / zone, 0.0, 1.0)
-	if want.z > 0.0:
-		want.z *= clampf((half.y - pos.z) / zone, 0.0, 1.0)
-	elif want.z < 0.0:
-		want.z *= clampf((half.y + pos.z) / zone, 0.0, 1.0)
+	want = FishSwimLimits.fade_at_glass(want, pos, half, zone)
 	var flat_want: float = Vector2(want.x, want.z).length()
+	var faded: Vector3 = FishSwimLimits.fade_at_glass(f.want_pre, pos, half, zone)
+	var flat_pre: float = Vector2(faded.x, faded.z).length()
 	var wanted_speed: float = base_speed
 	var rate_wanted: float = 0.0
 	if flat_want > 1.0e-6:
@@ -406,7 +403,7 @@ func _update(f: FishSwimMember, h: float) -> void:
 		)
 		rate_wanted = clampf(err / t.yaw_response_s, -p.turn_rate_max, p.turn_rate_max)
 	_apply_yaw_rate(f, p, rate_wanted, h)
-	var pitch_want: float = clampf(atan2(want.y, flat_want), -p.pitch_limit, p.pitch_limit)
+	var pitch_want: float = clampf(atan2(want.y, flat_pre), -p.pitch_limit, p.pitch_limit)
 	var room_low: float = f.vert.hard_low if overriding else f.ahead_low
 	if not f.landed_under.is_empty():
 		room_low = maxf(room_low, _items.descent_floor(_world, f, pos))
@@ -610,17 +607,18 @@ func _unstick(f: FishSwimMember) -> void:
 			hopped = _items.free_hop(_world, f, goal, hopped, hop, _rng)
 		f.target = hopped
 		f.detour_left = _tuning.detour_s
-	elif f.mode == FishSwimState.Mode.DART:
-		f.mode = f.resume_mode
-		_pick_target(f, f.params.body_length_m)
 	else:
-		_pick_target(f, f.params.body_length_m)
+		if f.mode == FishSwimState.Mode.DART:
+			f.mode = f.resume_mode
+		_pick_target(f, f.params.body_length_m, f.target)
 
 
 ## A new wander target: the target of a school-mate in view when the fish follows, else a random
 ## point of the band at a random place. With items and a `min_distance` (the stuck rule: one body
 ## length) a target nearer than that is not taken.
-func _pick_target(f: FishSwimMember, min_distance: float = 0.0) -> void:
+func _pick_target(
+	f: FishSwimMember, min_distance: float = 0.0, avoid: Vector3 = Vector3.INF
+) -> void:
 	if _world == null:
 		return
 	var p: FishSwimParams = f.params
@@ -642,7 +640,7 @@ func _pick_target(f: FishSwimMember, min_distance: float = 0.0) -> void:
 		if _world.obstacles.is_empty():
 			f.target = followed
 			return
-		if _items.target_ok(_world, f, followed, min_distance):
+		if _items.target_ok(_world, f, followed, min_distance, avoid):
 			f.target = _items.checked
 			return
 	var first: Vector3 = _goals.random(f, soft, _world)
@@ -651,10 +649,10 @@ func _pick_target(f: FishSwimMember, min_distance: float = 0.0) -> void:
 		return
 	for attempt: int in _tuning.unstick_target_tries:
 		var drawn: Vector3 = first if attempt == 0 else _goals.random(f, soft, _world)
-		if _items.target_ok(_world, f, drawn, min_distance):
+		if _items.target_ok(_world, f, drawn, min_distance, avoid):
 			f.target = _items.checked
 			return
-	f.target = _items.fallback(_world, f, first)
+	f.target = _items.fallback(_world, f, first, avoid)
 
 
 # --- steering helpers ---
@@ -915,6 +913,9 @@ func _refresh_neighbours() -> void:
 		_refresh_ahead(fish, fish.params)
 		if not _world.obstacles.is_empty():
 			_items.refresh(_world, fish)
+			if _items.route_lost and _items.clock - fish.route_lost_at >= _tuning.stuck_time_s:
+				fish.route_lost_at = _items.clock
+				_pick_target(fish, fish.params.body_length_m, fish.target)
 
 
 ## The band a fish looks at: the tighter of the band here and the band look_ahead_s ahead.

@@ -934,3 +934,18 @@ Then `add_fish` handles the items:
 A start in a sealed pocket is not handled. The fish stays in the pocket under the stuck rule (with
 item 3, calmly from corner to corner). That is the sealed-pocket behaviour of #171, but #171 does
 not test starts. A start pose that avoids items is proposed as a separate issue.
+
+#### Implementation notes of the fixes (developer, Amendment 4)
+
+Items 1 to 5 are built as specified, with these deviations:
+- **Item 1, brake while escaping.** Released as written, the escape of a fish that sits at its stop
+  line (free only by height) let it dive 1 to 2 mm past the line at speed
+  (`test_fish_items_drop`, 3 tests). `FishSwimItems._is_deep` therefore counts a fish as deep for the
+  brake only when it is more than `item_tight_margin_m` past the tolerance. The escape goal and the
+  skipped route are as specified. This lowered the angelfish cruise in the long run (0.14 on one
+  seed): open, see the report.
+- **Item 3, corners.** A corner counts only at one body length or more from the fish (not a quarter):
+  `test_fish_items_pocket` (sealed pocket) asks for one body length. Ties go to the larger distance
+  from `avoid`.
+- **Item 5.** `FishSwimLimits.fade_at_glass` holds the glass fade (shared by `want` and `want_pre`),
+  because `fish_swim_sim.gd` is at the 1000 line limit.

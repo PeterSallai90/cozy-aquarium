@@ -22,6 +22,8 @@ const _WIDTH_TOLERANCE_M: float = 1.0e-4
 var clock: float = 0.0
 ## The target `target_ok` accepted.
 var checked: Vector3 = Vector3.ZERO
+## Set by `refresh` when a cruising fish holds a target it has no route to (the sim replaces it).
+var route_lost: bool = false
 var _tuning: FishSwimTuning = null
 var _gap_push: Vector2 = Vector2.ZERO
 var _scratch: FishSwimLimits.Vertical = FishSwimLimits.Vertical.new()
@@ -43,6 +45,7 @@ func refresh(world: FishSwimWorld, f: FishSwimMember) -> void:
 	f.item_pass.clear()
 	f.escaping = false
 	f.goal_blocked = false
+	route_lost = false
 	if world == null or world.obstacles.is_empty():
 		return
 	var obstacles: FishSwimObstacles = world.obstacles
@@ -60,6 +63,8 @@ func refresh(world: FishSwimWorld, f: FishSwimMember) -> void:
 	var gate: float = p.item_radius_m * t.item_gate_ratio
 	var tolerance: float = p.item_radius_m * t.item_escape_depth_ratio
 	var mask: PackedByteArray = passable_mask(world, p)
+	var deepest: FishSwimObstacle = null
+	var deepest_depth: float = tolerance
 	for index: int in obstacles.size():
 		var item: FishSwimObstacle = obstacles.get_at(index)
 		if item.plan_distance(plan) > reach:
@@ -67,20 +72,29 @@ func refresh(world: FishSwimWorld, f: FishSwimMember) -> void:
 		var can_pass: bool = mask[index] == 1
 		f.items.append(index)
 		f.item_pass.append(1 if can_pass else 0)
-		if (
-			not can_pass
-			and not f.landed_under.has(item.uid)
-			and item.grown_depth(plan, gate) > tolerance
-		):
-			f.escaping = true
+		if not can_pass and not f.landed_under.has(item.uid):
+			var depth: float = item.grown_depth(plan, gate)
+			if depth > deepest_depth:
+				deepest = item
+				deepest_depth = depth
+				f.escaping = true
 	var aim: Vector3 = f.target
 	if f.has_override and f.detour_left <= 0.0:
 		aim = f.override_goal
 	var sight: PackedByteArray = sight_mask(world, f)
 	f.goal_blocked = obstacles.segment_blocked(pos, aim, gate, tolerance, sight)
+	if f.escaping:
+		_find_escape(world, f, deepest)
 	_refresh_route(world, f, aim)
-	if not f.escaping:
-		return
+
+
+## The escape goal of a fish deep inside the grown footprint of an item it cannot pass over: the
+## nearest free point, or (when that is the fish's own position, free only by height) the point just
+## outside the gated footprint of `deepest`, across its nearest face, kept at the fish's height.
+func _find_escape(world: FishSwimWorld, f: FishSwimMember, deepest: FishSwimObstacle) -> void:
+	var p: FishSwimParams = f.params
+	var t: FishSwimTuning = _tuning
+	var pos: Vector3 = f.position
 	if (
 		f.escape_from.is_finite()
 		and pos.distance_to(f.escape_from) < p.item_radius_m * t.item_escape_refresh_ratio
@@ -90,11 +104,32 @@ func refresh(world: FishSwimWorld, f: FishSwimMember) -> void:
 		world, p, pos, t.wall_margin_m, t.band_inset_m, _scratch, t, true
 	)
 	if goal.distance_to(pos) < 1.0e-5:
-		f.escaping = false
-		f.escape_from = Vector3.INF
-		return
+		goal = _outside_point(world, f, deepest)
 	f.escape_goal = goal
 	f.escape_from = pos
+
+
+## The point just outside the grown footprint of `item` across its nearest face, clamped to the soft
+## glass, at the height of the fish.
+func _outside_point(world: FishSwimWorld, f: FishSwimMember, item: FishSwimObstacle) -> Vector3:
+	var p: FishSwimParams = f.params
+	var reach: Vector2 = item.half_size + Vector2.ONE * (p.item_radius_m * _tuning.item_gate_ratio)
+	var local: Vector2 = item.to_local(Vector2(f.position.x, f.position.z))
+	if reach.x - absf(local.x) < reach.y - absf(local.y):
+		local.x = (1.0 if local.x >= 0.0 else -1.0) * (reach.x + _WIDTH_TOLERANCE_M)
+	else:
+		local.y = (1.0 if local.y >= 0.0 else -1.0) * (reach.y + _WIDTH_TOLERANCE_M)
+	var spot: Vector2 = item.to_plan(local)
+	var radius: float = p.extents.horizontal_radius_m
+	var limit_x: float = maxf(
+		FishSwimLimits.half_extent(world.interior_size_m.x, radius) - _tuning.wall_margin_m, 0.0
+	)
+	var limit_z: float = maxf(
+		FishSwimLimits.half_extent(world.interior_size_m.z, radius) - _tuning.wall_margin_m, 0.0
+	)
+	return Vector3(
+		clampf(spot.x, -limit_x, limit_x), f.position.y, clampf(spot.y, -limit_z, limit_z)
+	)
 
 
 ## Keeps the route of the fish in step with its goal (ADR 0016 Amendment 4): none while the goal is
@@ -122,6 +157,9 @@ func _refresh_route(world: FishSwimWorld, f: FishSwimMember, aim: Vector3) -> vo
 		world, f.params, _tuning, sight, plan, Vector2(aim.x, aim.z), out
 	)
 	f.route = out if found else PackedVector2Array()
+	route_lost = (
+		not found and f.mode == FishSwimState.Mode.CRUISE and not f.has_override and aim == f.target
+	)
 
 
 func _in_sight(
@@ -208,6 +246,8 @@ func _open_pair(
 	var near_b: Vector2 = second.closest_point(near_a)
 	near_a = first.closest_point(near_b)
 	if near_a.distance_to(near_b) <= 2.0 * f.params.item_radius_m + _WIDTH_TOLERANCE_M:
+		return PackedVector2Array()
+	if not first.grown_apart(second, f.params.item_radius_m):
 		return PackedVector2Array()
 	if first.plan_distance(plan) > reach or second.plan_distance(plan) > reach:
 		return PackedVector2Array()
@@ -351,7 +391,8 @@ func _is_deep(f: FishSwimMember, item: FishSwimObstacle, plan: Vector2, can_pass
 	var p: FishSwimParams = f.params
 	var gate: float = p.item_radius_m * _tuning.item_gate_ratio
 	var tolerance: float = p.item_radius_m * _tuning.item_escape_depth_ratio
-	return item.grown_depth(plan, gate) > tolerance
+	# A fish a hair past its stop line (braking) is still braked toward the item.
+	return item.grown_depth(plan, gate) > tolerance + _tuning.item_tight_margin_m
 
 
 ## Adds the item terms to the wish: repulsion inside the clearance, the part of the wish that points
@@ -607,12 +648,19 @@ func free_ahead(
 ## True when a target is free of the items and the fish sees it (the straight way does not cross a
 ## grown footprint of an item it cannot pass over) or has a route to it (FishSwimRoute); the
 ## accepted target is in checked and its route is stored for the fish. `min_distance` (plan) is the
-## least distance from the fish (the stuck rule asks for one body length).
+## least distance from the fish (the stuck rule asks for one body length); a target within one body
+## length of `avoid` (the target the stuck rule gave up) is not accepted.
 func target_ok(
-	world: FishSwimWorld, f: FishSwimMember, target: Vector3, min_distance: float = 0.0
+	world: FishSwimWorld,
+	f: FishSwimMember,
+	target: Vector3,
+	min_distance: float = 0.0,
+	avoid: Vector3 = Vector3.INF
 ) -> bool:
 	var p: FishSwimParams = f.params
 	if min_distance > 0.0 and _flat(f.position, target) < min_distance - 1.0e-6:
+		return false
+	if avoid.is_finite() and _flat(avoid, target) < p.body_length_m:
 		return false
 	var obstacles: FishSwimObstacles = world.obstacles
 	var gate: float = p.item_radius_m * _tuning.item_gate_ratio
@@ -665,7 +713,9 @@ func _flat(a: Vector3, b: Vector3) -> float:
 
 ## A point a little way off the items that hold the fish, along their mean outward normal (back
 ## along the heading when they cancel), made free: the target when no draw was free and in sight.
-func fallback(world: FishSwimWorld, f: FishSwimMember, first: Vector3) -> Vector3:
+func fallback(
+	world: FishSwimWorld, f: FishSwimMember, first: Vector3, avoid: Vector3 = Vector3.INF
+) -> Vector3:
 	var p: FishSwimParams = f.params
 	# A fish that is itself inside the grown footprint of an item goes to the nearest free point.
 	# (A fish that is only outside the soft glass limits is no reason for it: that would give a target
@@ -704,8 +754,10 @@ func fallback(world: FishSwimWorld, f: FishSwimMember, first: Vector3) -> Vector
 			var moved: float = _flat(made, f.position)
 			if moved < p.body_length_m - 1.0e-6:
 				continue
-			if target_ok(world, f, made):
+			if target_ok(world, f, made, 0.0, avoid):
 				return checked
+	if _corner_target(world, f, avoid):
+		return checked
 	return FishSwimLimits.nearest_valid(
 		world,
 		p,
@@ -716,6 +768,54 @@ func fallback(world: FishSwimWorld, f: FishSwimMember, first: Vector3) -> Vector
 		_tuning,
 		true
 	)
+
+
+## Looks for a free corner of the space the fish sees (the route planner vertices) for a target
+## when no point away from the items had a route (a sealed pocket): in sight, one body length
+## from the fish, not near `avoid`; the larger distance from `avoid` first. The winner is left in
+## `checked`.
+func _corner_target(world: FishSwimWorld, f: FishSwimMember, avoid: Vector3) -> bool:
+	var p: FishSwimParams = f.params
+	var plan: Vector2 = Vector2(f.position.x, f.position.z)
+	var mask: PackedByteArray = sight_mask(world, f)
+	var gate: float = p.item_radius_m * _tuning.item_gate_ratio
+	var tolerance: float = p.item_radius_m * _tuning.item_escape_depth_ratio
+	var spots: Array[Vector3] = []
+	var scores: Array[float] = []
+	for corner: Vector2 in FishSwimRoute.vertices(world, p, _tuning, mask, plan, plan):
+		var spot: Vector3 = FishSwimLimits.nearest_valid(
+			world,
+			p,
+			Vector3(corner.x, f.position.y, corner.y),
+			_tuning.wall_margin_m,
+			_tuning.band_inset_m,
+			_scratch,
+			_tuning,
+			true
+		)
+		var away: float = _flat(f.position, spot)
+		if away < p.body_length_m - 1.0e-6:
+			continue
+		if world.obstacles.segment_blocked(f.position, spot, gate, tolerance, mask):
+			continue
+		var apart: float = 0.0
+		if avoid.is_finite():
+			apart = _flat(avoid, spot)
+			if apart < p.body_length_m:
+				continue
+		spots.append(spot)
+		scores.append(apart)
+	while not spots.is_empty():
+		var best: int = 0
+		for k: int in range(1, spots.size()):
+			if scores[k] > scores[best]:
+				best = k
+		var chosen: Vector3 = spots[best]
+		spots.remove_at(best)
+		scores.remove_at(best)
+		if target_ok(world, f, chosen):
+			return true
+	return false
 
 
 ## A contact push (fish against fish) never carries a fish onto the footprint of an item it cannot

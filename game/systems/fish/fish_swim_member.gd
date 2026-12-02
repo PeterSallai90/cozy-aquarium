@@ -28,6 +28,9 @@ var detour_left: float = 0.0
 var last_sign: int = 0
 var flip_clock: float = 0.0
 var want: Vector3 = Vector3.ZERO
+## The wish from before the item terms, smoothed and faded at the glass like `want`: the pitch
+## follows it, because the item terms are horizontal.
+var want_pre: Vector3 = Vector3.ZERO
 var smooth_mode: FishSwimState.Mode = FishSwimState.Mode.IDLE
 var low_time: float = 0.0
 ## Patience: grows while the fish is held back, shrinks half as fast while it moves.
@@ -64,6 +67,8 @@ var route_index: int = 0
 var route_goal: Vector3 = Vector3.INF
 ## True when the route runs through an open gap: the gap steering takes the fish through it.
 var route_off: bool = false
+## Simulation time of the last target replaced because the held target had lost its route.
+var route_lost_at: float = -1.0e9
 ## 1 for each near item that is one side of an open gap the fish heads for (item steering).
 var gap_marks: PackedByteArray = PackedByteArray()
 ## True while the fish is deep inside the grown footprint of an item it cannot pass over (pressed

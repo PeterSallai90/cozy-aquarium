@@ -8,6 +8,9 @@ extends RefCounted
 ## A point on the edge of a grown footprint (a candidate of the target search) counts as outside it.
 const EDGE_EPSILON: float = 1.0e-7
 
+## Two grown footprints are apart when they are separated by more than this (metres).
+const APART_TOLERANCE_M: float = 1.0e-4
+
 var uid: String = ""
 ## Plan-view centre (x, z).
 var centre: Vector2 = Vector2.ZERO
@@ -148,6 +151,28 @@ func inside_grown(point: Vector2, radius: float) -> bool:
 func grown_depth(point: Vector2, radius: float) -> float:
 	var local: Vector2 = to_local(point)
 	return minf(half_size.x + radius - absf(local.x), half_size.y + radius - absf(local.y))
+
+
+## True when this footprint and `other`, both grown as squares by `grow` (the rect of
+## `brake_distance`), do not overlap: a separating-axis test on the four axes of the two rectangles,
+## apart when the gap on one of them is more than APART_TOLERANCE_M.
+func grown_apart(other: FishSwimObstacle, grow: float) -> bool:
+	var between: Vector2 = other.centre - centre
+	var axes: Array[Vector2] = [
+		turn(Vector2.RIGHT), turn(Vector2.DOWN), other.turn(Vector2.RIGHT), other.turn(Vector2.DOWN)
+	]
+	for axis: Vector2 in axes:
+		var mine: float = (
+			(half_size.x + grow) * absf(axis.dot(turn(Vector2.RIGHT)))
+			+ (half_size.y + grow) * absf(axis.dot(turn(Vector2.DOWN)))
+		)
+		var theirs: float = (
+			(other.half_size.x + grow) * absf(axis.dot(other.turn(Vector2.RIGHT)))
+			+ (other.half_size.y + grow) * absf(axis.dot(other.turn(Vector2.DOWN)))
+		)
+		if absf(axis.dot(between)) - mine - theirs > APART_TOLERANCE_M:
+			return true
+	return false
 
 
 ## The distance in the plan, along the unit direction `dir`, until a fish at `from` meets the

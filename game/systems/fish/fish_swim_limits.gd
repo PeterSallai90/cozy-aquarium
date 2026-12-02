@@ -152,3 +152,16 @@ static func free_along(from: Vector3, dx: float, dz: float, half: Vector2, slack
 	elif dz < -1.0e-6:
 		best = minf(best, (-half.y - from.z - slack) / dz)
 	return best
+
+
+## The part of a wish that points into the glass fades out near it: the fish slides along it.
+static func fade_at_glass(want: Vector3, pos: Vector3, half: Vector2, zone: float) -> Vector3:
+	if want.x > 0.0:
+		want.x *= clampf((half.x - pos.x) / zone, 0.0, 1.0)
+	elif want.x < 0.0:
+		want.x *= clampf((half.x + pos.x) / zone, 0.0, 1.0)
+	if want.z > 0.0:
+		want.z *= clampf((half.y - pos.z) / zone, 0.0, 1.0)
+	elif want.z < 0.0:
+		want.z *= clampf((half.y + pos.z) / zone, 0.0, 1.0)
+	return want

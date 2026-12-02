@@ -33,10 +33,10 @@ static func plan(
 		out.append(to)
 		return true
 	var straight: float = from.distance_to(to)
-	var vertices: PackedVector2Array = _vertices(world, params, tuning, mask, from, to)
+	var corners: PackedVector2Array = vertices(world, params, tuning, mask, from, to)
 	# Nodes: 0 is the start, 1 the goal, then the vertices.
 	var points: PackedVector2Array = PackedVector2Array([from, to])
-	points.append_array(vertices)
+	points.append_array(corners)
 	var count: int = points.size()
 	var cost: PackedFloat64Array = PackedFloat64Array()
 	cost.resize(count)
@@ -114,7 +114,7 @@ static func _clear(
 ## The vertices: corners of the grown footprints of the near items that are outside every grown
 ## footprint and inside the soft glass limits, with the places the grown edges meet each other and
 ## the glass. Sorted by position, so the order of the items does not matter.
-static func _vertices(
+static func vertices(
 	world: FishSwimWorld,
 	params: FishSwimParams,
 	tuning: FishSwimTuning,
