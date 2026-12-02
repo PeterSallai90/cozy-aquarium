@@ -10,7 +10,10 @@ extends GdUnitTestSuite
 ## speed of the population within the #35 global bounds, each widened by 20 percent as the #35
 ## feel tests widen the single fish). The same setup runs for 60 s at 1/30 and 1/144 s. Test
 ## decisions: the runs are simulated once and cached (fish_item_runs.gd); the hard limits are
-## checked without the band; the 100-item layout and its small-tank smoke are #171.
+## checked without the band; the 100-item layout and its small-tank smoke are #171. Fixture (BA
+## decisions of #168): every fish starts in the main connected area of its species, and every
+## change of the script keeps it so (fish_item_fixture.gd, test_fish_items_layout.gd); no fish is
+## exempt from any check above.
 
 const Api := preload("res://tests/helpers/fish_swim_api.gd")
 const FishApi := preload("res://tests/helpers/fish_api.gd")
@@ -35,7 +38,7 @@ func _run(id: StringName, seconds: float, step: float) -> Dictionary:
 	var run: Dictionary = Runs.run(id, seconds, step)
 	(
 		assert_bool(bool(run.get("ok", false)))
-		. override_failure_message("the run could not start")
+		. override_failure_message("the run could not start: %s" % run.get("fixture", ""))
 		. is_true()
 	)
 	return run

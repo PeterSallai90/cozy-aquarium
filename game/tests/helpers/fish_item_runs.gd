@@ -25,6 +25,7 @@ const ItemApi := preload("res://tests/helpers/fish_item_api.gd")
 const ItemRig := preload("res://tests/helpers/fish_item_rig.gd")
 const ViewRig := preload("res://tests/helpers/fish_view_rig.gd")
 const Checks := preload("res://tests/helpers/fish_item_checks.gd")
+const Fixture := preload("res://tests/helpers/fish_item_fixture.gd")
 
 const LAYOUT_SEED: int = 4242
 const CHANGE_SEED: int = 4243
@@ -32,7 +33,6 @@ const ITEMS: int = 10
 const CHANGE_EVERY_S: float = 30.0
 const SETTLE_S: float = 30.0
 const UNDO_AT: int = 10
-const REDO_AT: int = 11
 const MAX_DRAWS: int = 400
 const MIN_ITEMS: int = 5
 const COLOUR := Color(0.9, 0.8, 0.7)
@@ -63,6 +63,15 @@ class Layout:
 	var changes: int = 0
 	var undone: bool = false
 	var redone: bool = false
+	var undo_at: int = 0
+	## The fixture rules (null for a layout without checks): the free space of the species now, the
+	## fish positions at the time of a change and the candidates the checks turned down.
+	var guard: Fixture = null
+	var now: Fixture.Plan = null
+	var fish: PackedVector3Array = PackedVector3Array()
+	var rejected: int = 0
+	var reasons: Dictionary = {}
+	var _pending: Fixture.Plan = null
 
 	func _init(for_setup: Rig.Setup, seed_value: int, tank: StringName = Rig.LARGE) -> void:
 		setup = for_setup
@@ -86,12 +95,49 @@ class Layout:
 		item.rotation_y = random.randf_range(0.0, 360.0)
 		return item
 
+	func guard_with(fixture: Fixture) -> void:
+		guard = fixture
+		now = fixture.plan(model.get_items())
+
+	## True when the step to `after_items` keeps the fixture rules (always true without a guard).
+	## A turned down candidate is counted and drawn again from the same seed by the caller.
+	func _accepts(after_items: Array[PlacedItem], moved: Array[String]) -> bool:
+		if guard == null:
+			return true
+		var after: Fixture.Plan = guard.plan(after_items)
+		var reason: String = guard.accept(now, after, moved, fish)
+		if reason != "":
+			rejected += 1
+			var key: String = reason.substr(0, 24)
+			reasons[key] = int(reasons.get(key, 0)) + 1
+			return false
+		_pending = after
+		return true
+
+	func _commit() -> void:
+		if guard != null:
+			now = _pending
+
+	func _items_with(candidate: PlacedItem, replace_uid: String) -> Array[PlacedItem]:
+		var result: Array[PlacedItem] = []
+		for item: PlacedItem in model.get_items():
+			if item.uid != replace_uid:
+				result.append(item)
+		if candidate != null:
+			result.append(candidate)
+		return result
+
 	func add() -> bool:
 		for _draw: int in MAX_DRAWS:
 			var item: PlacedItem = draw(uids[used])
-			if rules.allows(model, item, null):
-				used += 1
-				return history.execute(PlaceItemCommand.new(model, item, rules))
+			if not rules.allows(model, item, null):
+				continue
+			var moved: Array[String] = [item.uid]
+			if not _accepts(_items_with(item, ""), moved):
+				continue
+			used += 1
+			_commit()
+			return history.execute(PlaceItemCommand.new(model, item, rules))
 		return false
 
 	func fill(count: int) -> void:
@@ -107,6 +153,10 @@ class Layout:
 			candidate.catalog_id = before.catalog_id
 			if not rules.allows(model, candidate, before):
 				continue
+			var moved: Array[String] = [before.uid]
+			if not _accepts(_items_with(candidate, before.uid), moved):
+				continue
+			_commit()
 			var command: TransformItemCommand = TransformItemCommand.new(
 				model, before.uid, position, candidate.rotation_y, rules
 			)
@@ -116,19 +166,63 @@ class Layout:
 	func delete() -> bool:
 		if model.get_item_count() <= MIN_ITEMS:
 			return false
-		var victim: PlacedItem = model.get_item_at(random.randi() % model.get_item_count())
-		return history.execute(DeleteItemCommand.new(model, victim.uid))
+		for _draw: int in MAX_DRAWS:
+			var victim: PlacedItem = model.get_item_at(random.randi() % model.get_item_count())
+			var moved: Array[String] = []
+			if not _accepts(_items_with(null, victim.uid), moved):
+				continue
+			_commit()
+			return history.execute(DeleteItemCommand.new(model, victim.uid))
+		return false
 
-	## The k-th change of the script (1 based): add, move, rotate, delete in turn; the 10th is an
-	## undo and the 11th a redo.
+	## An undo or a redo of the history, kept only when the result keeps the fixture rules (an undone
+	## delete is an add, an undone move a move); otherwise it is taken back.
+	func _replay(undo: bool) -> bool:
+		var before: Dictionary = {}
+		for item: PlacedItem in model.get_items():
+			before[item.uid] = item.copy()
+		var worked: bool = history.undo() if undo else history.redo()
+		if not worked:
+			return false
+		if guard == null:
+			return true
+		var moved: Array[String] = []
+		for item: PlacedItem in model.get_items():
+			var old: PlacedItem = before.get(item.uid) as PlacedItem
+			if (
+				old == null
+				or not old.position.is_equal_approx(item.position)
+				or not is_equal_approx(old.rotation_y, item.rotation_y)
+			):
+				moved.append(item.uid)
+		if _accepts(model.get_items(), moved):
+			_commit()
+			return true
+		if undo:
+			history.redo()
+		else:
+			history.undo()
+		return false
+
+	## The k-th change of the script (1 based): add, move, rotate, delete in turn; the first step from
+	## the 10th on whose undo keeps the fixture rules is an undo (a turned down undo is replaced by
+	## a drawn change and tried again), the next step that can be is its redo (a turned down redo
+	## leaves the step empty, so the redo stack stays).
 	func change(k: int) -> bool:
 		changes += 1
-		if k == UNDO_AT:
-			undone = history.undo()
-			return undone
-		if k == REDO_AT:
-			redone = history.redo()
+		var worked: bool = false
+		if not undone and k >= UNDO_AT:
+			undone = _replay(true)
+			undo_at = k if undone else 0
+			worked = undone
+		elif undone and not redone and k > undo_at:
+			redone = _replay(false)
 			return redone
+		if worked:
+			return true
+		return _drawn(k)
+
+	func _drawn(k: int) -> bool:
 		match (k - 1) % 4:
 			0:
 				return add()
@@ -167,6 +261,98 @@ class Layout:
 		ItemApi.set_obstacles(setup.sim, fresh)
 
 
+## One run before its first step: the empty-bed setup, the filled layout, the fixture rules and the
+## starts of the fish (BA decisions: the 10-item layout stays, the starts are chosen so that every
+## fish starts in the main connected area of its species, at least its avoidance radius from every
+## item and the glass). `message` is not empty for a fixture error, never an exemption of a fish.
+class Prep:
+	extends RefCounted
+	var message: String = ""
+	var setup: Rig.Setup = null
+	var layout: Layout = null
+	var fixture: Fixture = null
+	var plan: Fixture.Plan = null
+	var starts: PackedVector3Array = PackedVector3Array()
+	var rest: PackedVector3Array = PackedVector3Array()
+	var moved: int = 0
+
+	func ok() -> bool:
+		return message == "" and setup != null
+
+
+## The setup of a run of `id`. With items: no fish yet, the layout of LAYOUT_SEED placed and pushed,
+## then the fish added at the chosen starts. Without: the fish at their rest poses, no item.
+static func prepare(id: StringName, with_items: bool) -> Prep:
+	var prep: Prep = Prep.new()
+	var specs: Array = Rig.crowd(id, GROUP_SIZE[id])
+	if not with_items:
+		prep.setup = Rig.open(Rig.LARGE, specs)
+		if prep.setup == null or not ItemApi.available():
+			prep.message = "the steering classes are missing"
+			return prep
+		prep.layout = Layout.new(prep.setup, LAYOUT_SEED)
+		prep.layout.random.seed = CHANGE_SEED
+		prep.layout.push()
+		return prep
+	prep.setup = Rig.open(Rig.LARGE, [])
+	if prep.setup == null or not ItemApi.available():
+		prep.message = "the steering classes are missing"
+		return prep
+	var layout: Layout = Layout.new(prep.setup, LAYOUT_SEED)
+	layout.fill(ITEMS)
+	layout.random.seed = CHANGE_SEED
+	layout.push()
+	prep.layout = layout
+	var members: Array[Rig.Member] = []
+	for spec: Dictionary in specs:
+		members.append(Rig.member_of(spec["id"], spec["uid"], null, spec["id"], null))
+	var fixture: Fixture = Fixture.new(prep.setup, members[0], layout.catalog)
+	prep.fixture = fixture
+	prep.plan = fixture.plan(layout.model.get_items())
+	if layout.model.get_item_count() != ITEMS:
+		prep.message = (
+			"FIXTURE ERROR: only %d of %d items placed" % [layout.model.get_item_count(), ITEMS]
+		)
+		return prep
+	prep.message = fixture.share_problem(prep.plan)
+	if prep.message != "":
+		prep.message = "FIXTURE ERROR (seed %d, %s): %s" % [LAYOUT_SEED, id, prep.message]
+		return prep
+	layout.guard_with(fixture)
+	var taken: Array[Vector2] = []
+	for index: int in members.size():
+		var member: Rig.Member = members[index]
+		var pose: Object = Rig.rest_pose(prep.setup, member)
+		var rest: Vector3 = pose.get("position") as Vector3
+		prep.rest.append(rest)
+		var flat: Vector2 = Vector2(rest.x, rest.z)
+		var chosen: Vector2 = flat
+		var why: String = fixture.start_problem(prep.plan, rest)
+		if why != "":
+			chosen = fixture.nearest_start(prep.plan, flat, taken, member.length_m * 0.5)
+			if chosen == Vector2.INF:
+				prep.message = (
+					"FIXTURE ERROR (seed %d): no start for %s fish %d, rest start (%.3f, %.3f) %s"
+					% [LAYOUT_SEED, id, index, rest.x, rest.z, why]
+				)
+				return prep
+			prep.moved += 1
+		taken.append(chosen)
+		var low: float = ItemRig.band_low(prep.setup, member, chosen.x, chosen.y)
+		var high: float = ItemRig.band_top(prep.setup, member, chosen.x, chosen.y)
+		var inset: float = (Api.tuning() as FishSwimTuning).band_inset_m
+		var height: float = clampf(rest.y, low + inset, maxf(high - inset, low + inset))
+		var start: Vector3 = Vector3(chosen.x, height, chosen.y)
+		prep.starts.append(start)
+		var placed: Object = Api.pose_of(start, float(pose.get("yaw")))
+		var spec: Dictionary = specs[index]
+		spec["pose"] = placed
+		if Rig.add(prep.setup, spec) == null:
+			prep.message = "the fish could not be added"
+			return prep
+	return prep
+
+
 ## The metrics of the run of `id` for `seconds` at `step` ({"ok": false} while a class is missing).
 static func run(id: StringName, seconds: float, step: float) -> Dictionary:
 	var key: String = "%s/%d/%d" % [id, roundi(seconds), roundi(1.0 / step)]
@@ -186,14 +372,11 @@ static func control(id: StringName, seconds: float, step: float) -> Dictionary:
 
 static func _run(id: StringName, seconds: float, step: float, with_items: bool) -> Dictionary:
 	var started: int = Time.get_ticks_msec()
-	var setup: Rig.Setup = Rig.open(Rig.LARGE, Rig.crowd(id, GROUP_SIZE[id]))
-	if setup == null or not ItemApi.available():
-		return {"ok": false}
-	var layout: Layout = Layout.new(setup, LAYOUT_SEED)
-	if with_items:
-		layout.fill(ITEMS)
-	layout.random.seed = CHANGE_SEED
-	layout.push()
+	var prep: Prep = prepare(id, with_items)
+	if not prep.ok():
+		return {"ok": false, "fixture": prep.message}
+	var setup: Rig.Setup = prep.setup
+	var layout: Layout = prep.layout
 	var count: int = setup.members.size()
 	var obs: Rig.Observer = Rig.Observer.new(setup)
 	var smooth: Rig.Smooth = Rig.Smooth.new(setup.members)
@@ -235,6 +418,7 @@ static func _run(id: StringName, seconds: float, step: float, with_items: bool) 
 		just_changed = false
 		if with_items and index > 0 and index % change_steps == 0:
 			k += 1
+			layout.fish = obs.position
 			layout.change(k)
 			layout.push()
 			just_changed = true
@@ -313,6 +497,11 @@ static func _run(id: StringName, seconds: float, step: float, with_items: bool) 
 		"changes": layout.changes,
 		"undone": layout.undone,
 		"redone": layout.redone,
+		"rejected": layout.rejected,
+		"reasons": layout.reasons,
+		"moved_starts": prep.moved,
+		"starts": prep.starts,
+		"rest_starts": prep.rest,
 		"longest_inside": longest,
 		"clipped": clipped,
 		"worst_margin": worst_margin,
@@ -326,8 +515,16 @@ static func _run(id: StringName, seconds: float, step: float, with_items: bool) 
 	result["wall_ms"] = Time.get_ticks_msec() - started
 	print(
 		(
-			"FishItemRuns %s %d s at 1/%d s: %d ms"
-			% [id, roundi(seconds), roundi(1.0 / step), result["wall_ms"]]
+			"FishItemRuns %s %d s at 1/%d s: %d ms, %d change candidates rejected %s, %d starts moved"
+			% [
+				id,
+				roundi(seconds),
+				roundi(1.0 / step),
+				result["wall_ms"],
+				layout.rejected,
+				layout.reasons,
+				prep.moved
+			]
 		)
 	)
 	return result

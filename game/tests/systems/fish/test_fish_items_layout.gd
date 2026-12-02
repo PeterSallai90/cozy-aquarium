@@ -1,92 +1,122 @@
 extends GdUnitTestSuite
-## #168 precondition of the 10-item runs (ADR 0016 Amendment 4, owner: tester; tester list 3): for
-## each species the seeded layout (seed 4242, the one of fish_item_runs.gd) leaves the free space
-## connected, that is FishSwimRoute.plan succeeds from every fish's start to the middle of the tank
-## (or to the nearest free point when the middle is covered). A failure here is a FIXTURE problem
-## (the layout traps the species or the route limits are too tight for it), reported as such, not a
-## steering failure.
-##
-## A start that lies inside the grown footprint of an item (the fish is placed before the items are)
-## is first moved to the nearest free point, as the escape of the steering does.
+## #168 precondition of the 10-item runs (BA decisions on the criterion "Fixture preconditions of
+## the 10-item run"; ADR 0016 Amendment 4, owner: tester): for each species the seeded layout (seed
+## 4242, the one of fish_item_runs.gd, the same for all three species) leaves a main connected free
+## area that holds at least 50 percent of the free space of the species, and every fish start lies
+## in that area, at least the avoidance radius from every item and from the glass. The check is a
+## flood fill from the model (fish_item_fixture.gd), not FishSwimRoute.plan: the fill has no node
+## or length limits, so it cannot mistake a planner limit for a sealed tank. A failure here is a
+## FIXTURE ERROR (a start inside an item or in a sealed pocket, a layout that splits the tank),
+## never behaviour under test, and no fish is exempted from the checks of the run.
+## A second test asks FishSwimRoute.plan for a route from every start to the middle of the main
+## area; a failure there is a PLANNER LIMIT, not a fixture problem.
 
 const FishApi := preload("res://tests/helpers/fish_api.gd")
-const Api := preload("res://tests/helpers/fish_swim_api.gd")
 const Rig := preload("res://tests/helpers/fish_swim_rig.gd")
+const Api := preload("res://tests/helpers/fish_swim_api.gd")
 const ItemApi := preload("res://tests/helpers/fish_item_api.gd")
-const ItemRig := preload("res://tests/helpers/fish_item_rig.gd")
 const Runs := preload("res://tests/helpers/fish_item_runs.gd")
+const Fixture := preload("res://tests/helpers/fish_item_fixture.gd")
 const RouteRig := preload("res://tests/helpers/fish_route_rig.gd")
 
 
-func _free_point(
-	setup: Rig.Setup, member: Rig.Member, at: Vector3, tuning: FishSwimTuning
-) -> Vector3:
-	var world: FishSwimWorld = setup.world as FishSwimWorld
-	return FishSwimLimits.nearest_valid(
-		world,
-		member.params as FishSwimParams,
-		at,
-		tuning.wall_margin_m,
-		tuning.band_inset_m,
-		FishSwimLimits.Vertical.new(),
-		tuning,
-		true
+func _prepared(id: StringName) -> Runs.Prep:
+	var prep: Runs.Prep = Runs.prepare(id, true)
+	assert_bool(ItemApi.available()).override_failure_message(ItemApi.missing_message()).is_true()
+	(
+		assert_str(prep.message)
+		. override_failure_message("FIXTURE ERROR, not a steering failure: " + prep.message)
+		. is_empty()
 	)
+	return prep
 
 
 func _species_case(id: StringName) -> void:
+	var prep: Runs.Prep = _prepared(id)
+	if not prep.ok():
+		return
+	# Everything below is read again from the model and the simulation, not from the helper's own
+	# bookkeeping.
+	var layout: Runs.Layout = prep.layout
+	var member: Rig.Member = prep.setup.members[0]
+	var fixture: Fixture = Fixture.new(prep.setup, member, layout.catalog)
+	var plan: Fixture.Plan = fixture.plan(layout.model.get_items())
+	assert_int(layout.model.get_item_count()).is_equal(Runs.ITEMS)
+	(
+		assert_float(plan.main_share())
+		. override_failure_message("FIXTURE ERROR: " + fixture.share_problem(plan))
+		. is_greater_equal(Fixture.MIN_MAIN_SHARE)
+	)
+	var obs: Rig.Observer = Rig.Observer.new(prep.setup)
+	obs.read()
+	assert_int(obs.count).is_equal(Runs.GROUP_SIZE[id])
+	for index: int in obs.count:
+		var why: String = fixture.start_problem(plan, obs.position[index])
+		var message: String = (
+			"FIXTURE ERROR, not a steering failure: %s fish %d starts at (%.3f, %.3f): %s"
+			% [id, index, obs.position[index].x, obs.position[index].z, why]
+		)
+		assert_str(why).override_failure_message(message).is_empty()
+
+
+func _route_case(id: StringName) -> void:
 	if not RouteRig.available():
 		assert_bool(false).override_failure_message(RouteRig.missing_message()).is_true()
 		return
-	var setup: Rig.Setup = Rig.open(Rig.LARGE, Rig.crowd(id, Runs.GROUP_SIZE[id]))
-	if setup == null or not ItemApi.available():
-		assert_bool(false).override_failure_message(ItemApi.missing_message()).is_true()
+	var prep: Runs.Prep = _prepared(id)
+	if not prep.ok():
 		return
-	var layout: Runs.Layout = Runs.Layout.new(setup, Runs.LAYOUT_SEED)
-	layout.fill(Runs.ITEMS)
-	layout.push()
+	var fixture: Fixture = prep.fixture
+	var world: FishSwimWorld = prep.setup.world as FishSwimWorld
 	var tuning: FishSwimTuning = Api.tuning() as FishSwimTuning
-	var world: FishSwimWorld = setup.world as FishSwimWorld
 	var items: FishSwimItems = FishSwimItems.new(tuning)
-	var obs: Rig.Observer = Rig.Observer.new(setup)
-	obs.read()
 	var script: GDScript = ItemApi.script_of(RouteRig.ROUTE_PATH)
-	for index: int in setup.members.size():
-		var member: Rig.Member = setup.members[index]
+	var middle: Vector2 = Vector2.ZERO
+	var best: float = INF
+	for cell: int in fixture.columns * fixture.rows:
+		if prep.plan.label[cell] == prep.plan.main:
+			var at: Vector2 = fixture.centre_of(cell)
+			if at.length() < best:
+				best = at.length()
+				middle = at
+	for index: int in prep.setup.members.size():
+		var member: Rig.Member = prep.setup.members[index]
 		var params: FishSwimParams = member.params as FishSwimParams
 		var mask: PackedByteArray = items.passable_mask(world, params)
-		var middle: Vector3 = Vector3(0.0, ItemRig.height_in_band(setup, member, 0.0, 0.0), 0.0)
-		var goal: Vector3 = _free_point(setup, member, middle, tuning)
-		var start: Vector3 = _free_point(setup, member, obs.position[index], tuning)
+		var start: Vector3 = prep.starts[index]
 		var out: PackedVector2Array = PackedVector2Array()
 		var found: bool = bool(
-			script.call(
-				"plan",
-				world,
-				params,
-				tuning,
-				mask,
-				Vector2(start.x, start.z),
-				Vector2(goal.x, goal.z),
-				out
+			script.call("plan", world, params, tuning, mask, Vector2(start.x, start.z), middle, out)
+		)
+		var message: String = (
+			(
+				"PLANNER LIMIT, not a fixture problem: %s fish %d at (%.3f, %.3f) has no route "
+				+ "to the middle (%.3f, %.3f) of its main area"
 			)
+			% [id, index, start.x, start.z, middle.x, middle.y]
 		)
-		var message: String = "FIXTURE PROBLEM, not a steering failure: "
-		message += (
-			"%s fish %d at (%.3f, %.3f) has no route to (%.3f, %.3f) "
-			% [id, index, start.x, start.z, goal.x, goal.z]
-		)
-		message += "in the %d-item layout of seed %d" % [world.obstacles.size(), Runs.LAYOUT_SEED]
 		assert_bool(found).override_failure_message(message).is_true()
 
 
-func test_168_the_10_item_layout_leaves_the_tank_connected_for_neon_tetras() -> void:
+func test_168_the_10_item_layout_keeps_every_fish_start_in_the_main_area_for_neon_tetras() -> void:
 	_species_case(FishApi.NEON)
 
 
-func test_168_the_10_item_layout_leaves_the_tank_connected_for_corydoras() -> void:
+func test_168_the_10_item_layout_keeps_every_fish_start_in_the_main_area_for_corydoras() -> void:
 	_species_case(FishApi.CORY)
 
 
-func test_168_the_10_item_layout_leaves_the_tank_connected_for_angelfish() -> void:
+func test_168_the_10_item_layout_keeps_every_fish_start_in_the_main_area_for_angelfish() -> void:
 	_species_case(FishApi.ANGEL)
+
+
+func test_168_the_planner_routes_every_neon_tetra_start_to_the_middle_of_the_main_area() -> void:
+	_route_case(FishApi.NEON)
+
+
+func test_168_the_planner_routes_every_corydoras_start_to_the_middle_of_the_main_area() -> void:
+	_route_case(FishApi.CORY)
+
+
+func test_168_the_planner_routes_every_angelfish_start_to_the_middle_of_the_main_area() -> void:
+	_route_case(FishApi.ANGEL)
