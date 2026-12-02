@@ -198,9 +198,6 @@ var item_vertical_radius_ratio_by_species: Dictionary[StringName, float] = {&"an
 @export var item_touch_m: float = 0.002
 ## An escaping fish looks for its way out again after moving this share of its avoidance radius.
 @export var item_escape_refresh_ratio: float = 0.5
-## An item that landed under a fish is freed of it above top + r_v
-## plus this share of r_v (room for the pitch to carry it down a little).
-@export var item_over_margin_ratio: float = 0.25
 ## Route corners (ADR 0016 Amendment 4) lie this share of the gated radius further out than the
 ## stop line of a footprint.
 @export var item_route_margin_ratio: float = 0.1

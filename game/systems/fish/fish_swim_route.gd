@@ -91,46 +91,6 @@ static func plan(
 	return true
 
 
-## True when a leg of the route from `from` runs through the open part of a gap between two items
-## (wider than twice the gated radius). The gap steering centres a fish in such a gap (ADR 0016
-## Amendment 1), and it is tested for a fish that heads at the gap; a corner-to-corner leg runs a
-## few millimetres from one face of a gap only just wide enough, so a fish does not follow the
-## route there.
-static func threads_gap(
-	world: FishSwimWorld,
-	params: FishSwimParams,
-	tuning: FishSwimTuning,
-	mask: PackedByteArray,
-	from: Vector2,
-	route: PackedVector2Array
-) -> bool:
-	var obstacles: FishSwimObstacles = world.obstacles
-	var gate: float = params.item_radius_m * tuning.item_gate_ratio
-	var a: Vector2 = from
-	for b: Vector2 in route:
-		for first: int in obstacles.size():
-			if mask[first] == 1:
-				continue
-			for second: int in range(first + 1, obstacles.size()):
-				if mask[second] == 0 and _crosses_gap(obstacles, first, second, a, b, gate):
-					return true
-		a = b
-	return false
-
-
-static func _crosses_gap(
-	obstacles: FishSwimObstacles, first: int, second: int, a: Vector2, b: Vector2, gate: float
-) -> bool:
-	var one: FishSwimObstacle = obstacles.get_at(first)
-	var two: FishSwimObstacle = obstacles.get_at(second)
-	var near_a: Vector2 = one.closest_point(two.centre)
-	var near_b: Vector2 = two.closest_point(near_a)
-	near_a = one.closest_point(near_b)
-	if near_a.distance_to(near_b) <= 2.0 * gate + _EDGE_EPS_M:
-		return false
-	return Geometry2D.segment_intersects_segment(a, b, near_a, near_b) != null
-
-
 ## True when the straight leg crosses no grown footprint of an item the fish may not pass over. A
 ## leg that ends at the start or the goal (`ends`) is also tried backwards: an end deeper than the
 ## tolerance inside a grown footprint (an escaping fish, an override goal near an item) only counts

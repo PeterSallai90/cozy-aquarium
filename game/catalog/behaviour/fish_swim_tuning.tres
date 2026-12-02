@@ -49,7 +49,6 @@ item_push_cap = 1.5
 item_face_push_reach = 0.5
 item_touch_m = 0.002
 item_escape_refresh_ratio = 0.5
-item_over_margin_ratio = 0.25
 item_route_margin_ratio = 0.1
 item_route_reach_bl = 0.5
 item_route_max_ratio = 3.0

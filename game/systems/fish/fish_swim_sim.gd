@@ -79,14 +79,15 @@ func set_world(world: FishSwimWorld) -> void:
 func set_obstacles(obstacles: FishSwimObstacles) -> void:
 	if _world == null:
 		return
+	var before: FishSwimObstacles = _world.obstacles
 	_world.obstacles = obstacles if obstacles != null else FishSwimObstacles.new()
 	for fish: FishSwimMember in _fish:
 		fish.escape_from = Vector3.INF
 		fish.around_sign.clear()
 		fish.around_until.clear()
-		if not fish.recovering and not _world.obstacles.clipped(fish.position, 0.0).is_empty():
+		if not fish.recovering and _items.needs_ease(_world, fish):
 			begin_recovery(fish.uid)
-		_items.note_landed(_world, fish)
+		_items.note_landed(_world, fish, before)
 		_items.refresh(_world, fish)
 		_goals.refresh_override(fish, _world)
 
@@ -114,7 +115,7 @@ func add_fish(uid: String, params: FishSwimParams, rest_pose: FishRestPose.Pose)
 	fish.mode_left *= _rng.randf()
 	_write_state(fish, Vector3.ZERO)
 	if _world != null and not _world.obstacles.is_empty():
-		if not _world.obstacles.clipped(fish.position, 0.0).is_empty():
+		if _items.needs_ease(_world, fish):
 			begin_recovery(uid)
 		_items.note_landed(_world, fish)
 		_items.refresh(_world, fish)
@@ -333,7 +334,10 @@ func _update(f: FishSwimMember, h: float) -> void:
 		var flat: float = Vector2(off.x, off.z).length()
 		var aim_y: float = goal.y if overriding else clampf(goal.y, f.ahead_low, f.ahead_high)
 		if flat > p.body_length_m * 0.25:
-			var slope: float = (aim_y - pos.y) / maxf(flat, p.body_length_m * 3.0)
+			var along: float = flat
+			if aim != goal:
+				along += _items.route_rest(f)
+			var slope: float = (aim_y - pos.y) / maxf(along, p.body_length_m * 3.0)
 			want = Vector3(off.x / flat, slope, off.z / flat) * t.wander_weight
 		else:
 			want.y = clampf((aim_y - pos.y) / (p.body_length_m * 0.5), -1.0, 1.0)
@@ -404,6 +408,8 @@ func _update(f: FishSwimMember, h: float) -> void:
 	_apply_yaw_rate(f, p, rate_wanted, h)
 	var pitch_want: float = clampf(atan2(want.y, flat_want), -p.pitch_limit, p.pitch_limit)
 	var room_low: float = f.vert.hard_low if overriding else f.ahead_low
+	if not f.landed_under.is_empty():
+		room_low = maxf(room_low, _items.descent_floor(_world, f, pos))
 	var room_high: float = f.vert.hard_high if overriding else f.ahead_high
 	var reach_y: float = maxf(f.speed * t.look_ahead_s, 2.0 * p.body_length_m)
 	pitch_want = clampf(
@@ -961,7 +967,7 @@ func _refresh_pin(f: FishSwimMember) -> void:
 
 
 func _is_outside(f: FishSwimMember) -> bool:
-	if not _world.obstacles.is_empty() and not _world.obstacles.clipped(f.position, 0.0).is_empty():
+	if not _world.obstacles.is_empty() and _items.needs_ease(_world, f):
 		return true
 	return FishSwimLimits.is_outside(
 		_world, f.params, f.position, _tuning.band_margin_m, _tuning.recovery_tolerance_m, _scratch

@@ -722,3 +722,33 @@ Deviations from the text above, each found by a test:
      outside the soft glass and every other grown footprint (else at margin 0), so narrow passages
      in the 17.8 cm medium tank stay open. A new value is a pinned tuning change; the owner may
      judge it at review.
+
+### Implementation notes (Amendment 4, developer, after the review of 5b02e0b)
+
+Built as in the notes above (D1, D2, `threads_gap`, climb slope). Deviations and findings:
+
+- **`note_landed` takes the replaced set.** `set_obstacles` passes the set it replaces, and an item
+  with the same shape in it is not recorded (an existing record of it is kept). With the rule as
+  written (inside the footprint grown by the gated radius, at or above `top + r_v`), a fish braking
+  at the stop line of an unchanged item sits a hair inside that grown footprint, was recorded when
+  any other item changed, and then swam over the item (the 10-minute angelfish run, t = 32.7 s).
+  An item that did not change did not land under the fish.
+- **`FishSwimRoute.threads_gap` and `_crosses_gap` are removed.** `FishSwimItems._threads_gap` takes
+  their place and shares `_open_pair` and `_passes_through` with `_open_gaps`. `route_off` is set
+  and cleared in `seek_point` (and cleared when the route is dropped); the leg is limited to its own
+  length. `FishSwimItems.is_over`, `is_deep` and `around_side` are private now (gdlint allows 20
+  public methods); `needs_ease` and `descent_floor` are new public ones, `route_rest` too.
+- **`is_deep` has no height condition** for an escaping fish (D1, "not recorded, in the grown ring").
+- **Cruise levers.** Lever (i) (`creep_cap` uses the normal reach while the fish has a route) is in.
+  Lever (ii) (a per-corner margin up to 0.4) was built and measured and is not in: no gain, and it
+  would change a pinned value. 10-minute angelfish cruise at 1/60 s: 0.181 (D1 and D2 only), 0.198
+  (with i), 0.193 (with i and ii); the no-item control is 0.472. None reaches 0.28.
+- **Where the cruise goes (measured, not fixed).** Over the 10-minute angelfish run, 29 to 41
+  percent of cruise steps had a speed below 0.01 m/s and 42 percent were braked to under a quarter
+  of cruise speed by an item, with the fish at the stop line (clearance 0 to -1.2 mm, about the
+  escape tolerance), its heading into the item and `item_speed` 0. Some fish stayed at one position
+  for 80 s or more (`blocked_time` over 100 s) with the same fallback target: the stuck rule fires,
+  but the new target is the same point. The test's frozen criterion does not see this (it counts
+  only fish in the grown footprint of a changed item). A change to `brake_distance` for a fish at a
+  corner (heading in along the nearest face, out along the other) made no difference. This needs a
+  closer look at the wish at the stop line (`forces`) and at the fallback target, and is not a lever.
