@@ -11,5 +11,25 @@
   "bronze_corydoras": [
     "#9a7a4b",
     "#f5d9c6"
+  ],
+  "guppy": [
+    "#b5bcb0",
+    "#e8873a",
+    "#4a86c5"
+  ],
+  "betta": [
+    "#b3262e",
+    "#2b4fa3",
+    "#2ba39b"
+  ],
+  "discus": [
+    "#b07a45",
+    "#3aa6a0",
+    "#c2452f"
+  ],
+  "kuhli_loach": [
+    "#d9916f",
+    "#5a3f2e",
+    "#e3c27a"
   ]
 }

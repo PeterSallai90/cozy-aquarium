@@ -21,21 +21,32 @@ import json
 import shutil
 import subprocess
 import tempfile
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import glb_compare  # noqa: E402
 SCRIPT = ROOT / "tools" / "blender" / "generate_fish.py"
 PARAMS_DIR = ROOT / "tools" / "blender" / "params"
 ASSET_DIR = ROOT / "game" / "assets" / "fish"
-SPECIES = ("neon_tetra", "angelfish", "bronze_corydoras")
+EARLIER = ("neon_tetra", "angelfish", "bronze_corydoras")
+SPECIES = (*EARLIER, "guppy", "betta", "discus", "kuhli_loach")
 ATLAS = "fish_palette_atlas.png"
 PREFIX = "generate_fish: error:"
 TIMEOUT_SECONDS = 600
 
 
+WINDOWS_BLENDER = Path("C:/Program Files/Blender Foundation/Blender 5.3/blender.exe")
+
+
 def _blender() -> str | None:
-    return shutil.which("blender")
+    found = shutil.which("blender")
+    if found:
+        return found
+    return str(WINDOWS_BLENDER) if WINDOWS_BLENDER.is_file() else None
 
 
 def _digest(folder: Path) -> dict[str, str]:
@@ -147,6 +158,66 @@ class SpeciesModeTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(PREFIX, result.stderr)
         self.assertIn("bogus_key_for_test", result.stderr)
+        self.assertEqual(self._committed(), before)
+        self.assertEqual(_digest(out), {})
+
+    def test_179_all_with_out_dir_twice_gives_identical_files(self) -> None:
+        folders = [self.temp / "all_a", self.temp / "all_b"]
+        for folder in folders:
+            result = self._run("--all", "--out-dir", str(folder))
+            self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        first, second = (_digest(folder) for folder in folders)
+        for species in SPECIES:
+            for name in (f"{species}.glb", f"{species}_mask.png"):
+                self.assertIn(name, first, f"--all did not write {name}")
+        self.assertEqual(first, second, "two --all runs differ")
+
+    def test_179_all_conflicts_with_species_params_and_out(self) -> None:
+        before = self._committed()
+        for extra in (
+            ("--species", "guppy"),
+            ("--params", str(self.temp / "p.json")),
+            ("--out", str(self.temp / "x.glb")),
+        ):
+            result = self._run("--all", "--out-dir", str(self.temp / "o"), *extra)
+            self.assertEqual(result.returncode, 1, f"{extra}: {result.stderr[-1000:]}")
+            self.assertIn(PREFIX, result.stderr)
+            self.assertIn(extra[0], result.stderr, f"{extra[0]} not named in the conflict")
+        self.assertEqual(self._committed(), before)
+
+    def test_179_ac31_all_reproduces_the_earlier_species_files(self) -> None:
+        out = self.temp / "all"
+        result = self._run("--all", "--out-dir", str(out))
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        for species in EARLIER:
+            mask = f"{species}_mask.png"
+            self.assertTrue((out / mask).is_file(), f"{species}: {mask} not written")
+            self.assertEqual(
+                (out / mask).read_bytes(),
+                (ASSET_DIR / mask).read_bytes(),
+                f"{species}: {mask} differs from the committed file",
+            )
+            name = f"{species}.glb"
+            self.assertTrue((out / name).is_file(), f"{species}: {name} not written")
+            ok, why = glb_compare.same(out / name, ASSET_DIR / name)
+            self.assertTrue(ok, f"{species}: {name} differs from the committed file: {why}")
+
+    def test_179_ac22_a_bad_kind_exits_non_zero_names_the_key_and_changes_nothing(self) -> None:
+        before = self._committed()
+        source = PARAMS_DIR / "guppy.json"
+        self.assertTrue(source.is_file(), f"{source} is missing")
+        data = json.loads(source.read_text(encoding="utf-8"))
+        data["body"]["kind"] = "no_such_kind"
+        broken = self.temp / "broken_kind.json"
+        broken.write_text(json.dumps(data), encoding="utf-8")
+        out = self.temp / "out"
+        out.mkdir()
+        result = self._run(
+            "--species", "guppy", "--params", str(broken), "--out", str(out / "guppy.glb")
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(PREFIX, result.stderr)
+        self.assertIn("body.kind", result.stderr)
         self.assertEqual(self._committed(), before)
         self.assertEqual(_digest(out), {})
 

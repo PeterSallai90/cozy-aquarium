@@ -121,3 +121,109 @@ func test_36_the_row_stays_inside_the_panel_for_a_very_long_name() -> void:
 	assert_object(row).is_not_null()
 	assert_float(row.size.x).is_less_equal(Fp.panel_of(_panel).size.x)
 	assert_str(_model.get_fish("f0000009").nickname).is_equal("w".repeat(10000))
+
+	# --- #179 AC 25: the longest Latin and English names of the seven species ---
+
+
+func _inside_panel(label: String, part: Control) -> void:
+	var panel: Rect2 = Fp.panel_of(_panel).get_global_rect()
+	assert_bool(part.is_visible_in_tree()).override_failure_message(label + " is hidden").is_true()
+	(
+		assert_bool(panel.grow(1.0).encloses(part.get_global_rect()))
+		. override_failure_message(
+			"%s %s lies outside the panel %s" % [label, part.get_global_rect(), panel]
+		)
+		. is_true()
+	)
+
+	## A label that does not fit wraps (autowrap on) or ends in an ellipsis; it never clips silently.
+
+
+func _wraps_or_trims(label: Label) -> bool:
+	return (
+		label.autowrap_mode != TextServer.AUTOWRAP_OFF
+		or label.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS
+	)
+
+
+func test_179_the_longest_latin_name_symphysodon_aequifasciatus_fits_on_the_card() -> void:
+	if not await _open():
+		return
+	for locale: String in ["en", "hu"]:
+		await Ui.set_language(self, locale)
+		await Fp.select_species(self, _panel, &"discus")
+		await Fp.frames(self, 4)
+		var latin: Label = Fp.label(_panel, "LatinLabel")
+		assert_str(Fp.shown(latin)).is_equal("Symphysodon aequifasciatus")
+		(
+			assert_bool(_wraps_or_trims(latin))
+			. override_failure_message("LatinLabel neither wraps nor trims")
+			. is_true()
+		)
+		_inside_panel("%s LatinLabel" % locale, latin)
+		_inside_panel("%s Add" % locale, Fp.add_button(_panel))
+		_inside_panel("%s Close" % locale, Fp.close_button(_panel))
+
+
+func test_179_the_longest_english_name_siamese_fighting_fish_fits_row_card_and_label() -> void:
+	_model.apply_insert_fish(Factory.fish("f0000021", &"betta", 0, ""), 4)
+	if not await _open():
+		return
+
+	await Fp.select_species(self, _panel, &"betta")
+	await Fp.frames(self, 4)
+	var row_button: Button = Fp.species_button(_panel, &"betta")
+	assert_str(Fp.shown(row_button)).is_equal("Siamese fighting fish")
+	var row_trims: bool = (
+		row_button.clip_text
+		or row_button.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS
+		or row_button.autowrap_mode != TextServer.AUTOWRAP_OFF
+		or row_button.get_global_rect().size.x >= row_button.get_minimum_size().x
+	)
+	assert_bool(row_trims).override_failure_message("the species row clips silently").is_true()
+	_inside_panel("species row", row_button)
+	var common: Label = Fp.label(_panel, "CommonNameLabel")
+	assert_str(Fp.shown(common)).is_equal("Siamese fighting fish")
+	assert_bool(_wraps_or_trims(common)).override_failure_message("CommonNameLabel clips").is_true()
+	_inside_panel("CommonNameLabel", common)
+	_inside_panel("Add", Fp.add_button(_panel))
+	# The species label of the fish row (the name label of the species) shows the common name.
+	var species_label: Label = Fp.row_species_label(_panel, "f0000021")
+	(
+		assert_object(species_label)
+		. override_failure_message("no species label in the row")
+		. is_not_null()
+	)
+	if species_label != null:
+		assert_str(Fp.shown(species_label)).is_equal("Siamese fighting fish")
+		_inside_panel("row species label", species_label)
+
+
+func test_179_ac32_the_longest_hungarian_caption_wraps_or_trims_without_overlap() -> void:
+	if not await _open():
+		return
+	await Ui.set_language(self, "hu")
+	for id: StringName in [&"guppy", &"discus", &"angelfish"]:
+		await Fp.select_species(self, _panel, id)
+		await Fp.frames(self, 4)
+		var caption: Label = Fp.label(_panel, "LengthCaption")
+		var value: Label = Fp.label(_panel, "LengthValue")
+		assert_str(Fp.shown(caption)).is_equal("Kifejlett standard hossz")
+		(
+			assert_bool(
+				(
+					_wraps_or_trims(caption)
+					or caption.get_global_rect().size.x >= caption.get_minimum_size().x
+				)
+			)
+			. is_true()
+		)
+		_inside_panel("LengthCaption", caption)
+		_inside_panel("LengthValue", value)
+		(
+			assert_bool(caption.get_global_rect().intersects(value.get_global_rect()))
+			. override_failure_message("%s: the caption overlaps the value" % id)
+			. is_false()
+		)
+		_inside_panel("Add", Fp.add_button(_panel))
+		_inside_panel("Close", Fp.close_button(_panel))

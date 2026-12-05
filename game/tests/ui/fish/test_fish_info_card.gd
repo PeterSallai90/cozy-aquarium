@@ -1,4 +1,9 @@
 extends GdUnitTestSuite
+## #179 AC 8 and AC 32 (owner: developer): the card of every species of the one table (seven
+## after #179, so a new species too) shows the common name, the Latin name verbatim, the
+## description, the adult length and the zone, and no Mode 2 value; the caption of the length
+## row, key fish.card.length, reads "Adult standard length" (en) and "Kifejlett standard
+## hossz" (hu) while the value stays adult_length_cm (standard length, tail excluded).
 ## #36 info card (owner: developer): for each shipped species the card shows the common name, the
 ## Latin name verbatim (never translated, in no .po or .pot), the description, the adult length
 ## (3 cm, 5.5 cm, 12 cm in English; 5,5 cm in Hungarian) and the zone text. The decimal separator
@@ -11,23 +16,44 @@ const Fp := preload("res://tests/helpers/fish_panel_rig.gd")
 const Api := preload("res://tests/helpers/fish_api.gd")
 const Ui := preload("res://tests/helpers/tank_ui_rig.gd")
 const Factory := preload("res://tests/helpers/factory.gd")
+const Table := preload("res://tests/helpers/fish_species_table.gd")
 
 const POT := "res://localization/messages.pot"
 const LATIN: Dictionary[StringName, String] = {
 	&"neon_tetra": "Paracheirodon innesi",
 	&"angelfish": "Pterophyllum scalare",
 	&"bronze_corydoras": "Corydoras aeneus",
+	&"guppy": "Poecilia reticulata",
+	&"betta": "Betta splendens",
+	&"discus": "Symphysodon aequifasciatus",
+	&"kuhli_loach": "Pangio semicincta",
 }
 const LENGTH_EN: Dictionary[StringName, String] = {
-	&"neon_tetra": "3 cm", &"angelfish": "12 cm", &"bronze_corydoras": "5.5 cm"
+	&"neon_tetra": "3 cm",
+	&"angelfish": "12 cm",
+	&"bronze_corydoras": "5.5 cm",
+	&"guppy": "3.5 cm",
+	&"betta": "5 cm",
+	&"discus": "14 cm",
+	&"kuhli_loach": "9 cm",
 }
 const LENGTH_HU: Dictionary[StringName, String] = {
-	&"neon_tetra": "3 cm", &"angelfish": "12 cm", &"bronze_corydoras": "5,5 cm"
+	&"neon_tetra": "3 cm",
+	&"angelfish": "12 cm",
+	&"bronze_corydoras": "5,5 cm",
+	&"guppy": "3,5 cm",
+	&"betta": "5 cm",
+	&"discus": "14 cm",
+	&"kuhli_loach": "9 cm",
 }
 const ZONE_KEY: Dictionary[StringName, String] = {
 	&"neon_tetra": "fish.zone.middle",
 	&"angelfish": "fish.zone.middle",
 	&"bronze_corydoras": "fish.zone.bottom",
+	&"guppy": "fish.zone.top",
+	&"betta": "fish.zone.middle",
+	&"discus": "fish.zone.middle",
+	&"kuhli_loach": "fish.zone.bottom",
 }
 
 var _saved_locale: String = ""
@@ -77,6 +103,11 @@ func _zone() -> String:
 	return Fp.shown(Fp.label(_panel, "ZoneValue"))
 
 
+func test_179_the_value_tables_have_exactly_the_rows_of_the_species_table() -> void:
+	for keys: Array in [LATIN.keys(), LENGTH_EN.keys(), LENGTH_HU.keys(), ZONE_KEY.keys()]:
+		assert_str(Table.guard_failures(keys)).is_empty()
+
+
 func test_36_each_shipped_species_card_shows_every_field_in_english() -> void:
 	if not await _open():
 		return
@@ -85,7 +116,7 @@ func test_36_each_shipped_species_card_shows_every_field_in_english() -> void:
 		assert_str(_text("CommonNameLabel")).is_equal(tr("fish.%s.name" % id))
 		assert_str(_text("LatinLabel")).is_equal(LATIN[id])
 		assert_str(_text("DescriptionLabel")).is_equal(tr("fish.%s.description" % id))
-		assert_str(Fp.shown(Fp.label(_panel, "LengthCaption"))).is_equal("Adult length")
+		assert_str(Fp.shown(Fp.label(_panel, "LengthCaption"))).is_equal("Adult standard length")
 		assert_str(_length()).is_equal(LENGTH_EN[id])
 		assert_str(Fp.shown(Fp.label(_panel, "ZoneCaption"))).is_equal("Swims in")
 		assert_str(_zone()).is_equal(tr(ZONE_KEY[id]))
@@ -99,7 +130,7 @@ func test_36_the_card_reads_hungarian_after_a_switch_and_the_length_uses_a_comma
 	await Ui.set_language(self, "hu")
 	assert_str(_text("CommonNameLabel")).is_equal("Bronz páncélosharcsa")
 	assert_str(_length()).is_equal("5,5 cm")
-	assert_str(Fp.shown(Fp.label(_panel, "LengthCaption"))).is_equal("Kifejlett hossz")
+	assert_str(Fp.shown(Fp.label(_panel, "LengthCaption"))).is_equal("Kifejlett standard hossz")
 	assert_str(Fp.shown(Fp.label(_panel, "ZoneCaption"))).is_equal("Itt úszik")
 	assert_str(_zone()).is_equal("A fenék közelében")
 	assert_str(_text("LatinLabel")).is_equal("Corydoras aeneus")

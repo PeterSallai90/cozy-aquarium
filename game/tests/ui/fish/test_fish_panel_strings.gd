@@ -1,4 +1,6 @@
 extends GdUnitTestSuite
+## #179 AC 32: the caption fish.card.length reads "Adult standard length" (en) and
+## "Kifejlett standard hossz" (hu); the key is the one from #36, no key is added or renamed here.
 ## #36 strings (owner: developer): every key of the issue table has the issue's text in en and hu
 ## (the Hungarian count is "%d hal" in both plural forms), scientific names stay out of the files,
 ## and the open panel shows the right language after a switch. The pot and po consistency itself is
@@ -19,7 +21,7 @@ const EN: Dictionary[String, String] = {
 	"fish.browser.remove": "Remove",
 	"fish.browser.remove.tooltip": "Remove %s",
 	"fish.browser.empty_tank": "No fish yet. Pick a species and add one.",
-	"fish.card.length": "Adult length",
+	"fish.card.length": "Adult standard length",
 	"fish.card.zone": "Swims in",
 	"fish.card.unknown_species": "Unknown species",
 	"fish.zone.top": "Upper water",
@@ -36,7 +38,7 @@ const HU: Dictionary[String, String] = {
 	"fish.browser.remove": "Eltávolítás",
 	"fish.browser.remove.tooltip": "%s eltávolítása",
 	"fish.browser.empty_tank": "Még nincs hal. Válassz egy fajt, és adj hozzá egyet.",
-	"fish.card.length": "Kifejlett hossz",
+	"fish.card.length": "Kifejlett standard hossz",
 	"fish.card.zone": "Itt úszik",
 	"fish.card.unknown_species": "Ismeretlen faj",
 	"fish.zone.top": "Felső vízréteg",

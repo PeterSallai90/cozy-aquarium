@@ -1,12 +1,13 @@
 extends GdUnitTestSuite
-## #34 AC 35 and the eye colours of AC 23 (owner: technical-artist, stage 2; the atlas is stage 1):
+## #179 AC 14 (seven species, at most seven materials, one shader) and the rows of every species
+## of the one table (AC 24). #34 AC 35 and the eye colours of AC 23 (owner: technical-artist):
 ## FishSpecies.scene is a wrapper scene game/assets/fish/scenes/<id>.tscn (root Node3D, identity
 ## transform, no script) that instances game/assets/fish/<id>.glb. The .glb import maps both glTF
 ## materials `body` and `fin` to the one species material game/assets/fish/materials/<id>.tres
 ## (use_external, as the decor items); that ShaderMaterial uses game/shaders/fish.gdshader with the
 ## species mask, the shared palette atlas, eye_colour, eye_iris_colour and the region colours.
-## The shared fish_palette_atlas.png is 64 x 64 px, a 4 x 4 grid of flat 16 px cells, imported
-## lossless without mipmaps like the proof atlas. The wrapper scene is looked up by path (not
+## The shared fish_palette_atlas.png is tested in test_fish_atlas_layout.gd (#179 AC 23). The
+## wrapper scene is looked up by path (not
 ## through the catalog) so this suite belongs to the technical-artist alone.
 ## Test decisions: "dark" eye = HSV value at most 0.30; the angelfish iris is orange-red = hue 0 to
 ## 45 degrees with saturation at least 0.5; the painted dot and the glint of the shipped materials
@@ -43,6 +44,12 @@ func _material(id: StringName) -> ShaderMaterial:
 
 func _parameter(material: ShaderMaterial, name_of: String) -> Variant:
 	return material.get_shader_parameter(name_of)
+
+
+## A float material parameter, -1 when the material does not set it.
+func _number(material: ShaderMaterial, name_of: String) -> float:
+	var value: Variant = material.get_shader_parameter(name_of)
+	return -1.0 if value == null else float(value)
 
 
 # --- the wrapper scene ---
@@ -250,41 +257,48 @@ func test_ac23_the_eye_values_are_material_parameters_and_never_catalog_fields()
 # --- the shared palette atlas ---
 
 
-func test_ac35_the_atlas_is_64_by_64_with_a_4_by_4_grid_of_flat_cells() -> void:
-	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(ATLAS)
-	assert_int(bytes.size()).override_failure_message("%s is missing" % ATLAS).is_greater(0)
-	var image: Image = Image.new()
-	if bytes.is_empty() or image.load_png_from_buffer(bytes) != OK:
-		return
-	image.convert(Image.FORMAT_RGBA8)
-	assert_int(image.get_width()).is_equal(64)
-	assert_int(image.get_height()).is_equal(64)
-	for row: int in 4:
-		for col: int in 4:
-			var corner: Color = image.get_pixel(col * 16, row * 16)
-			for y: int in 16:
-				for x: int in 16:
-					if image.get_pixel(col * 16 + x, row * 16 + y) != corner:
-						(
-							assert_bool(false)
-							. override_failure_message(
-								"cell (%d, %d) is not one flat colour" % [col, row]
-							)
-							. is_true()
-						)
-						return
+## #179 AC 14: one ShaderMaterial per species, all on the one fish shader, so the seven species give
+## at most seven distinct materials (the atlas layout test of AC 23 is test_fish_atlas_layout.gd).
+func test_ac14_every_species_has_its_own_material_and_all_share_the_one_fish_shader() -> void:
+	var materials: Dictionary = {}
+	var shaders: Dictionary = {}
+	for id: StringName in Api.IDS:
+		var material: ShaderMaterial = _material(id)
+		if material == null:
+			continue
+		materials[material] = id
+		shaders[material.shader] = true
+		(
+			assert_str(material.resource_path)
+			. override_failure_message("%s: the material file is not its own" % id)
+			. is_equal(_material_path(id))
+		)
+	assert_int(materials.size()).override_failure_message("one material per species").is_equal(
+		Api.IDS.size()
+	)
+	assert_int(materials.size()).is_less_equal(7)
+	assert_int(shaders.size()).override_failure_message("the materials share one Shader").is_equal(
+		1
+	)
 
 
-func test_ac35_the_atlas_import_is_lossless_without_mipmaps_like_the_proof_atlas() -> void:
-	var config: ConfigFile = ConfigFile.new()
-	var loaded: bool = config.load(ATLAS + ".import") == OK
-	assert_bool(loaded).override_failure_message("missing: %s.import" % ATLAS).is_true()
-	if not loaded:
-		return
-	assert_int(config.get_value("params", "compress/mode", -1)).is_equal(0)
-	assert_bool(config.get_value("params", "mipmaps/generate", true)).is_false()
-	assert_int(config.get_value("params", "detect_3d/compress_to", -1)).is_equal(0)
-	assert_bool(config.get_value("params", "process/premult_alpha", true)).is_false()
+func test_ac14_each_species_material_matches_its_fin_translucency_row() -> void:
+	# Strong fins (guppy, betta) are the more see-through (fin_opacity about 0.35 to 0.45); weak
+	# fins (discus, kuhli loach) are near opaque (about 0.65 to 0.8): plan section 2.3.
+	var strong: Array[StringName] = [Api.GUPPY, Api.BETTA]
+	var weak: Array[StringName] = [Api.DISCUS, Api.KUHLI]
+	for id: StringName in strong:
+		var material: ShaderMaterial = _material(id)
+		if material != null:
+			assert_float(_number(material, "fin_opacity")).is_between(0.30, 0.50)
+	for id: StringName in weak:
+		var material: ShaderMaterial = _material(id)
+		if material != null:
+			assert_float(_number(material, "fin_opacity")).is_between(0.60, 0.85)
+	for id: StringName in Api.IDS:
+		var material: ShaderMaterial = _material(id)
+		if material != null:
+			assert_float(_number(material, "variant_tint_keep")).is_between(0.2, 0.4)
 
 
 func test_ac35_the_proof_atlas_is_not_the_fish_atlas() -> void:

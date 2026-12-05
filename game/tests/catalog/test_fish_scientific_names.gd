@@ -1,10 +1,14 @@
 extends GdUnitTestSuite
-## #34 AC 3 (owner: developer): the Latin names are data, never text. None of the three scientific
+## #179 AC 5 (owner: developer): the same rule for the seven species of the one species table; the
+## new Latin names are Poecilia reticulata, Betta splendens, Symphysodon aequifasciatus and Pangio
+## semicincta (the kuhli loach is not Pangio kuhlii: owner decision of 2026-12-05).
+## #34 AC 3 (owner: developer): the Latin names are data, never text. None of the scientific
 ## names appears in messages.pot, en.po or hu.po (not as msgid, not as msgstr). The names are read
 ## from the catalog and also pinned to the issue table, so a wrong or empty name fails here too.
 ## Edge: a name routed through tr() would be found by the same scan; the synthetic case shows it.
 
 const Api := preload("res://tests/helpers/fish_api.gd")
+const Table := preload("res://tests/helpers/fish_species_table.gd")
 
 const FILES: PackedStringArray = [
 	"res://localization/messages.pot",
@@ -15,6 +19,10 @@ const NAMES: Dictionary[StringName, String] = {
 	&"neon_tetra": "Paracheirodon innesi",
 	&"angelfish": "Pterophyllum scalare",
 	&"bronze_corydoras": "Corydoras aeneus",
+	&"guppy": "Poecilia reticulata",
+	&"betta": "Betta splendens",
+	&"discus": "Symphysodon aequifasciatus",
+	&"kuhli_loach": "Pangio semicincta",
 }
 
 
@@ -27,6 +35,18 @@ func _hits(text: String, names: Array) -> PackedStringArray:
 		if not latin.is_empty() and lower.contains(latin.to_lower()):
 			found.append(latin)
 	return found
+
+
+func test_ac03_the_name_table_has_exactly_the_rows_of_the_species_table() -> void:
+	assert_str(Table.guard_failures(NAMES.keys())).is_empty()
+	for id: StringName in Api.IDS:
+		assert_str(NAMES[id]).is_equal(Table.latin(id))
+
+
+func test_ac03_the_kuhli_loach_is_semicincta_not_kuhlii() -> void:
+	assert_str(Api.field(&"kuhli_loach", "scientific_name", "")).is_equal("Pangio semicincta")
+	var text: String = FileAccess.get_file_as_string("res://localization/en.po").to_lower()
+	assert_bool(text.contains("kuhlii") or text.contains("semicincta")).is_false()
 
 
 func test_ac03_the_catalog_names_are_the_issue_names() -> void:
