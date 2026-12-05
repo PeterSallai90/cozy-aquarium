@@ -267,6 +267,88 @@ the repository ruleset. On a red job:
    was reported.
 6. If the cause is unclear, comment on the PR.
 
+## Agent usage stats
+
+`tools/scripts/agent_stats.py` reports how many tokens and how much time each agent and each
+issue used. It reads the Claude Code transcripts of this project, read-only; it needs no hook,
+writes no file and uses only the Python standard library.
+
+```powershell
+py -I tools/scripts/agent_stats.py report                          # this project, all runs
+py -I tools/scripts/agent_stats.py report C:\Dev\cozy-aquarium --since 2026-12-05
+```
+
+```bash
+python tools/scripts/agent_stats.py report [PROJECT_DIR] [--since YYYY-MM-DD]
+```
+
+`PROJECT_DIR` defaults to the current directory; pass the path Claude Code was started in (a
+`subst` drive or a junction gives another folder name). `--since` keeps the runs that started on
+or after that date, inclusive. Dates are local: the transcripts store UTC and the script converts
+the start of each run to the time zone of the machine.
+
+### Where it reads from
+
+`<config dir>/projects/<name>`. The config dir is `CLAUDE_CONFIG_DIR` when it is set and not
+empty, else the `.claude` folder in the user profile. The name is the absolute project path with
+every character that is not an ASCII letter or digit replaced by `-`
+(`C:\Dev\cozy-aquarium` becomes `C--Dev-cozy-aquarium`). Files used: `<session>.jsonl` (the
+orchestrator) and `<session>/subagents/**/agent-*.jsonl` with the sibling `agent-<id>.meta.json`.
+Everything else in the folder is ignored.
+
+### The three tables
+
+Each table ends with a `total` row. Tokens are shown as `380.5M`, `12.3k` or a plain number;
+times as `h:mm:ss`. `tokens` is input plus cache write plus cache read plus output.
+
+| Table | Rows | Columns |
+| --- | --- | --- |
+| Per agent | one per agent type, sorted by tokens (high first), the orchestrator included | runs, time, mean, median, min, max, tokens, per run |
+| Tokens per agent | same rows | input, cache write, cache read, output, model |
+| Per issue (branch at agent start) | one per issue number (`#142`), `no issue` last | runs, time, mean, median, min, max, tokens, per run |
+
+- A run is one transcript file. Its row name is the `agentType` in its meta file, verbatim; a
+  missing or unreadable meta file gives `other`. The main session file is the `orchestrator`.
+- The issue of an agent run is the leading number of the first `gitBranch` in its transcript
+  (`142-cut-token-use` is `#142`). `develop`, `HEAD` and a missing branch are `no issue`. Only
+  the number is printed, never the branch name.
+- The orchestrator spans many issues: its tokens go to the branch in force at each message, but
+  in the per-issue table it adds tokens only, no runs and no time. Such a row shows `-` in the
+  statistics columns when it has no agent run.
+- One API message is counted once: the lines of one `message.id` (else `requestId`) are merged
+  with the per-field maximum. A message without either key counts on its own.
+- The model cell lists every model seen in the row, the one with most tokens first; `-` if none.
+- The `total` row sums runs, time and tokens. Mean, median, min and max are taken over all runs
+  of that table. The token total is the same in all three tables.
+
+### Read the numbers with care
+
+- Time is wall-clock, not effort: last minus first timestamp of the transcript. Idle gaps and
+  resumed runs are included. A transcript with one timestamp counts with time 0.
+- Retention: Claude Code deletes old transcripts (the owner-local `cleanupPeriodDays` setting,
+  set to 365 on 2026-12-05; nothing in the repository sets it). Transcripts from before
+  2026-12-05 may be gone. A baseline can only use transcripts still present or from 2026-12-05
+  onwards; how the follow-up #177 gets its baseline is its own question.
+- The transcript format is not an official interface. The script depends on these fields:
+  `type`, `timestamp`, `gitBranch`, `requestId`, `message.id`, `message.model`, `message.usage`
+  and the meta file `agentType`. A Claude Code update can change them; a sudden large `skipped`
+  count is the sign.
+- Records of forks and workflow agents are unverified: they get their `agentType`, else `other`.
+- A run still in progress may be missing. A resumed agent that replays earlier messages into a
+  new file would be counted twice. Very long project paths that Claude Code shortens with a hash
+  are not handled.
+
+### Exit codes and messages
+
+Tables go to stdout. Everything else goes to stderr, one fixed line each, never transcript
+content:
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Tables printed. `skipped N files, M lines` on stderr when something was unreadable. |
+| 1 | `no transcripts found in <folder>`, or `K transcripts found, none start on or after <date>`. |
+| 2 | Usage error, for example `invalid --since date, expected YYYY-MM-DD`. |
+
 ## Vendored fonts
 
 Files under `game/assets/fonts/` stay byte-identical to upstream. `.editorconfig` switches off
