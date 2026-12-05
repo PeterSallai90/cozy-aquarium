@@ -178,3 +178,75 @@ before the shader reads it (ADR 0012 Amendment 1, measured in `scenes/dev/item_t
     fish at their resting poses at once; it starts the recovery ease of ADR 0015 rule 6.
     `model_reset` still rebuilds every fish at its derived resting pose. The read-only contract
     for overlays gains `poses_moved`.
+
+## Amendment 2 (#179, shared fish palette atlas for 15 species)
+
+- Status: Accepted (pull request for #179; gated by `needs:owner`). No row of the decisions table
+  changes (D15 and D18 are the guards). Rules 1 to 12 stay in force; rule 13 settles the
+  "larger layout" left open under Consequences, rule 14 records how the earlier species stay
+  unchanged.
+- Date: 2026-12-05
+- Sources: #179 AC 23 and AC 31, the BA decisions Q4, Q5 and Q6 on #179, the batch split of #40
+  (B29a #179, B29b #180, B29c #181), and a regeneration of the three #34 species with the
+  current generator on 2026-12-05.
+
+### Decision
+
+13. **Atlas layout for 15 species.** `game/assets/fish/fish_palette_atlas.png` stays 64 x 64 px
+    RGB, imported lossless without mipmaps and sampled `filter_nearest` (rule 3 and the #34
+    import). Every pixel of the #34 grid of 4 x 4 cells of 16 px stays as it is, except inside
+    the spare cell (1, 3) (pixels x 16..31, y 48..63, row 0 at the top):
+    - Species atlas rows 0, 1 and 2 are the #34 rows (neon tetra, angelfish, bronze corydoras),
+      one 16 px cell per column (back, flank, belly, fin). Cell (0, 3) stays the shared eye cell;
+      cells (2, 3) and (3, 3) stay spare and unchanged.
+    - Cell (1, 3) becomes a sub-grid of 8 x 8 sub-cells of 2 x 2 px holding 16 species slots,
+      two per sub-row. Slot k (0..15) has its four sub-cells (back, flank, belly, fin) at
+      sub-row `k / 2` (integer division) and sub-columns `4 * (k % 2) + column`, so its
+      top-left pixel is `x = 16 + 2 * (4 * (k % 2) + column)`, `y = 48 + 2 * (k / 2)`.
+    - Species atlas row `3 + k` is slot k. Assignment in batch order (ids as decided by each
+      batch): slots 0 to 3 guppy, betta, discus, kuhli loach (#179); 4 to 7 zebra danio,
+      harlequin rasbora, rummy-nose tetra, cherry barb (#180); 8 to 11 platy, honey gourami,
+      otocinclus, goldfish (#181); 12 to 15 spare. The parameter key `atlas_row` (0..14) names
+      the row; no two species share one.
+    - Slots of species that do not exist yet hold #808080 (BA decision Q5 on #179); spare
+      slots 12 to 15 keep the #34 colour of cell (1, 3) (#3A3F47). A batch changes only the
+      pixels of its own slots.
+    - UV2 of a cell is the centre of its pixel rectangle: Godot UV2
+      `((x0 + w / 2) / 64, (y0 + h / 2) / 64)` with `w = h = 16` for the #34 cells and 2 for
+      sub-cells (the glTF exporter flips V from Blender UV1). The centre lies 1 px inside the
+      sub-cell edge, so the half-texel inset of #21 AC 3 holds. All these values are dyadic
+      fractions, exact in float32, so the #34 UV2 values do not change.
+14. **Earlier species stay byte-identical.** A generator change for a later species adds a
+    parameter kind or a code path; it never changes the numeric path of a kind that an earlier
+    species uses, and earlier parameter files keep their values. The committed `.glb` and mask of
+    every earlier species stay byte-identical across batches; a GdUnit test pins their SHA-256,
+    and `--all` regenerates them byte for byte with the Blender version named in
+    docs/architecture.md (5.2). The `.glb` stores the exporter version in `asset.generator`:
+    on 2026-12-05 Blender 5.3 reproduced the three #34 files with equal glTF JSON (apart from
+    that string) and an equal binary chunk, and their masks and the atlas byte for byte, so
+    another Blender version changes only that string.
+
+### Alternatives considered
+
+- **Scale the texture (128 or 256 px) with the old cells as larger blocks.** UV2 stays, but every
+  earlier pixel moves, against the BA decisions Q4 and Q5 ("earlier cells keep their pixel
+  positions and values").
+- **Append rows below or beside the grid.** The texture size changes, so the normalised UV2 of
+  every earlier vertex changes and the three #34 `.glb` files must be regenerated and re-checked
+  (#179 AC 23 fallback B).
+- **4 x 4 px sub-cells in all three spare cells.** Exactly 48 sub-cells, 12 slots: no spare slot
+  is left and the two spare cells change.
+- **One atlas per batch or per species.** Breaks the one shared atlas rule of docs/art-style.md
+  ("Colouring") and adds textures.
+
+### Consequences
+
+- B29b and B29c only fill their slots and add parameter files; the atlas file changes in each
+  batch, its licence row is updated each time, and the GdUnit atlas test compares the pixels of
+  every earlier cell.
+- More than 16 new species need another spare cell, subdivided the same way (cell (2, 3) gives
+  16 more slots); that is a later amendment.
+- Tests and tools locate cells through this layout (the model test checks that every UV2
+  triangle collapses onto one cell centre of it), never through a 4 x 4 grid alone.
+- Regenerating with a Blender version other than 5.2 changes the `asset.generator` string of a
+  `.glb`; changing the documented version is its own issue.
