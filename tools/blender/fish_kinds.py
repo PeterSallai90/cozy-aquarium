@@ -10,7 +10,8 @@ dispatch on the ``kind`` of a parameter group; the #34 kinds (``loft`` body, ``f
   superellipse around its deepest point, behind a short straight peduncle.
 - ``eel`` body (kuhli loach): a long, slender, nearly round body, a plateau with a tapered head
   and tail, with evenly spaced rings (``ring_end_density`` blends towards cosine spacing).
-- ``fan`` caudal (guppy): a broad delta or fan tail from a narrow root to a wide trailing edge.
+- ``fan`` caudal (guppy): a broad delta or fan tail from a narrow root to a wide trailing edge,
+  with an optional tail pattern in mask R (``caudal_pattern_share``, ``with_tail_pattern``).
 - ``flowing`` caudal (betta): the fan plus a downward sag, soft lateral folds and a wavy edge.
 - ``flowing`` median fins (betta, guppy): long dorsal and anal fins whose free edge is a curve
   from a raked front tip to a trailing tip that may stream behind the base.
@@ -250,6 +251,31 @@ def bands_region(built: fs.Built) -> Callable[[str, Vec], tuple[float, float]]:
         return 0.0, 0.0
 
     return bands
+
+
+def with_tail_pattern(
+    built: fs.Built, region: Callable[[str, Vec], tuple[float, float]]
+) -> Callable[[str, Vec], tuple[float, float]]:
+    """``region`` plus mask R on the rear ``caudal_pattern_share`` of a fan or flowing tail.
+
+    The share is measured along the body axis from the root line of the fin (``z`` of the root
+    minus ``z`` of the point, against ``caudal_length_sl``), so the coloured field of a guppy tail
+    starts at a straight line across the fin. Other caudal kinds, and a share of 0, return
+    ``region`` itself.
+    """
+    p = built.params
+    if p["caudal_kind"] not in CAUDAL_BUILDERS or p["caudal_pattern_share"] <= 0.0:
+        return region
+    z_root = fs.CAUDAL_ROOT_INSET - 0.5
+    start = (1.0 - p["caudal_pattern_share"]) * p["caudal_length_sl"]
+
+    def tail(part: str, point: Vec) -> tuple[float, float]:
+        red, green = region(part, point)
+        if part == "caudal" and z_root - point[2] >= start:
+            red = 1.0
+        return red, green
+
+    return tail
 
 
 BODY_CLASSES: dict[str, Callable[[dict], fs.SpeciesBody]] = {"disc": DiscBody, "eel": EelBody}

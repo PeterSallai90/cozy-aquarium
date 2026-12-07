@@ -95,8 +95,16 @@ SPARE = 0x3A3F47  # the old colour of cell (1, 3)
 # One entry per slot (columns: back, flank, belly, fin). Slots 0..3 are the guppy, betta, discus
 # and kuhli loach (atlas rows 3..6), slots 4..11 the species of #180 and #181 (rows 7..14),
 # slots 12..15 spare.
+# The flank of a species is its colour variant 0 (issue #179, Realism notes); back, belly and fin
+# are darker, lighter and fin shades of it.
 SLOT_PALETTE: tuple[tuple[int, int, int, int], ...] = (
-    *((PLACEHOLDER,) * 4 for _ in range(12)),
+    # guppy (variant 0 silver-grey #B5BCB0): grey-olive back, silver-grey flank, pale belly,
+    # clear pale grey fin (the tail colour is mask R)
+    (0x8F978B, 0xB5BCB0, 0xDDE1D8, 0xC3CBC6),
+    # betta (variant 0 deep red #B3262E): dark red back, deep red flank, lighter red belly,
+    # deep red fin
+    (0x8A1A22, 0xB3262E, 0xC4444A, 0xA8222C),
+    *((PLACEHOLDER,) * 4 for _ in range(10)),
     *((SPARE,) * 4 for _ in range(SLOT_COUNT - 12)),
 )
 
@@ -334,6 +342,8 @@ _FAN_CAUDAL: dict[str, Spec] = {
     "caudal_corner_pull": ("float", -0.3, 0.6),  # corners shorter (+) or longer (-)
     "caudal_edge_curve": ("float", 0.5, 4.0),
     "caudal_tilt_sl": ("float", -0.20, 0.20),  # lift of the trailing edge centre
+    # mask R on the tail (guppy tail colour): the rear share of the fin length, 0 for none
+    "caudal_pattern_share": ("float", 0.0, 1.0),
     "caudal_columns": ("int", 4, 24),
     "caudal_rows": ("int", 2, 12),
 }
@@ -1356,11 +1366,16 @@ def _eye_band(built: Built, gu: float, gv: float) -> int | None:
 
 
 def _region_for(built: Built) -> Callable[[str, Vec], tuple[float, float]]:
-    """The #179 pattern kinds come from fish_kinds; the #34 kinds keep ``_region_function``."""
+    """The #179 pattern kinds come from fish_kinds; the #34 kinds keep ``_region_function``.
+
+    A ``fan`` or ``flowing`` caudal fin adds its tail pattern on top (``fish_kinds``); the
+    ``forked`` caudal of the #34 species adds nothing, so their masks keep their bytes.
+    """
     import fish_kinds  # noqa: PLC0415 (fish_kinds imports this module)
 
     new_kind = fish_kinds.REGION_FUNCTIONS.get(built.params["pattern"]["kind"])
-    return new_kind(built) if new_kind else _region_function(built)
+    region = new_kind(built) if new_kind else _region_function(built)
+    return fish_kinds.with_tail_pattern(built, region)
 
 
 def mask_png(built: Built) -> bytes:
