@@ -300,7 +300,8 @@ func test_ac12_the_anal_fin_excludes_the_pelvic_fins_and_the_caudal() -> void:
 
 func test_ac12_the_body_depth_is_the_largest_extent_of_one_slice_not_the_whole_body() -> void:
 	var geo: Feat.Geo = _geo(_merged(Api.GUPPY, {}), {"tilt": true})
-	assert_float(Feat.body_depth(geo)).is_equal_approx(0.25, 0.02)
+	# One slice can hold at most two neighbouring rings that sit on a slice boundary.
+	assert_float(Feat.body_depth(geo)).is_between(0.25 - 1e-6, 0.25 + 0.4 * Feat.SLICE + 1e-6)
 	assert_float(Checks.span(geo.body, 1)).is_greater(0.4)
 
 

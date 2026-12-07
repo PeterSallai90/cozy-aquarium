@@ -21,6 +21,10 @@ const LENGTH_TOLERANCE := 0.01
 const SLICE := 0.05
 const MID_PLANE := 0.01
 const CORNER_TOLERANCE := 1e-6
+## Cell-centre match only: Godot imports UV2 as 16-bit unorm (truncation), so the
+## imported value differs from the authored one by at most 2.2e-5 UV units. 1e-4 still
+## rejects neighbouring sub-cells (0.03125) and edges.
+const CENTRE_TOLERANCE := 1e-4
 
 const ANGEL_HEIGHT_CAP := 1.55
 
@@ -193,7 +197,7 @@ static func atlas_cell_failures(m: FishModel) -> PackedStringArray:
 				continue
 			var matched: int = -1
 			for k: int in own.size():
-				if first.distance_to(own[k]) <= CORNER_TOLERANCE:
+				if first.distance_to(own[k]) <= CENTRE_TOLERANCE:
 					matched = k
 			if matched < 0:
 				foreign += 1
