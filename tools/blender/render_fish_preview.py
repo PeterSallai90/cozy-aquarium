@@ -1,4 +1,4 @@
-"""Render preview stills of a generated fish .glb headless in Blender 5.2 (#21).
+"""Render preview stills of a generated fish .glb headless in Blender (#21, #34, #179).
 
 Usage (the arguments after ``--`` belong to this script):
 
@@ -8,6 +8,9 @@ Usage (the arguments after ``--`` belong to this script):
     blender --background --python tools/blender/render_fish_preview.py -- \
         --species neon_tetra --length-cm 3.0 --out-dir .claude/state/previews/34/neon_tetra
 
+    blender --background --python tools/blender/render_fish_preview.py -- \
+        --species discus --variant 1 --out-dir .claude/state/previews/179/discus_v1
+
 Writes front.png, side.png, three_quarter.png and beside_4cm_cube.png (PNG, 1600 x 1000 px by
 default). The fish is scaled to its runtime size (``--length-cm``, standard length, default 3.5;
 with ``--species`` and no ``--length-cm``, the value of ``adult_length_cm`` in
@@ -15,12 +18,27 @@ with ``--species`` and no ``--length-cm``, the value of ``adult_length_cm`` in
 colour from the palette atlas through UV1, vertex colour alpha as the fin translucency mask. With
 ``--species`` the camera framing follows the fish size. The 4 cm reference cube exists only inside
 this script; it is never exported or committed. Previews are not committed (.claude/state is
-gitignored).
+gitignored). Use one ``--out-dir`` per species and variant: the file names do not change.
 
-``--species <id>`` (#34) reads ``game/assets/fish/<id>.glb``, the shared ``fish_palette_atlas.png``
-and the species mask ``<id>_mask.png`` (UV0): R and G regions and the B eye bands (pupil, iris
-ring, painted dot, read unfiltered) are painted with ``PREVIEW_COLOURS``, the linearised colours of
-the species materials; the material files stay the source of the game colours.
+``--species <id>`` reads ``game/assets/fish/<id>.glb``, the shared ``fish_palette_atlas.png``, the
+species mask ``<id>_mask.png`` (UV0) and the species material
+``game/assets/fish/materials/<id>.tres`` (#179): the R and G regions and the B eye bands (pupil,
+iris ring, painted dot, read unfiltered) are painted with the material's ``region_r_colour``,
+``region_g_colour``, ``eye_colour``, ``eye_iris_colour`` and
+``mix(eye_colour, eye_highlight_colour, eye_highlight_strength)``, linearised as Godot does for a
+``source_color`` uniform, and the fin alpha is the material's ``fin_opacity``. So a new species
+needs no edit of this script. A missing material file or parameter stops the script with an error.
+
+``--variant <n>`` (needs ``--species``) reads ``colour_variants[n]`` from
+``game/catalog/fish/<id>.tres`` at render time and applies the ADR 0013 rule 5 tint with the
+material's ``variant_tint_keep``: inside the mask A body region, outside the eye and the fins, the
+colour becomes ``tint * mix(1, clamp(luma / 0.35, 0, 2), keep)``. Variant 0 is the untinted fish
+(tint strength 0, no tint nodes). A missing catalog file or an index outside ``colour_variants``
+stops the script with an error. Shimmer, glint and the bend are shader effects and show only in
+the in-engine previews.
+
+The values read are printed (``render_fish_preview: <name> = <value> from <path>``) so preview
+labels can quote the catalog value read at render time.
 
 Exit code 0 on success, 1 on any error.
 """
@@ -35,44 +53,119 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ASSET_DIR = REPO_ROOT / "game" / "assets" / "fish"
+MATERIAL_DIR = ASSET_DIR / "materials"
 CATALOG_DIR = REPO_ROOT / "game" / "catalog" / "fish"
 DEFAULT_GLB = ASSET_DIR / "proof_fish.glb"
 ATLAS_NAME = "proof_palette_atlas.png"
 SPECIES_ATLAS_NAME = "fish_palette_atlas.png"
 FIN_OPACITY = 0.55
-# fin_opacity of the species materials (game/assets/fish/materials/<id>.tres).
-SPECIES_FIN_OPACITY = {"neon_tetra": 0.4, "angelfish": 0.35, "bronze_corydoras": 0.6}
 CUBE_EDGE_M = 0.04
 BACKGROUND = (0.035, 0.09, 0.11)
 PROOF_LENGTH_M = 0.035  # the framing below was set for the 3.5 cm proof fish
+# The constants of fish_common.gdshaderinc used by the tint (ADR 0013 rule 5).
+TINT_LUMA_REF = 0.35
+LUMA_WEIGHTS = (0.2126, 0.7152, 0.0722)
+# Material parameters the preview needs; every one must be set in the species .tres.
+MATERIAL_COLOURS = (
+    "region_r_colour",
+    "region_g_colour",
+    "eye_colour",
+    "eye_iris_colour",
+    "eye_highlight_colour",
+)
+MATERIAL_NUMBERS = ("eye_highlight_strength", "fin_opacity", "variant_tint_keep")
 
-# Preview colours (linear RGB) for the mask regions: R, G, eye pupil, iris ring, painted dot. They
-# are the sRGB values of game/assets/fish/materials/<id>.tres linearised (the painted dot is
-# mix(eye_colour, eye_highlight_colour, eye_highlight_strength 0.85)). Shimmer, tint, glint and the
-# bend are shader effects and show only in the in-engine previews.
-PREVIEW_COLOURS: dict[str, dict[str, tuple[float, float, float]]] = {
-    "neon_tetra": {
-        "r": (0.0153, 0.3931, 0.6038),
-        "g": (0.6739, 0.0153, 0.0174),
-        "pupil": (0.0039, 0.0039, 0.0049),
-        "iris": (0.0039, 0.0039, 0.0049),
-        "dot": (0.794, 0.794, 0.739),
-    },
-    "angelfish": {
-        "r": (0.022, 0.022, 0.0272),
-        "g": (0.6383, 0.6383, 0.6038),
-        "pupil": (0.0039, 0.0031, 0.0031),
-        "iris": (0.7106, 0.0637, 0.0072),
-        "dot": (0.794, 0.794, 0.739),
-    },
-    "bronze_corydoras": {
-        "r": (0.0397, 0.1065, 0.0637),
-        "g": (0.5705, 0.233, 0.055),
-        "pupil": (0.0039, 0.0039, 0.0049),
-        "iris": (0.0039, 0.0039, 0.0049),
-        "dot": (0.794, 0.794, 0.739),
-    },
-}
+_PARAMETER = re.compile(r"^shader_parameter/(\w+)\s*=\s*(.+?)\s*$", re.M)
+_COLOUR = re.compile(r"Color\(\s*([^)]*)\)")
+
+
+class PreviewError(Exception):
+    """A missing or unreadable input; main() prints it and exits 1."""
+
+
+def srgb_to_linear(value: float) -> float:
+    """The sRGB transfer function inverted (what Godot applies to a ``source_color`` uniform)."""
+    if value <= 0.04045:
+        return value / 12.92
+    return ((value + 0.055) / 1.055) ** 2.4
+
+
+def _colour(text: str, where: str) -> tuple[float, float, float]:
+    found = _COLOUR.fullmatch(text.strip())
+    if found is None:
+        raise PreviewError(f"{where}: not a Color: {text!r}")
+    try:
+        parts = [float(part) for part in found.group(1).split(",")]
+    except ValueError as error:
+        raise PreviewError(f"{where}: {error}") from error
+    if len(parts) not in (3, 4):
+        raise PreviewError(f"{where}: a Color needs 3 or 4 channels: {text!r}")
+    return (parts[0], parts[1], parts[2])
+
+
+def _linear(colour: tuple[float, float, float]) -> tuple[float, float, float]:
+    return (srgb_to_linear(colour[0]), srgb_to_linear(colour[1]), srgb_to_linear(colour[2]))
+
+
+def read_material(path: Path) -> dict:
+    """Preview colours (linear RGB) and numbers of a species material .tres.
+
+    Keys: ``r``, ``g``, ``pupil``, ``iris``, ``dot`` (colours), ``fin_opacity`` and ``keep``
+    (``variant_tint_keep``). Raises PreviewError when the file or a parameter is missing.
+    """
+    if not path.is_file():
+        raise PreviewError(f"missing species material: {path}")
+    values = dict(_PARAMETER.findall(path.read_text("utf-8")))
+    missing = [name for name in (*MATERIAL_COLOURS, *MATERIAL_NUMBERS) if name not in values]
+    if missing:
+        raise PreviewError(f"{path}: missing shader parameter(s): {', '.join(missing)}")
+    colours = {name: _colour(values[name], f"{path} {name}") for name in MATERIAL_COLOURS}
+    try:
+        numbers = {name: float(values[name]) for name in MATERIAL_NUMBERS}
+    except ValueError as error:
+        raise PreviewError(f"{path}: {error}") from error
+    pupil = _linear(colours["eye_colour"])
+    highlight = _linear(colours["eye_highlight_colour"])
+    strength = numbers["eye_highlight_strength"]
+    return {
+        "r": _linear(colours["region_r_colour"]),
+        "g": _linear(colours["region_g_colour"]),
+        "pupil": pupil,
+        "iris": _linear(colours["eye_iris_colour"]),
+        "dot": tuple(p * (1.0 - strength) + h * strength for p, h in zip(pupil, highlight)),
+        "fin_opacity": numbers["fin_opacity"],
+        "keep": numbers["variant_tint_keep"],
+    }
+
+
+def read_catalog(path: Path) -> dict:
+    """``adult_length_cm`` (float or None) and ``colour_variants`` (sRGB triples) of a species."""
+    if not path.is_file():
+        raise PreviewError(f"missing catalog file: {path}")
+    text = path.read_text("utf-8")
+    length = re.search(r"^adult_length_cm\s*=\s*([0-9.]+)\s*$", text, re.M)
+    variants_line = re.search(r"^colour_variants\s*=\s*(.*)$", text, re.M)
+    variants: list[tuple[float, float, float]] = []
+    if variants_line is not None:
+        for index, found in enumerate(_COLOUR.finditer(variants_line.group(1))):
+            variants.append(_colour(found.group(0), f"{path} colour_variants[{index}]"))
+    return {
+        "adult_length_cm": float(length.group(1)) if length else None,
+        "colour_variants": variants,
+    }
+
+
+def variant_tint(catalog_path: Path, variant: int) -> tuple[float, float, float] | None:
+    """The linear tint colour of ``colour_variants[variant]``, None for variant 0 (untinted)."""
+    variants = read_catalog(catalog_path)["colour_variants"]
+    if not 0 <= variant < len(variants):
+        raise PreviewError(
+            f"{catalog_path}: variant {variant} is outside colour_variants (0..{len(variants) - 1})"
+        )
+    srgb = variants[variant]
+    hex_value = "#" + "".join(f"{round(channel * 255):02X}" for channel in srgb)
+    print(f"render_fish_preview: colour_variants[{variant}] = {hex_value} from {catalog_path}")
+    return None if variant == 0 else _linear(srgb)
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -80,32 +173,96 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="render_fish_preview.py")
     parser.add_argument("--glb", type=Path, default=None)
     parser.add_argument("--species", default=None)
+    parser.add_argument("--variant", type=int, default=None)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--length-cm", type=float, default=None)
     parser.add_argument("--width", type=int, default=1600)
     parser.add_argument("--height", type=int, default=1000)
     args = parser.parse_args(script_args)
+    args.preview = {}
+    args.tint = None
+    if args.variant is not None and args.species is None:
+        parser.error("--variant needs --species")
     if args.species is not None:
-        if args.species not in PREVIEW_COLOURS:
-            parser.error(f"unknown species {args.species!r}; known: {', '.join(PREVIEW_COLOURS)}")
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", args.species):
+            parser.error(f"not a species id: {args.species!r}")
+        material_path = MATERIAL_DIR / f"{args.species}.tres"
+        args.preview = read_material(material_path)
+        print(f"render_fish_preview: material = {material_path}")
         args.glb = args.glb or ASSET_DIR / f"{args.species}.glb"
         catalog = CATALOG_DIR / f"{args.species}.tres"
-        if catalog.is_file():
-            found = re.search(r"^adult_length_cm\s*=\s*([0-9.]+)", catalog.read_text("utf-8"), re.M)
-            if found and args.length_cm is None:
-                args.length_cm = float(found.group(1))
         if args.length_cm is None:
-            parser.error(f"--length-cm is required: no adult_length_cm in {catalog}")
+            if not catalog.is_file():
+                parser.error(f"--length-cm is required: {catalog} does not exist")
+            args.length_cm = read_catalog(catalog)["adult_length_cm"]
+            if args.length_cm is None:
+                parser.error(f"--length-cm is required: no adult_length_cm in {catalog}")
+            print(f"render_fish_preview: adult_length_cm = {args.length_cm} from {catalog}")
+        if args.variant is not None:
+            args.tint = variant_tint(catalog, args.variant)
     args.glb = args.glb or DEFAULT_GLB
     if args.length_cm is None:
         args.length_cm = 3.5
     return args
 
 
-def _mask_regions(  # noqa: ANN202
-    bpy, material, base_socket, mask, uv0_name: str, colours: dict  # noqa: ANN001
+def _tint(nodes, links, current, mask_alpha, hard_blue, colour_name: str, tint, keep: float):  # noqa: ANN001, ANN202
+    """ADR 0013 rule 5 on the colour after the regions (fish_tint of fish_common.gdshaderinc).
+
+    c = mix(c, tint * k, body) with k = mix(1, clamp(luma(c) / 0.35, 0, 2), keep) and
+    body = mask A * (1 - eye) * (1 - vertex alpha); tint is linear, strength 1 (variant > 0).
+    """
+
+    def op(operation: str, a, b=None, c=None):  # noqa: ANN001, ANN202
+        node = nodes.new("ShaderNodeMath")
+        node.operation = operation
+        for index, value in enumerate((a, b, c)):
+            if value is None:
+                continue
+            if isinstance(value, float):
+                node.inputs[index].default_value = value
+            else:
+                links.new(value, node.inputs[index])
+        return node.outputs["Value"]
+
+    luma = nodes.new("ShaderNodeVectorMath")
+    luma.operation = "DOT_PRODUCT"
+    links.new(current, luma.inputs[0])
+    luma.inputs[1].default_value = LUMA_WEIGHTS
+    ratio = op("MINIMUM", op("DIVIDE", luma.outputs["Value"], TINT_LUMA_REF), 2.0)
+    k = op("MULTIPLY_ADD", ratio, keep, 1.0 - keep)  # mix(1, ratio, keep)
+    scaled = nodes.new("ShaderNodeVectorMath")
+    scaled.operation = "SCALE"
+    scaled.inputs[0].default_value = tint
+    links.new(k, scaled.inputs["Scale"])
+    eye = op("GREATER_THAN", hard_blue, 1.0 / 6.0)
+    vertex = nodes.new("ShaderNodeVertexColor")
+    vertex.layer_name = colour_name
+    body = op(
+        "MULTIPLY",
+        op("MULTIPLY", mask_alpha, op("SUBTRACT", 1.0, eye)),
+        op("SUBTRACT", 1.0, vertex.outputs["Alpha"]),
+    )
+    node = nodes.new("ShaderNodeMix")
+    node.data_type = "RGBA"
+    links.new(body, node.inputs["Factor"])
+    links.new(current, node.inputs["A"])
+    links.new(scaled.outputs["Vector"], node.inputs["B"])
+    return node.outputs["Result"]
+
+
+def _mask_regions(  # noqa: ANN202, PLR0913
+    bpy,  # noqa: ANN001
+    material,  # noqa: ANN001
+    base_socket,  # noqa: ANN001
+    mask,  # noqa: ANN001
+    uv0_name: str,
+    colours: dict,
+    colour_name: str = "",
+    tint: tuple[float, float, float] | None = None,
 ):
-    """Paints the mask regions over the atlas colour: R, G (filtered), then the B eye bands."""
+    """Paints the mask regions over the atlas colour: R, G (filtered), the variant tint (when
+    ``tint`` is set), then the B eye bands (the fragment order of fish.gdshader)."""
     nodes = material.node_tree.nodes
     links = material.node_tree.links
     uv = nodes.new("ShaderNodeUVMap")
@@ -141,6 +298,11 @@ def _mask_regions(  # noqa: ANN202
 
     current = mix(split.outputs["Red"], colours["r"])
     current = mix(split.outputs["Green"], colours["g"])
+    if tint is not None:
+        current = _tint(
+            nodes, links, current, smooth.outputs["Alpha"], split_hard.outputs["Blue"],
+            colour_name, tint, colours["keep"],
+        )
     current = mix(split_hard.outputs["Blue"], colours["pupil"], 1.0 / 6.0)
     current = mix(split_hard.outputs["Blue"], colours["iris"], 0.5)
     current = mix(split_hard.outputs["Blue"], colours["dot"], 5.0 / 6.0)
@@ -157,6 +319,7 @@ def _material(  # noqa: ANN202
     uv0_name: str = "",
     colours: dict | None = None,
     fin_opacity: float = FIN_OPACITY,
+    tint: tuple[float, float, float] | None = None,
 ):
     material = bpy.data.materials.new(name)
     material.use_backface_culling = name != "fin"
@@ -173,7 +336,9 @@ def _material(  # noqa: ANN202
     links.new(uv.outputs["UV"], image.inputs["Vector"])
     colour_socket = image.outputs["Color"]
     if mask is not None:
-        colour_socket = _mask_regions(bpy, material, colour_socket, mask, uv0_name, colours)
+        colour_socket = _mask_regions(
+            bpy, material, colour_socket, mask, uv0_name, colours, colour_name, tint
+        )
     links.new(colour_socket, shader.inputs["Base Color"])
     shader.inputs["Roughness"].default_value = 0.6
     colour = nodes.new("ShaderNodeVertexColor")
@@ -213,7 +378,7 @@ def build_scene(bpy, args: argparse.Namespace):  # noqa: ANN001, ANN201
             raise RuntimeError(f"missing input: {mask_path}")
         mask = bpy.data.images.load(str(mask_path))
         mask.colorspace_settings.name = "Non-Color"
-        mask.alpha_mode = "NONE"  # A is the tint region, not transparency
+        mask.alpha_mode = "CHANNEL_PACKED"  # A is the tint region, not transparency
     bpy.ops.import_scene.gltf(filepath=str(glb))
     fish = next(obj for obj in bpy.context.scene.objects if obj.type == "MESH")
     mesh = fish.data
@@ -223,11 +388,12 @@ def build_scene(bpy, args: argparse.Namespace):  # noqa: ANN001, ANN201
     uv0 = mesh.uv_layers[0].name
     uv1 = mesh.uv_layers[1].name
     colour_name = mesh.color_attributes[0].name
-    colours = PREVIEW_COLOURS.get(args.species or "", {})
-    fin_opacity = SPECIES_FIN_OPACITY.get(args.species or "", FIN_OPACITY)
+    colours = args.preview
+    fin_opacity = colours.get("fin_opacity", FIN_OPACITY)
     for slot in fish.material_slots:
         slot.material = _material(
-            bpy, slot.material.name, atlas, uv1, colour_name, mask, uv0, colours, fin_opacity
+            bpy, slot.material.name, atlas, uv1, colour_name, mask, uv0, colours, fin_opacity,
+            args.tint,
         )
     scale = args.length_cm / 100.0
     fish.scale = (scale, scale, scale)
@@ -355,7 +521,7 @@ def main() -> int:
     try:
         run(sys.argv)
     except SystemExit as stop:
-        return stop.code if isinstance(stop.code, int) else 1
+        return 0 if stop.code in (0, None) else 1  # argparse errors exit 2; the contract says 1
     except BaseException as error:  # noqa: BLE001 (background Blender exits 0 otherwise)
         print(f"render_fish_preview: error: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
         return 1
