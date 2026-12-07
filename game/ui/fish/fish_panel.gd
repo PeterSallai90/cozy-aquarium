@@ -14,7 +14,8 @@ signal close_requested
 ## Fixed panel width, like the width class of the item browser.
 const PANEL_WIDTH: float = 420.0
 const SCREEN_MARGIN: float = 16.0
-const MIN_SCROLL_HEIGHT: float = 120.0
+const MIN_SCROLL_HEIGHT: float = 140.0
+const MIN_SPECIES_HEIGHT: float = 72.0
 const NAME_MIN_WIDTH: float = 120.0
 const SPECIES_MIN_WIDTH: float = 90.0
 
@@ -30,7 +31,8 @@ var _species_buttons: Dictionary[StringName, Button] = {}
 var _rows: Dictionary[String, Control] = {}
 var _fit_queued: bool = false
 
-@onready var _species_box: VBoxContainer = $Layout/SpeciesList
+@onready var _species_scroll: ScrollContainer = $Layout/SpeciesScroll
+@onready var _species_box: VBoxContainer = $Layout/SpeciesScroll/SpeciesList
 @onready var _card: FishInfoCard = $Layout/InfoCard
 @onready var _add: Button = $Layout/AddButton
 @onready var _count: Label = $Layout/TankHeadingRow/CountLabel
@@ -401,15 +403,25 @@ func _queue_fit() -> void:
 	_fit_scroll.call_deferred()
 
 
-## Caps the height of the list so the panel fits the window; the list scrolls when taller.
+## Caps the heights of the species list and the in-tank list so the panel fits the window; each
+## list scrolls when taller. The in-tank list keeps a share first, the species list takes the rest.
 func _fit_scroll() -> void:
 	_fit_queued = false
 	if not is_inside_tree():
 		return
 	_scroll.custom_minimum_size.y = 0.0
-	var content: float = _rows_box.get_combined_minimum_size().y
+	_species_scroll.custom_minimum_size.y = 0.0
+	var tank_content: float = _rows_box.get_combined_minimum_size().y
+	var species_content: float = _species_box.get_combined_minimum_size().y
 	var others: float = get_combined_minimum_size().y
 	var available: float = (
 		get_viewport().get_visible_rect().size.y - global_position.y - SCREEN_MARGIN - others
 	)
-	_scroll.custom_minimum_size.y = clampf(content, 0.0, maxf(available, MIN_SCROLL_HEIGHT))
+	var reserved: float = minf(tank_content, MIN_SCROLL_HEIGHT)
+	var species_height: float = clampf(
+		species_content, 0.0, maxf(available - reserved, MIN_SPECIES_HEIGHT)
+	)
+	_species_scroll.custom_minimum_size.y = species_height
+	_scroll.custom_minimum_size.y = clampf(
+		tank_content, 0.0, maxf(available - species_height, MIN_SCROLL_HEIGHT)
+	)

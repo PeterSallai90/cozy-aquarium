@@ -21,6 +21,9 @@ class SkippedSpecies:
 	## Developer text in English, never translated, never logged.
 	var reason: String = ""
 
+	func _to_string() -> String:
+		return "%s: %s" % [source, reason]
+
 
 ## Loads every .tres of the directory in name order (the order decides duplicate ids).
 static func load_dir(path: String = DEFAULT_DIR) -> FishCatalog:
