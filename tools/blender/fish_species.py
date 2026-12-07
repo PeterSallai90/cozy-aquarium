@@ -1,8 +1,11 @@
-"""Species mode of generate_fish.py (#34): geometry, mask and palette atlas of the real species.
+"""Species mode of generate_fish.py (#34, #179): geometry, mask and palette atlas of the species.
 
 Pure Python (no bpy), so every number here is deterministic and can be checked outside Blender.
-generate_fish.py imports this module only for ``--species <id>``; the proof fish of #21 never
-touches it, so the proof outputs stay byte-identical.
+generate_fish.py imports this module only for ``--species <id>`` and ``--all``; the proof fish of
+#21 never touches it, so the proof outputs stay byte-identical. The geometry and pattern kinds of
+#179 (``disc`` and ``eel`` bodies, ``fan`` and ``flowing`` caudal fins, ``flowing`` median fins,
+the ``bands`` pattern) live in ``fish_kinds.py`` and are reached by dispatch; the #34 builders
+here keep their numeric path, so the three earlier species stay byte-identical.
 
 Conventions are those of generate_fish.py and docs/art-style.md ("Generator conventions"): glTF
 frame (+X left of the fish, +Y up, +Z front), unit standard length, origin at the centre of the
@@ -19,10 +22,20 @@ A marks the tintable body (0 or 255): every body texel, minus the R region where
 file asks for it (the neon stripe stays blue-green under a variant tint). Eye islands and fin
 islands have A = 0.
 
-Parameter file: a JSON object with exactly the keys of ``SCHEMA`` plus a ``pattern`` object whose
-keys depend on its ``kind`` (``PATTERN_SCHEMAS``). Unknown, missing or out-of-range keys raise
-``GeneratorError`` with a message that names the key. Each species file stores the "must stay
-recognisable" numbers of #34 as named values (body depth, fin reach, barbels, stripe extents).
+Parameter file (#179): a JSON object with the keys of ``FILE_KEYS``: ``atlas_row`` and
+``tint_excludes_pattern_r``, the shared objects ``eye``, ``adipose``, ``pectoral``, ``pelvic`` and
+``barbel`` (``SHARED_SCHEMAS``), and the objects ``body``, ``caudal``, ``median`` and ``pattern``,
+each with a ``kind`` that selects its keys (``KIND_SCHEMAS``). Unknown, missing or out-of-range
+keys and unknown kinds raise ``GeneratorError`` with a message that names the file, the dotted key
+path (for example ``caudal.kind`` or ``body.body_depth_sl``) and the allowed kinds or keys. The
+loader flattens the groups into the one dictionary the builders read. Each species file stores the
+"must stay recognisable" numbers as named values (body depth, fin reach, barbels, stripe extents).
+
+Atlas (ADR 0013 rules 13 and 14): 64 x 64 px. Rows 0..2 of the #34 grid of 4 x 4 cells of 16 px
+are the three #34 species; cell (0, 3) is the shared eye, (2, 3) and (3, 3) stay spare. Cell (1, 3)
+is a sub-grid of 8 x 8 cells of 2 x 2 px holding 16 slots of 4 sub-cells (back, flank, belly,
+fin); species atlas row ``3 + k`` is slot ``k``, whose sub-cell of column ``c`` starts at pixel
+``x = 16 + 2 * (4 * (k % 2) + c)``, ``y = 48 + 2 * (k // 2)``. UV2 is the centre of that rectangle.
 """
 
 from __future__ import annotations
@@ -33,13 +46,22 @@ import struct
 import zlib
 from collections.abc import Callable
 from pathlib import Path
+from dataclasses import dataclass
 
 import generate_fish as base
 
 GeneratorError = base.GeneratorError
 Vec = tuple[float, float, float]
 
-SPECIES_IDS = ("neon_tetra", "angelfish", "bronze_corydoras")
+SPECIES_IDS = (
+    "neon_tetra",
+    "angelfish",
+    "bronze_corydoras",
+    "guppy",
+    "betta",
+    "discus",
+    "kuhli_loach",
+)
 ATLAS_NAME = "fish_palette_atlas.png"
 MASK_SUFFIX = "_mask.png"
 MASK_SIZE = 256
@@ -61,6 +83,58 @@ COLUMN_FLANK = 1
 COLUMN_BELLY = 2
 COLUMN_FIN = 3
 CELL_EYE = (0, 3)
+LEGACY_ROWS = 3  # atlas rows 0..2 are the 16 px cells of the #34 species
+
+# --- ADR 0013 rule 13: cell (1, 3) holds 16 species slots of 4 sub-cells of 2 x 2 px ---
+ATLAS_PX = 64
+SLOT_ORIGIN = (16, 48)
+SUB_PX = 2
+SLOT_COUNT = 16
+PLACEHOLDER = 0x808080  # the slots of the later species (BA decision Q5), not a colour choice
+SPARE = 0x3A3F47  # the old colour of cell (1, 3)
+# One entry per slot (columns: back, flank, belly, fin). Slots 0..3 are the guppy, betta, discus
+# and kuhli loach (atlas rows 3..6), slots 4..11 the species of #180 and #181 (rows 7..14),
+# slots 12..15 spare.
+SLOT_PALETTE: tuple[tuple[int, int, int, int], ...] = (
+    *((PLACEHOLDER,) * 4 for _ in range(12)),
+    *((SPARE,) * 4 for _ in range(SLOT_COUNT - 12)),
+)
+
+
+@dataclass(frozen=True)
+class SubCell:
+    """A 2 x 2 px sub-cell of the slot grid (atlas rows 3..14); the #34 cells stay (column, row).
+
+    Not a tuple on purpose: ``SubCell(0, 3)`` must never compare equal to the eye cell ``(0, 3)``.
+    """
+
+    slot: int
+    column: int
+
+
+Cell = tuple[int, int] | SubCell  # a #34 cell (column, row) or a rule 13 sub-cell
+
+
+def slot_pixel(slot: int, column: int) -> tuple[int, int]:
+    """Top-left PNG pixel of the sub-cell of ``slot`` (0..15) and ``column`` (0..3)."""
+    return (
+        SLOT_ORIGIN[0] + SUB_PX * (4 * (slot % 2) + column),
+        SLOT_ORIGIN[1] + SUB_PX * (slot // 2),
+    )
+
+
+def species_cell_uv(cell: Cell) -> tuple[float, float]:
+    """Blender UV1 of a cell or sub-cell centre (the exporter flips V: Godot UV2 row = PNG row).
+
+    The #34 cells and the eye cell go through ``generate_fish.cell_uv`` unchanged, so the UV1 of
+    the three earlier species is the same float as before.
+    """
+    if isinstance(cell, SubCell):
+        x, y = slot_pixel(cell.slot, cell.column)
+        return ((x + 0.5 * SUB_PX) / ATLAS_PX, 1.0 - (y + 0.5 * SUB_PX) / ATLAS_PX)
+    return base.cell_uv(cell)
+
+
 BACK_FROM = 0.6  # sin of the ring segment mid-angle at or above which a face is "back"
 BELLY_BELOW = -0.4  # below this it is "belly"; in between "flank"
 
@@ -98,13 +172,76 @@ FIN_UV_BOXES: dict[str, tuple[float, float, float, float]] = {
     "barbel_1": (0.925, 0.82, 0.943, 0.98),
     "barbel_2": (0.950, 0.82, 0.968, 0.98),
     "barbel_3": (0.975, 0.82, 0.993, 0.98),
+    # #179, appended (the boxes above keep their values): the third barbel pair above the eyes,
+    # the flowing dorsal and anal fins, and the wide caudal island of a fan or flowing tail, used
+    # only beside flowing median fins (beside the swept fins it keeps the "caudal" box).
+    "barbel_4": (0.020, 0.86, 0.038, 0.99),
+    "barbel_5": (0.045, 0.86, 0.063, 0.99),
+    "dorsal_flowing": (0.58, 0.82, 0.80, 0.99),
+    "anal_flowing": (0.58, 0.64, 0.80, 0.80),
+    "caudal_wide": (0.37, 0.64, 0.56, 0.99),
 }
 
-# --- parameter schema ---
+# --- parameter schema (#179: grouped by part; four groups choose their keys by a kind) ---
 # ("float", low, high), ("int", low, high), ("bool",), ("floats", count_low, count_high, low, high)
 Spec = tuple
-SCHEMA: dict[str, Spec] = {
-    "atlas_row": ("int", 0, 2),
+TOP_SCHEMA: dict[str, Spec] = {
+    # row of the species in the shared atlas: 0..2 the #34 cells, 3..14 the slots of rule 13
+    "atlas_row": ("int", 0, 14),
+    # variant tint: keep the R region out of the alpha body region
+    "tint_excludes_pattern_r": ("bool",),
+}
+# Groups without a kind (the same keys for every species).
+SHARED_SCHEMAS: dict[str, dict[str, Spec]] = {
+    # eye: B bands of the mask; the iris ring is the angelfish feature
+    "eye": {
+        "eye_diameter_sl": ("float", 0.05, 0.16),
+        "eye_from_snout_sl": ("float", 0.04, 0.25),
+        "eye_angle": ("float", -0.5, 1.2),
+        "eye_iris_ring": ("bool",),
+        "eye_pupil_of_eye": ("float", 0.3, 1.0),
+        "eye_dot_of_eye": ("float", 0.12, 0.30),
+        "eye_dot_offset": ("float", 0.0, 0.6),
+        "eye_dot_angle_deg": ("float", 0.0, 360.0),
+    },
+    # adipose fin (height 0: none)
+    "adipose": {
+        "adipose_front_sl": ("float", 0.5, 0.95),
+        "adipose_back_sl": ("float", 0.55, 0.98),
+        "adipose_height_sl": ("float", 0.0, 0.10),
+    },
+    "pectoral": {
+        "pectoral_length_sl": ("float", 0.08, 0.30),
+        "pectoral_angle": ("float", -1.4, 0.5),
+        "pectoral_behind_head_sl": ("float", 0.0, 0.10),
+        "pectoral_spread": ("float", 0.0, 1.5),
+        "pectoral_droop": ("float", -1.0, 0.5),
+        "pectoral_width": ("float", 0.5, 2.0),
+    },
+    # pelvic fins (angelfish: long filaments)
+    "pelvic": {
+        "pelvic_from_snout_sl": ("float", 0.20, 0.70),
+        "pelvic_length_sl": ("float", 0.03, 0.70),
+        "pelvic_root_width_sl": ("float", 0.005, 0.10),
+        "pelvic_tip_width_sl": ("float", 0.002, 0.08),
+        "pelvic_x_sl": ("float", 0.005, 0.08),
+        "pelvic_down_deg": ("float", 0.0, 90.0),
+        "pelvic_out_deg": ("float", 0.0, 60.0),
+        "pelvic_curl_sl": ("float", 0.0, 0.20),
+        "pelvic_rows": ("int", 2, 12),
+    },
+    # barbels: thin double-sided strips at the chin, one x offset per pair (0..3 pairs, #179)
+    "barbel": {
+        "barbel_pairs": ("int", 0, 3),
+        "barbel_length_sl": ("float", 0.03, 0.12),
+        "barbel_from_snout_sl": ("float", 0.0, 0.12),
+        "barbel_x_sl": ("floats", 2, 3, 0.005, 0.08),
+        "barbel_root_width_sl": ("float", 0.004, 0.03),
+        "barbel_down_deg": ("float", 0.0, 90.0),
+        "barbel_out_deg": ("float", 0.0, 80.0),
+    },
+}
+_LOFT_BODY: dict[str, Spec] = {
     # body outline: depth and width are the bounding box of the body without fins
     "body_depth_sl": ("float", 0.15, 0.85),
     "body_width_sl": ("float", 0.08, 0.30),
@@ -135,22 +272,83 @@ SCHEMA: dict[str, Spec] = {
     "tail_cap_sl": ("float", 0.01, 0.08),
     "body_ring_count": ("int", 8, 48),
     "body_ring_segments": ("int", 8, 32),
-    # eye: B bands of the mask; the iris ring is the angelfish feature
-    "eye_diameter_sl": ("float", 0.05, 0.16),
-    "eye_from_snout_sl": ("float", 0.04, 0.25),
-    "eye_angle": ("float", -0.5, 1.2),
-    "eye_iris_ring": ("bool",),
-    "eye_pupil_of_eye": ("float", 0.3, 1.0),
-    "eye_dot_of_eye": ("float", 0.12, 0.30),
-    "eye_dot_offset": ("float", 0.0, 0.6),
-    "eye_dot_angle_deg": ("float", 0.0, 360.0),
-    # caudal fin
+}
+_DISC_BODY: dict[str, Spec] = {
+    # a deep, round, laterally flat body (discus); the side outline is a superellipse
+    "body_depth_sl": ("float", 0.50, 1.20),
+    "body_width_sl": ("float", 0.08, 0.35),
+    "dorsal_share": ("float", 0.25, 0.80),
+    "side_level": ("float", 0.20, 0.80),
+    "section_exponent_top": ("float", 1.5, 5.0),
+    "section_exponent_belly": ("float", 1.5, 8.0),
+    "disc_peak_at": ("float", 0.30, 0.75),  # deepest point, share of the length from the tail
+    "disc_roundness": ("float", 1.2, 4.0),  # superellipse exponent of the outline (2: ellipse)
+    "peduncle_length_sl": ("float", 0.0, 0.25),  # straight peduncle before the disc starts
+    "peduncle_share": ("float", 0.05, 0.60),  # peduncle depth, share of the depth
+    "snout_share": ("float", 0.0, 0.80),  # depth at the snout before the nose cap closes it
+    "width_peduncle": ("float", 0.05, 1.0),
+    "width_snout": ("float", 0.0, 1.0),
+    "width_roundness": ("float", 1.2, 4.0),
+    "head_length_sl": ("float", 0.10, 0.40),
+    "nose_cap_sl": ("float", 0.03, 0.25),
+    "tail_cap_sl": ("float", 0.01, 0.08),
+    "body_ring_count": ("int", 8, 48),
+    "body_ring_segments": ("int", 8, 32),
+}
+_EEL_BODY: dict[str, Spec] = {
+    # a long, slender, nearly round body (kuhli loach): a plateau with tapered head and tail
+    "body_depth_sl": ("float", 0.04, 0.25),
+    "body_width_sl": ("float", 0.04, 0.25),
+    "dorsal_share": ("float", 0.25, 0.80),
+    "side_level": ("float", 0.20, 0.80),
+    "section_exponent_top": ("float", 1.5, 5.0),
+    "section_exponent_belly": ("float", 1.5, 8.0),
+    "head_taper_sl": ("float", 0.03, 0.40),  # from the snout back to the full depth
+    "tail_taper_sl": ("float", 0.03, 0.60),  # from the tail base forward to the full depth
+    "peduncle_share": ("float", 0.05, 1.0),
+    "snout_share": ("float", 0.0, 1.0),
+    "snout_curve": ("float", 0.5, 3.0),
+    "width_peduncle": ("float", 0.05, 1.0),
+    "width_snout": ("float", 0.0, 1.0),
+    "head_length_sl": ("float", 0.05, 0.40),
+    "nose_cap_sl": ("float", 0.01, 0.25),
+    "tail_cap_sl": ("float", 0.005, 0.08),
+    "ring_end_density": ("float", 0.0, 1.0),  # 0: evenly spaced rings, 1: cosine spacing
+    "body_ring_count": ("int", 8, 64),
+    "body_ring_segments": ("int", 8, 32),
+}
+_FORKED_CAUDAL: dict[str, Spec] = {
     "caudal_length_sl": ("float", 0.15, 0.45),
     "caudal_fork_depth_sl": ("float", 0.0, 0.20),
     "caudal_spread_sl": ("float", 0.05, 0.40),
     "caudal_lobe_curve": ("float", 0.5, 3.0),
     "caudal_columns": ("int", 4, 16),
     "caudal_rows": ("int", 2, 8),
+}
+_FAN_CAUDAL: dict[str, Spec] = {
+    # a broad delta or fan tail (guppy): narrow root, wide straight or rounded trailing edge
+    "caudal_length_sl": ("float", 0.20, 1.00),
+    "caudal_spread_sl": ("float", 0.05, 0.50),  # half the span at the trailing edge
+    "caudal_root_share": ("float", 0.15, 0.50),  # root half-height, share of the root depth
+    "caudal_flare": ("float", 0.5, 2.5),  # widening along the fin (1: straight delta)
+    "caudal_corner_pull": ("float", -0.3, 0.6),  # corners shorter (+) or longer (-)
+    "caudal_edge_curve": ("float", 0.5, 4.0),
+    "caudal_tilt_sl": ("float", -0.20, 0.20),  # lift of the trailing edge centre
+    "caudal_columns": ("int", 4, 24),
+    "caudal_rows": ("int", 2, 12),
+}
+_FLOWING_CAUDAL: dict[str, Spec] = {
+    # a long, soft, drooping veil (betta): the fan plus sag, lateral folds and a wavy edge
+    **_FAN_CAUDAL,
+    "caudal_length_sl": ("float", 0.30, 1.10),
+    "caudal_spread_sl": ("float", 0.10, 0.60),
+    "caudal_droop_sl": ("float", 0.0, 0.40),
+    "caudal_fold_sl": ("float", 0.0, 0.05),
+    "caudal_folds": ("int", 0, 8),
+    "caudal_scallop_sl": ("float", 0.0, 0.08),
+    "caudal_scallops": ("int", 0, 12),
+}
+_SWEPT_MEDIAN: dict[str, Spec] = {
     # dorsal fin (tip height is its reach above the highest point of the body)
     "dorsal_front_sl": ("float", 0.15, 0.80),
     "dorsal_back_sl": ("float", 0.20, 0.98),
@@ -171,107 +369,235 @@ SCHEMA: dict[str, Spec] = {
     "anal_edge_sag": ("float", 0.0, 0.40),
     "anal_columns": ("int", 3, 12),
     "anal_rows": ("int", 2, 8),
-    # adipose fin (height 0: none)
-    "adipose_front_sl": ("float", 0.5, 0.95),
-    "adipose_back_sl": ("float", 0.55, 0.98),
-    "adipose_height_sl": ("float", 0.0, 0.10),
-    # pectoral fins
-    "pectoral_length_sl": ("float", 0.08, 0.30),
-    "pectoral_angle": ("float", -1.4, 0.5),
-    "pectoral_behind_head_sl": ("float", 0.0, 0.10),
-    "pectoral_spread": ("float", 0.0, 1.5),
-    "pectoral_droop": ("float", -1.0, 0.5),
-    "pectoral_width": ("float", 0.5, 2.0),
-    # pelvic fins (angelfish: long filaments)
-    "pelvic_from_snout_sl": ("float", 0.20, 0.70),
-    "pelvic_length_sl": ("float", 0.03, 0.70),
-    "pelvic_root_width_sl": ("float", 0.005, 0.10),
-    "pelvic_tip_width_sl": ("float", 0.002, 0.08),
-    "pelvic_x_sl": ("float", 0.005, 0.08),
-    "pelvic_down_deg": ("float", 0.0, 90.0),
-    "pelvic_out_deg": ("float", 0.0, 60.0),
-    "pelvic_curl_sl": ("float", 0.0, 0.20),
-    "pelvic_rows": ("int", 2, 12),
-    # barbels (corydoras: two pairs at the chin, each a thin double-sided strip)
-    "barbel_pairs": ("int", 0, 2),
-    "barbel_length_sl": ("float", 0.03, 0.12),
-    "barbel_from_snout_sl": ("float", 0.0, 0.12),
-    "barbel_x_sl": ("floats", 2, 2, 0.005, 0.08),
-    "barbel_root_width_sl": ("float", 0.004, 0.03),
-    "barbel_down_deg": ("float", 0.0, 90.0),
-    "barbel_out_deg": ("float", 0.0, 80.0),
-    # variant tint: keep the R region out of the alpha body region
-    "tint_excludes_pattern_r": ("bool",),
-}
-PATTERN_SCHEMAS: dict[str, dict[str, Spec]] = {
-    # neon tetra: blue-green stripe (R) above the red lower half in the rear half only (G)
-    "neon_stripe": {
-        "stripe_from_sl": ("float", 0.0, 0.5),
-        "stripe_to_sl": ("float", 0.5, 1.0),
-        "stripe_width_sl": ("float", 0.03, 0.20),
-        "stripe_back_margin": ("float", 0.0, 0.5),
-        "red_from_sl": ("float", 0.2, 0.9),
-        "red_top_share": ("float", 0.2, 0.7),
-        "red_slant_sl": ("float", 0.0, 0.2),
-    },
-    # angelfish: dark vertical bars (R), continued into the dorsal and anal fin
-    "vertical_bars": {
-        "bar_centres_sl": ("floats", 1, 5, 0.0, 1.0),
-        "bar_width_sl": ("float", 0.03, 0.15),
-        "bar_slant": ("float", -0.5, 0.5),
-        "bars_on_fins": ("bool",),
-    },
-    # corydoras: metallic flank patch (R) and the head patch on the gill cover (G)
-    "flank_patch": {
-        "patch_from_sl": ("float", 0.1, 0.6),
-        "patch_to_sl": ("float", 0.5, 1.0),
-        "patch_centre_share": ("float", 0.1, 0.9),
-        "patch_half_share": ("float", 0.05, 0.5),
-        "head_patch_centre_sl": ("float", 0.05, 0.4),
-        "head_patch_radius_sl": ("float", 0.02, 0.2),
-        "head_patch_share": ("float", 0.1, 0.9),
-        "head_patch_half_share": ("float", 0.05, 0.5),
-    },
 }
 
 
-def _check_value(key: str, spec: Spec, value: object) -> object:
-    kind = spec[0]
-    if kind == "bool":
-        if not isinstance(value, bool):
-            raise GeneratorError(f"parameter {key}: must be true or false, got {value!r}")
-        return value
-    if kind == "floats":
-        _, count_low, count_high, low, high = spec
-        if not isinstance(value, list) or not count_low <= len(value) <= count_high:
-            raise GeneratorError(
-                f"parameter {key}: must be a list of {count_low} to {count_high} numbers"
+def _flowing_fin(fin: str) -> dict[str, Spec]:
+    """A long soft median fin whose trailing tip streams behind its base (betta, guppy)."""
+    return {
+        f"{fin}_front_sl": ("float", 0.10, 0.95),
+        f"{fin}_back_sl": ("float", 0.20, 1.00),
+        f"{fin}_reach_sl": ("float", 0.01, 0.80),  # height above the local outline at the front
+        f"{fin}_rake_sl": ("float", 0.0, 0.40),  # the front tip leans back by this much
+        f"{fin}_rear_reach_sl": ("float", 0.0, 0.80),  # height of the trailing tip
+        f"{fin}_trail_sl": ("float", 0.0, 0.80),  # the trailing tip streams behind the base end
+        f"{fin}_fullness": ("float", -0.30, 0.60),  # outward bulge of the free edge
+        f"{fin}_fold_sl": ("float", 0.0, 0.04),
+        f"{fin}_folds": ("int", 0, 8),
+        f"{fin}_columns": ("int", 3, 24),
+        f"{fin}_rows": ("int", 2, 12),
+    }
+
+
+KIND_SCHEMAS: dict[str, dict[str, dict[str, Spec]]] = {
+    "body": {"loft": _LOFT_BODY, "disc": _DISC_BODY, "eel": _EEL_BODY},
+    "caudal": {"forked": _FORKED_CAUDAL, "fan": _FAN_CAUDAL, "flowing": _FLOWING_CAUDAL},
+    "median": {
+        "swept": _SWEPT_MEDIAN,
+        "flowing": {**_flowing_fin("dorsal"), **_flowing_fin("anal")},
+    },
+    "pattern": {
+        # neon tetra: blue-green stripe (R) above the red lower half in the rear half only (G)
+        "neon_stripe": {
+            "stripe_from_sl": ("float", 0.0, 0.5),
+            "stripe_to_sl": ("float", 0.5, 1.0),
+            "stripe_width_sl": ("float", 0.03, 0.20),
+            "stripe_back_margin": ("float", 0.0, 0.5),
+            "red_from_sl": ("float", 0.2, 0.9),
+            "red_top_share": ("float", 0.2, 0.7),
+            "red_slant_sl": ("float", 0.0, 0.2),
+        },
+        # angelfish, discus: dark vertical bars (R), optionally continued into dorsal and anal
+        "vertical_bars": {
+            "bar_centres_sl": ("floats", 1, 9, 0.0, 1.0),
+            "bar_width_sl": ("float", 0.03, 0.15),
+            "bar_slant": ("float", -0.5, 0.5),
+            "bars_on_fins": ("bool",),
+        },
+        # corydoras: metallic flank patch (R) and the head patch on the gill cover (G)
+        "flank_patch": {
+            "patch_from_sl": ("float", 0.1, 0.6),
+            "patch_to_sl": ("float", 0.5, 1.0),
+            "patch_centre_share": ("float", 0.1, 0.9),
+            "patch_half_share": ("float", 0.05, 0.5),
+            "head_patch_centre_sl": ("float", 0.05, 0.4),
+            "head_patch_radius_sl": ("float", 0.02, 0.2),
+            "head_patch_share": ("float", 0.1, 0.9),
+            "head_patch_half_share": ("float", 0.05, 0.5),
+        },
+        # kuhli loach: evenly spaced dark saddles (R) over the back and down the flanks
+        "bands": {
+            "band_count": ("int", 3, 20),
+            "band_from_sl": ("float", 0.0, 0.5),
+            "band_to_sl": ("float", 0.5, 1.0),
+            "band_width_share": ("float", 0.15, 0.90),  # band width, share of the spacing
+            "band_down_share": ("float", 0.20, 1.0),  # reach down the flank, share of the depth
+            "band_slant": ("float", -0.5, 0.5),
+            "head_cap_sl": ("float", 0.0, 0.25),  # dark cap on the head top (0: none)
+            "bands_on_fins": ("bool",),
+        },
+    },
+}
+# Key order of a parameter file; the groups with a kind are body, caudal, median and pattern.
+FILE_KEYS = (
+    "atlas_row",
+    "tint_excludes_pattern_r",
+    "body",
+    "eye",
+    "caudal",
+    "median",
+    "adipose",
+    "pectoral",
+    "pelvic",
+    "barbel",
+    "pattern",
+)
+
+
+def _check_flat_keys_are_unique() -> None:
+    """Every group flattens into one dictionary, so no key may appear in two groups."""
+    owner: dict[str, str] = {key: "top" for key in TOP_SCHEMA}
+    groups = {name: [schema] for name, schema in SHARED_SCHEMAS.items()}
+    groups.update({name: list(kinds.values()) for name, kinds in KIND_SCHEMAS.items()})
+    for group, schemas in groups.items():
+        for key in sorted({key for schema in schemas for key in schema}):
+            if owner.setdefault(key, group) != group:
+                raise RuntimeError(f"schema key {key} is in {owner[key]} and in {group}")
+    if set(FILE_KEYS) != set(TOP_SCHEMA) | set(SHARED_SCHEMAS) | set(KIND_SCHEMAS):
+        raise RuntimeError("FILE_KEYS does not match the schema groups")
+
+
+_check_flat_keys_are_unique()
+
+
+class _Loader:
+    """Validation of one parameter file; every message names the file and the dotted key path."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def fail(self, text: str) -> GeneratorError:
+        return GeneratorError(f"{self.path}: {text}")
+
+    def value(self, key: str, spec: Spec, value: object) -> object:
+        kind = spec[0]
+        if kind == "bool":
+            if not isinstance(value, bool):
+                raise self.fail(f"parameter {key}: must be true or false, got {value!r}")
+            return value
+        if kind == "floats":
+            _, count_low, count_high, low, high = spec
+            if not isinstance(value, list) or not count_low <= len(value) <= count_high:
+                raise self.fail(
+                    f"parameter {key}: must be a list of {count_low} to {count_high} numbers"
+                )
+            return [self.value(f"{key}[{i}]", ("float", low, high), v) for i, v in enumerate(value)]
+        low, high = spec[1], spec[2]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise self.fail(f"parameter {key}: must be a number, got {value!r}")
+        if kind == "int" and not isinstance(value, int):
+            raise self.fail(f"parameter {key}: must be an integer, got {value!r}")
+        if not low <= value <= high:
+            raise self.fail(f"parameter {key}: {value!r} is outside {low} .. {high}")
+        return value if kind == "int" else float(value)
+
+    def table(self, prefix: str, label: str, data: dict, schema: dict[str, Spec]) -> dict:
+        """Check the keys of one object against ``schema``; ``prefix`` is its dotted path."""
+        unknown = sorted(set(data) - set(schema))
+        if unknown:
+            names = ", ".join(prefix + key for key in unknown)
+            raise self.fail(f"unknown key {names}; allowed keys of {label}: {', '.join(schema)}")
+        missing = [prefix + key for key in schema if key not in data]
+        if missing:
+            raise self.fail(f"missing key {', '.join(missing)}")
+        return {key: self.value(prefix + key, schema[key], data[key]) for key in schema}
+
+    def group(self, name: str, data: object) -> tuple[str | None, dict]:
+        """One group object; the groups with a kind pick their schema by ``kind``."""
+        kinds = KIND_SCHEMAS.get(name)
+        allowed = f"; allowed kinds: {', '.join(kinds)}" if kinds else ""
+        if not isinstance(data, dict):
+            raise self.fail(f"key {name} must be an object{allowed}")
+        if kinds is None:
+            return None, self.table(f"{name}.", name, data, SHARED_SCHEMAS[name])
+        rest = dict(data)
+        if "kind" not in rest:
+            raise self.fail(f"missing key {name}.kind{allowed}")
+        kind = rest.pop("kind")
+        if not isinstance(kind, str) or kind not in kinds:
+            raise self.fail(f"{name}.kind: {kind!r} is unknown{allowed}")
+        return kind, self.table(f"{name}.", f"{name} (kind {kind})", rest, kinds[kind])
+
+    def load(self, data: dict) -> dict:
+        unknown = sorted(set(data) - set(FILE_KEYS))
+        if unknown:
+            raise self.fail(
+                f"unknown key {', '.join(unknown)}; "
+                f"allowed keys of the file: {', '.join(FILE_KEYS)}"
             )
-        return [_check_value(f"{key}[{i}]", ("float", low, high), v) for i, v in enumerate(value)]
-    low, high = spec[1], spec[2]
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise GeneratorError(f"parameter {key}: must be a number, got {value!r}")
-    if kind == "int" and not isinstance(value, int):
-        raise GeneratorError(f"parameter {key}: must be an integer, got {value!r}")
-    if not low <= value <= high:
-        raise GeneratorError(f"parameter {key}: {value!r} is outside {low} .. {high}")
-    return value if kind == "int" else float(value)
+        missing = [key for key in FILE_KEYS if key not in data]
+        if missing:
+            raise self.fail(f"missing key {', '.join(missing)}")
+        params: dict = {key: self.value(key, TOP_SCHEMA[key], data[key]) for key in TOP_SCHEMA}
+        for name in FILE_KEYS:
+            if name in TOP_SCHEMA:
+                continue
+            kind, values = self.group(name, data[name])
+            if name == "pattern":
+                params["pattern"] = {**values, "kind": kind}
+                continue
+            params.update(values)
+            if kind is not None:
+                params[f"{name}_kind"] = kind
+        self.cross_checks(params)
+        return params
 
-
-def _check_table(label: str, data: dict, schema: dict[str, Spec]) -> dict:
-    unknown = sorted(set(data) - set(schema))
-    if unknown:
-        raise GeneratorError(
-            f"{label}: unknown key(s) {', '.join(unknown)}; allowed: {', '.join(schema)}"
-        )
-    missing = [key for key in schema if key not in data]
-    if missing:
-        raise GeneratorError(f"{label}: missing key(s) {', '.join(missing)}")
-    return {key: _check_value(key, schema[key], data[key]) for key in schema}
+    def cross_checks(self, params: dict) -> None:
+        if params["body_ring_segments"] % 2:
+            raise self.fail("parameter body.body_ring_segments: must be even (mirrored flanks)")
+        if params["body_kind"] == "loft":
+            for outline in ("top", "belly", "width"):
+                if not (
+                    params[f"{outline}_rise_from"]
+                    < params[f"{outline}_peak_from"]
+                    <= params[f"{outline}_peak_to"]
+                ):
+                    raise self.fail(
+                        f"parameter body.{outline}_rise_from < body.{outline}_peak_from <= "
+                        f"body.{outline}_peak_to does not hold"
+                    )
+        for fin in ("dorsal", "anal"):
+            if params[f"{fin}_front_sl"] >= params[f"{fin}_back_sl"]:
+                raise self.fail(
+                    f"parameter median.{fin}_front_sl: must be below median.{fin}_back_sl"
+                )
+        if params["adipose_front_sl"] >= params["adipose_back_sl"]:
+            raise self.fail(
+                "parameter adipose.adipose_front_sl: must be below adipose.adipose_back_sl"
+            )
+        if params["caudal_kind"] == "forked" and (
+            params["caudal_fork_depth_sl"] >= params["caudal_length_sl"]
+        ):
+            raise self.fail(
+                "parameter caudal.caudal_fork_depth_sl: must be below caudal.caudal_length_sl"
+            )
+        if not params["eye_iris_ring"] and params["eye_pupil_of_eye"] != 1.0:
+            raise self.fail("parameter eye.eye_pupil_of_eye: must be 1.0 without an iris ring")
+        if params["eye_dot_offset"] + params["eye_dot_of_eye"] > params["eye_pupil_of_eye"]:
+            raise self.fail("parameter eye.eye_dot_offset: the dot must sit inside the pupil")
+        if params["barbel_pairs"] > len(params["barbel_x_sl"]):
+            raise self.fail("parameter barbel.barbel_x_sl: needs one value per barbel pair")
+        pattern = params["pattern"]
+        if pattern["kind"] == "bands" and pattern["band_from_sl"] >= pattern["band_to_sl"]:
+            raise self.fail("parameter pattern.band_from_sl: must be below pattern.band_to_sl")
 
 
 def load_species_params(path: Path) -> dict:
-    """Read and validate a species parameter file before any Blender work happens."""
+    """Read and validate a species parameter file before any Blender work happens.
+
+    Returns one flat dictionary: the keys of every group, ``<group>_kind`` for body, caudal and
+    median, and ``pattern`` as its own dictionary with its ``kind`` (the form the builders read).
+    """
     if not path.is_file():
         raise GeneratorError(f"parameter file not found: {path}")
     try:
@@ -280,41 +606,11 @@ def load_species_params(path: Path) -> dict:
         )
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise GeneratorError(f"parameter file is not valid JSON: {path}: {error}") from error
+    except GeneratorError as error:
+        raise GeneratorError(f"{path}: {error}") from error
     if not isinstance(data, dict):
         raise GeneratorError(f"parameter file must hold a JSON object: {path}")
-    pattern = data.pop("pattern", None)
-    params = _check_table("parameter file", data, SCHEMA)
-    if not isinstance(pattern, dict):
-        raise GeneratorError("parameter file: key 'pattern' must be an object with a 'kind'")
-    kind = pattern.pop("kind", None)
-    if kind not in PATTERN_SCHEMAS:
-        raise GeneratorError(
-            f"parameter pattern.kind: {kind!r} is unknown; allowed: {', '.join(PATTERN_SCHEMAS)}"
-        )
-    params["pattern"] = _check_table(f"parameter pattern ({kind})", pattern, PATTERN_SCHEMAS[kind])
-    params["pattern"]["kind"] = kind
-    if params["body_ring_segments"] % 2:
-        raise GeneratorError("parameter body_ring_segments: must be even (mirrored flanks)")
-    for outline in ("top", "belly", "width"):
-        if not (
-            params[f"{outline}_rise_from"]
-            < params[f"{outline}_peak_from"]
-            <= params[f"{outline}_peak_to"]
-        ):
-            raise GeneratorError(
-                f"parameter {outline}_rise_from < {outline}_peak_from <= {outline}_peak_to "
-                "does not hold"
-            )
-    for fin in ("dorsal", "anal", "adipose"):
-        if params[f"{fin}_front_sl"] >= params[f"{fin}_back_sl"]:
-            raise GeneratorError(f"parameter {fin}_front_sl: must be below {fin}_back_sl")
-    if params["caudal_fork_depth_sl"] >= params["caudal_length_sl"]:
-        raise GeneratorError("parameter caudal_fork_depth_sl: must be below caudal_length_sl")
-    if not params["eye_iris_ring"] and params["eye_pupil_of_eye"] != 1.0:
-        raise GeneratorError("parameter eye_pupil_of_eye: must be 1.0 without an iris ring")
-    if params["eye_dot_offset"] + params["eye_dot_of_eye"] > params["eye_pupil_of_eye"]:
-        raise GeneratorError("parameter eye_dot_offset: the dot must sit inside the pupil")
-    return params
+    return _Loader(path).load(data)
 
 
 # --- body ---
@@ -460,8 +756,11 @@ class Built:
     def tag(self, part: str) -> None:
         self.parts.extend([part] * (len(self.data.faces) - len(self.parts)))
 
-    def cell(self, column: int) -> tuple[int, int]:
-        return (column, int(self.params["atlas_row"]))
+    def cell(self, column: int) -> Cell:
+        row = int(self.params["atlas_row"])
+        if row >= LEGACY_ROWS:
+            return SubCell(row - LEGACY_ROWS, column)
+        return (column, row)
 
     def frame_top(self, s_snout: float) -> float:
         return self.body.top(1.0 - s_snout) - self.offset[1]
@@ -470,7 +769,7 @@ class Built:
         return self.body.bottom(1.0 - s_snout) - self.offset[1]
 
 
-def _body_cell(built: Built, j: int) -> tuple[int, int]:
+def _body_cell(built: Built, j: int) -> Cell:
     body = built.body
     mid = math.sin(body.phi(j) - math.pi / body.segments)
     if mid >= BACK_FROM:
@@ -582,11 +881,14 @@ def build_eye(built: Built, side: int) -> None:
     built.tag("eye_right" if side == 1 else "eye_left")
 
 
-def _fin_grid(built: Built, part: str, grid: list[list[Vec]], normal: Vec) -> None:
+def _fin_grid(
+    built: Built, part: str, grid: list[list[Vec]], normal: Vec, box: str | None = None
+) -> None:
+    """A fin sheet tagged ``part``; its UV0 island is ``FIN_UV_BOXES[box or part]``."""
     data = built.data
     rows = len(grid)
     columns = len(grid[0])
-    u0, v0, u1, v1 = FIN_UV_BOXES[part]
+    u0, v0, u1, v1 = FIN_UV_BOXES[box or part]
     indices = [[data.vertex(q) for q in row] for row in grid]
 
     def uv(r: int, c: int) -> tuple[float, float]:
@@ -808,15 +1110,30 @@ def build_barbels(built: Built) -> None:
 
 
 def build_species(params: dict) -> Built:
-    built = Built(SpeciesBody(params), params)
+    """Build a species from its flat parameters; the kinds pick the body class and fin builders."""
+    import fish_kinds  # noqa: PLC0415 (fish_kinds imports this module)
+
+    bodies: dict[str, Callable[[dict], SpeciesBody]] = {
+        "loft": SpeciesBody,
+        **fish_kinds.BODY_CLASSES,
+    }
+    caudals: dict[str, Callable[[Built], None]] = {
+        "forked": build_caudal,
+        **fish_kinds.CAUDAL_BUILDERS,
+    }
+    medians: dict[str, Callable[[Built, str], None]] = {
+        "swept": build_median,
+        **fish_kinds.MEDIAN_BUILDERS,
+    }
+    built = Built(bodies[params["body_kind"]](params), params)
     build_body(built)
     build_eye(built, 1)
     build_eye(built, -1)
     data = built.data
     body_vertex_count = len(data.vertices)
-    build_caudal(built)
-    build_median(built, "dorsal")
-    build_median(built, "anal")
+    caudals[params["caudal_kind"]](built)
+    medians[params["median_kind"]](built, "dorsal")
+    medians[params["median_kind"]](built, "anal")
     build_adipose(built)
     build_pectorals(built)
     build_pelvics(built)
@@ -853,10 +1170,16 @@ def png_bytes(width: int, height: int, channels: int, pixel: Callable[[int, int]
 
 
 def atlas_png() -> bytes:
+    """The shared atlas of ADR 0013 rule 13: the #34 grid with the slot sub-grid in cell (1, 3)."""
     size = base.ATLAS_GRID * base.ATLAS_CELL_PX
+    slot_x, slot_y = SLOT_ORIGIN
 
     def pixel(x: int, y: int) -> bytes:
         rgb = FISH_ATLAS_PALETTE[y // base.ATLAS_CELL_PX][x // base.ATLAS_CELL_PX]
+        if slot_x <= x < slot_x + base.ATLAS_CELL_PX and slot_y <= y < size:
+            sub_column = (x - slot_x) // SUB_PX
+            slot = 2 * ((y - slot_y) // SUB_PX) + sub_column // 4
+            rgb = SLOT_PALETTE[slot][sub_column % 4]
         return bytes(((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF))
 
     return png_bytes(size, size, 3, pixel)
@@ -1032,8 +1355,16 @@ def _eye_band(built: Built, gu: float, gv: float) -> int | None:
     return None
 
 
+def _region_for(built: Built) -> Callable[[str, Vec], tuple[float, float]]:
+    """The #179 pattern kinds come from fish_kinds; the #34 kinds keep ``_region_function``."""
+    import fish_kinds  # noqa: PLC0415 (fish_kinds imports this module)
+
+    new_kind = fish_kinds.REGION_FUNCTIONS.get(built.params["pattern"]["kind"])
+    return new_kind(built) if new_kind else _region_function(built)
+
+
 def mask_png(built: Built) -> bytes:
-    region = _region_function(built)
+    region = _region_for(built)
     sums, counts, kinds = _paint_triangles(built, region)
     size = MASK_SIZE
     values = [
