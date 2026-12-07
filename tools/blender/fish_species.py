@@ -96,7 +96,8 @@ SPARE = 0x3A3F47  # the old colour of cell (1, 3)
 # and kuhli loach (atlas rows 3..6), slots 4..11 the species of #180 and #181 (rows 7..14),
 # slots 12..15 spare.
 # The flank of a species is its colour variant 0 (issue #179, Realism notes); back, belly and fin
-# are darker, lighter and fin shades of it.
+# are darker, lighter and fin shades of it (back about 0.78 x the flank, belly 0.3 to 0.4 of the
+# way to white).
 SLOT_PALETTE: tuple[tuple[int, int, int, int], ...] = (
     # guppy (variant 0 silver-grey #B5BCB0): grey-olive back, silver-grey flank, pale belly,
     # clear pale grey fin (the tail colour is mask R)
@@ -104,7 +105,13 @@ SLOT_PALETTE: tuple[tuple[int, int, int, int], ...] = (
     # betta (variant 0 deep red #B3262E): dark red back, deep red flank, lighter red belly,
     # deep red fin
     (0x8A1A22, 0xB3262E, 0xC4444A, 0xA8222C),
-    *((PLACEHOLDER,) * 4 for _ in range(10)),
+    # discus (variant 0 brown-orange wild form #B07A45): darker brown back, brown-orange flank,
+    # lighter tan belly, brown fin (the dark bars are mask R, outside the tint)
+    (0x895F36, 0xB07A45, 0xC8A27D, 0xA2703F),
+    # kuhli loach (variant 0 salmon pink #D9916F): darker salmon back, salmon pink flank, pale
+    # belly, pale near-opaque fin (the dark bands and head cap are mask R, outside the tint)
+    (0xA97157, 0xD9916F, 0xE8BDA9, 0xE1A78C),
+    *((PLACEHOLDER,) * 4 for _ in range(8)),
     *((SPARE,) * 4 for _ in range(SLOT_COUNT - 12)),
 )
 
@@ -334,8 +341,9 @@ _FORKED_CAUDAL: dict[str, Spec] = {
     "caudal_rows": ("int", 2, 8),
 }
 _FAN_CAUDAL: dict[str, Spec] = {
-    # a broad delta or fan tail (guppy): narrow root, wide straight or rounded trailing edge
-    "caudal_length_sl": ("float", 0.20, 1.00),
+    # a broad delta or fan tail (guppy), down to a short rounded fin (discus) or the thin fin
+    # fold of the kuhli loach: narrow root, wide straight or rounded trailing edge
+    "caudal_length_sl": ("float", 0.03, 1.00),
     "caudal_spread_sl": ("float", 0.05, 0.50),  # half the span at the trailing edge
     "caudal_root_share": ("float", 0.15, 0.50),  # root half-height, share of the root depth
     "caudal_flare": ("float", 0.5, 2.5),  # widening along the fin (1: straight delta)
@@ -383,7 +391,8 @@ _SWEPT_MEDIAN: dict[str, Spec] = {
 
 
 def _flowing_fin(fin: str) -> dict[str, Spec]:
-    """A long soft median fin whose trailing tip streams behind its base (betta, guppy)."""
+    """A long soft median fin whose trailing tip streams behind its base (betta, guppy), or a low
+    fringe that follows the body outline (discus)."""
     return {
         f"{fin}_front_sl": ("float", 0.10, 0.95),
         f"{fin}_back_sl": ("float", 0.20, 1.00),
@@ -392,6 +401,9 @@ def _flowing_fin(fin: str) -> dict[str, Spec]:
         f"{fin}_rear_reach_sl": ("float", 0.0, 0.80),  # height of the trailing tip
         f"{fin}_trail_sl": ("float", 0.0, 0.80),  # the trailing tip streams behind the base end
         f"{fin}_fullness": ("float", -0.30, 0.60),  # outward bulge of the free edge
+        # 0: the free edge is the curve above; 1: it follows the body outline at the reach heights
+        # (the low fringe of the discus along its round back and belly)
+        f"{fin}_follow": ("float", 0.0, 1.0),
         f"{fin}_fold_sl": ("float", 0.0, 0.04),
         f"{fin}_folds": ("int", 0, 8),
         f"{fin}_columns": ("int", 3, 24),

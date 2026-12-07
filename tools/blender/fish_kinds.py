@@ -10,11 +10,13 @@ dispatch on the ``kind`` of a parameter group; the #34 kinds (``loft`` body, ``f
   superellipse around its deepest point, behind a short straight peduncle.
 - ``eel`` body (kuhli loach): a long, slender, nearly round body, a plateau with a tapered head
   and tail, with evenly spaced rings (``ring_end_density`` blends towards cosine spacing).
-- ``fan`` caudal (guppy): a broad delta or fan tail from a narrow root to a wide trailing edge,
-  with an optional tail pattern in mask R (``caudal_pattern_share``, ``with_tail_pattern``).
+- ``fan`` caudal (guppy, discus, kuhli loach): a broad delta or fan tail from a narrow root to a
+  wide trailing edge, down to a short rounded fin or fin fold, with an optional tail pattern in
+  mask R (``caudal_pattern_share``, ``with_tail_pattern``).
 - ``flowing`` caudal (betta): the fan plus a downward sag, soft lateral folds and a wavy edge.
-- ``flowing`` median fins (betta, guppy): long dorsal and anal fins whose free edge is a curve
-  from a raked front tip to a trailing tip that may stream behind the base.
+- ``flowing`` median fins (betta, guppy, discus): long dorsal and anal fins whose free edge is a
+  curve from a raked front tip to a trailing tip that may stream behind the base, or (``follow``)
+  a low fringe along a round body outline.
 - ``bands`` pattern (kuhli loach): evenly spaced dark saddles (mask R) over the back and down the
   flanks, plus an optional dark head cap.
 
@@ -172,7 +174,10 @@ def build_flowing_median(built: fs.Built, fin: str) -> None:
 
     The free edge runs from the front tip (``reach_sl`` beyond the outline at the front end of the
     base, leaning back by ``rake_sl``) to the trailing tip (``rear_reach_sl`` beyond the outline at
-    the back end of the base, ``trail_sl`` behind it); ``fullness`` bulges it outward.
+    the back end of the base, ``trail_sl`` behind it); ``fullness`` bulges it outward. ``follow``
+    adds the rise of the body outline over the straight line between the two base ends (at the
+    ``z`` of the edge point), so at 1 the edge runs at the reach heights along a round outline
+    (the discus fringe); at 0 it adds exactly 0.0 and the edge is the plain curve.
     """
     body = built.body
     p = built.params
@@ -191,6 +196,9 @@ def build_flowing_median(built: fs.Built, fin: str) -> None:
     trail = (outline(z_back) + sign * rear_reach, z_back - p[f"{fin}_trail_sl"])
     bulge = sign * p[f"{fin}_fullness"] * max(reach, rear_reach)
     control = (0.5 * (tip[0] + trail[0]) + bulge, 0.5 * (tip[1] + trail[1]))
+    follow = p[f"{fin}_follow"]
+    base_front = outline(z_front)
+    base_back = outline(z_back)
     fold = p[f"{fin}_fold_sl"]
     folds = int(p[f"{fin}_folds"])
     rows = int(p[f"{fin}_rows"])
@@ -208,6 +216,9 @@ def build_flowing_median(built: fs.Built, fin: str) -> None:
                 a * tip[0] + b * control[0] + d * trail[0],
                 a * tip[1] + b * control[1] + d * trail[1],
             )
+            if follow > 0.0:
+                chord = base_front + t * (base_back - base_front)
+                edge = (edge[0] + follow * (outline(edge[1]) - chord), edge[1])
             x = fold * math.sin(2.0 * math.pi * folds * t) * lift**1.5
             row.append(
                 (
