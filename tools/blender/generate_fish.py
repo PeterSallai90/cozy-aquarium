@@ -4,21 +4,25 @@ Usage (the arguments after ``--`` belong to this script):
 
     blender --background --python tools/blender/generate_fish.py -- --params <file> --out <path>
     blender --background --python tools/blender/generate_fish.py -- --species <id> [--out <path>]
+    blender --background --python tools/blender/generate_fish.py -- --all [--out-dir <folder>]
 
 - ``--params``: parameter JSON (default ``tools/blender/params/proof_fish.json``, or
   ``tools/blender/params/<id>.json`` with ``--species``).
 - ``--out``: the ``.glb`` to write (default ``game/assets/fish/proof_fish.glb``, or
   ``game/assets/fish/<id>.glb`` with ``--species``). The proof palette atlas is written next to it
   as ``proof_palette_atlas.png``.
-- ``--species <id>`` (#34; ids ``neon_tetra``, ``angelfish``, ``bronze_corydoras``) builds the
-  species from its parameter file (schema in ``fish_species.py``) and writes ``<id>.glb``, the
-  mask ``<id>_mask.png`` and the shared ``fish_palette_atlas.png`` into the folder of ``--out``,
-  swapped in as one set. The proof path never loads ``fish_species.py``, so its outputs stay
-  byte-identical.
+- ``--species <id>`` (#34, #179; ids in ``fish_species.SPECIES_IDS``) builds the species from its
+  parameter file (grouped schema and kinds in ``fish_species.py``, new kinds in ``fish_kinds.py``)
+  and writes ``<id>.glb``, the mask ``<id>_mask.png`` and the shared ``fish_palette_atlas.png``
+  into the folder of ``--out``, swapped in as one set. The proof path never loads
+  ``fish_species.py``, so its outputs stay byte-identical.
+- ``--all`` (#179) builds every species of ``fish_species.SPECIES_IDS`` that has a parameter file
+  (an id without one is named and skipped). It validates every file first (unique ``atlas_row``
+  included), builds every species, then writes each ``<id>.glb`` and ``<id>_mask.png`` and the
+  atlas once into ``--out-dir`` (default ``game/assets/fish``, created when missing), swapped in
+  as one set. ``--all`` together with ``--species``, ``--params`` or ``--out`` is an error.
 - Running without arguments regenerates the committed proof files. Defaults are resolved from the
   location of this script, so the working directory does not matter.
-- #40 extends this script with ``--all`` and the other species and keeps ``--params`` and
-  ``--out``.
 
 Conventions (docs/art-style.md, "Generator conventions"):
 
@@ -648,7 +652,16 @@ def cell_uv(cell: tuple[int, int]) -> tuple[float, float]:
 # --- Blender ---
 
 
-def build_object(data: MeshData, name: str = OBJECT_NAME):  # noqa: ANN201 (bpy types)
+def build_object(  # noqa: ANN201 (bpy types)
+    data: MeshData,
+    name: str = OBJECT_NAME,
+    uv_of_cell: Callable[[tuple[int, int]], tuple[float, float]] = cell_uv,
+):
+    """The Blender object of ``data``; ``uv_of_cell`` maps a face cell to its UV1 point.
+
+    The proof fish uses ``cell_uv``; the species pass ``fish_species.species_cell_uv``, which also
+    knows the 2 x 2 px sub-cells of ADR 0013 rule 13 and gives the same floats for the #34 cells.
+    """
     import bmesh  # noqa: PLC0415 (only inside Blender)
     import bpy  # noqa: PLC0415
 
@@ -666,7 +679,7 @@ def build_object(data: MeshData, name: str = OBJECT_NAME):  # noqa: ANN201 (bpy 
         face = bm.faces.new([verts[i] for i in corners])
         face.material_index = material
         face.smooth = True
-        atlas = cell_uv(cell)
+        atlas = uv_of_cell(cell)
         alpha = 1.0 if material == 1 else 0.0
         for loop, uv in zip(face.loops, uvs, strict=True):
             loop[uv0].uv = uv
@@ -735,11 +748,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     script_args = argv[argv.index("--") + 1 :] if "--" in argv else []
     parser = argparse.ArgumentParser(
         prog="generate_fish.py",
-        description="Generate the proof fish (#21) or a species fish (#34) with its textures.",
+        description="Generate the proof fish (#21) or the species fish (#34, #179).",
     )
     parser.add_argument("--params", type=Path, default=None)
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--species", default=None)
+    parser.add_argument("--all", action="store_true", dest="all_species")
+    parser.add_argument("--out-dir", type=Path, default=None)
     return parser.parse_args(script_args)
 
 
@@ -873,22 +888,96 @@ def swap_in_set(moves: list[tuple[Path, Path]]) -> None:
                 backup.unlink()
 
 
-def run_species(args: argparse.Namespace) -> None:
-    """``--species <id>``: geometry, mask and atlas from fish_species.py, written as one set."""
+SPECIES_PARAMS_DIR = REPO_ROOT / "tools" / "blender" / "params"
+SPECIES_OUT_DIR = REPO_ROOT / "game" / "assets" / "fish"
+
+
+def _species_module():  # noqa: ANN202 (the fish_species module)
+    """Import fish_species (species mode only; the proof path never loads it)."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     # fish_species imports this module by name; under Blender it runs as __main__, so register it
     # first: one module object, one GeneratorError class for main() to catch.
     sys.modules.setdefault("generate_fish", sys.modules[__name__])
-    import fish_species  # noqa: PLC0415 (species mode only; the proof path never loads it)
+    import fish_species  # noqa: PLC0415
 
+    return fish_species
+
+
+def _write_species_set(
+    fish_species,  # noqa: ANN001 (module)
+    builds: list[tuple[str, object, bytes]],
+    folder: Path,
+    folder_option: str,
+    glb_of: Callable[[str], Path],
+) -> list[Path]:
+    """Export each ``(species, built, mask bytes)`` and the shared atlas into ``folder`` as one set.
+
+    Every file is written to a hidden temporary file first; the set is swapped in by
+    ``swap_in_set`` only after every export succeeded, so a failed run changes nothing. Each
+    species is exported from a fresh empty scene, so its ``.glb`` does not depend on the other
+    species of the run. Returns the final paths in the order of the set (per species the ``.glb``
+    and the mask, then the atlas).
+    """
+    import bpy  # noqa: PLC0415
+
+    atlas_final = folder / fish_species.ATLAS_NAME
+    tmp_atlas = folder / f".{atlas_final.stem}.tmp.png"
+    moves: list[tuple[Path, Path]] = []
+    glbs: list[Path] = []
+    masks: list[tuple[Path, bytes]] = []
+    for species, _built, mask_bytes in builds:
+        out = glb_of(species)
+        mask_final = folder / f"{species}{fish_species.MASK_SUFFIX}"
+        tmp_glb = folder / f".{out.stem}.tmp.glb"
+        tmp_mask = folder / f".{mask_final.stem}.tmp.png"
+        moves.append((tmp_glb, out))
+        moves.append((tmp_mask, mask_final))
+        glbs.append(tmp_glb)
+        masks.append((tmp_mask, mask_bytes))
+    moves.append((tmp_atlas, atlas_final))
+    try:
+        try:
+            tmp_atlas.write_bytes(fish_species.atlas_png())  # also the write probe for the folder
+            for tmp_mask, mask_bytes in masks:
+                tmp_mask.write_bytes(mask_bytes)
+        except OSError as error:
+            raise GeneratorError(
+                f"{folder_option} folder is not writable: {folder} ({error})"
+            ) from error
+        for (species, built, _mask), tmp_glb in zip(builds, glbs, strict=True):
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            obj = build_object(built.data, species, fish_species.species_cell_uv)
+            try:
+                export_glb(obj, tmp_glb)
+            except RuntimeError as error:
+                raise GeneratorError(f"glTF export failed: {error}") from error
+        for written, _final in moves:
+            magic = b"glTF" if written.suffix == ".glb" else b"\x89PNG"
+            if not written.is_file() or written.stat().st_size == 0:
+                raise GeneratorError(f"export wrote no file: {written}")
+            with written.open("rb") as handle:
+                if handle.read(4) != magic:
+                    raise GeneratorError(f"export wrote a broken file: {written}")
+        swap_in_set(moves)
+    finally:
+        for written, _final in moves:
+            _remove(written)
+    return [final for _written, final in moves]
+
+
+def run_species(args: argparse.Namespace) -> None:
+    """``--species <id>``: geometry, mask and atlas from fish_species.py, written as one set."""
+    if args.out_dir is not None:
+        raise GeneratorError("--out-dir works only with --all; use --out with --species")
+    fish_species = _species_module()
     species = str(args.species)
     if species not in fish_species.SPECIES_IDS:
         raise GeneratorError(
             f"unknown species id {species!r}; known: {', '.join(fish_species.SPECIES_IDS)}"
         )
-    params_path = args.params or REPO_ROOT / "tools" / "blender" / "params" / f"{species}.json"
+    params_path = args.params or SPECIES_PARAMS_DIR / f"{species}.json"
     params = fish_species.load_species_params(params_path.resolve())
-    out: Path = (args.out or REPO_ROOT / "game" / "assets" / "fish" / f"{species}.glb").resolve()
+    out: Path = (args.out or SPECIES_OUT_DIR / f"{species}.glb").resolve()
     if out.suffix.lower() != ".glb":
         raise GeneratorError(f"--out must name a .glb file: {out}")
     folder = out.parent
@@ -896,49 +985,80 @@ def run_species(args: argparse.Namespace) -> None:
         raise GeneratorError(f"--out folder does not exist: {folder}")
     built = fish_species.build_species(params)  # geometry errors surface before any write
     mask_bytes = fish_species.mask_png(built)
-    atlas_bytes = fish_species.atlas_png()
-
-    import bpy  # noqa: PLC0415
-
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    obj = build_object(built.data, species)
-
-    mask_final = folder / f"{species}{fish_species.MASK_SUFFIX}"
-    atlas_final = folder / fish_species.ATLAS_NAME
-    tmp_glb = folder / f".{out.stem}.tmp.glb"
-    tmp_mask = folder / f".{mask_final.stem}.tmp.png"
-    tmp_atlas = folder / f".{atlas_final.stem}.tmp.png"
-    try:
-        try:
-            tmp_atlas.write_bytes(atlas_bytes)  # also the write probe for the folder
-            tmp_mask.write_bytes(mask_bytes)
-        except OSError as error:
-            raise GeneratorError(f"--out folder is not writable: {folder} ({error})") from error
-        try:
-            export_glb(obj, tmp_glb)
-        except RuntimeError as error:
-            raise GeneratorError(f"glTF export failed: {error}") from error
-        checks = ((tmp_glb, b"glTF"), (tmp_mask, b"\x89PNG"), (tmp_atlas, b"\x89PNG"))
-        for written, magic in checks:
-            if not written.is_file() or written.stat().st_size == 0:
-                raise GeneratorError(f"export wrote no file: {written}")
-            with written.open("rb") as handle:
-                if handle.read(4) != magic:
-                    raise GeneratorError(f"export wrote a broken file: {written}")
-        swap_in_set([(tmp_glb, out), (tmp_mask, mask_final), (tmp_atlas, atlas_final)])
-    finally:
-        _remove(tmp_glb)
-        _remove(tmp_mask)
-        _remove(tmp_atlas)
+    written = _write_species_set(
+        fish_species, [(species, built, mask_bytes)], folder, "--out", lambda _name: out
+    )
     triangles = fish_species.triangle_count(built)
-    print(f"generate_fish: wrote {out} ({triangles} triangles), {mask_final} and {atlas_final}")
+    print(f"generate_fish: wrote {out} ({triangles} triangles), {written[1]} and {written[-1]}")
+
+
+def run_all(args: argparse.Namespace) -> None:
+    """``--all [--out-dir <folder>]``: every species that has a parameter file, as one set.
+
+    The species are the ids of ``fish_species.SPECIES_IDS`` whose ``tools/blender/params/<id>.json``
+    exists, in that order; an id without a file is named in the output and skipped. Every file is
+    validated first and the ``atlas_row`` values must be unique; then every species is built before
+    anything is written. The ``.glb`` and mask of each species and the atlas, once, are swapped in
+    as one set. ``--out-dir`` (default ``game/assets/fish``) is created when it does not exist.
+    """
+    conflicts = (("--species", args.species), ("--params", args.params), ("--out", args.out))
+    for option, value in conflicts:
+        if value is not None:
+            raise GeneratorError(
+                f"--all cannot be combined with {option}; --all reads every species parameter "
+                "file and writes into --out-dir"
+            )
+    fish_species = _species_module()
+    ids = fish_species.SPECIES_IDS
+    present = [s for s in ids if (SPECIES_PARAMS_DIR / f"{s}.json").is_file()]
+    skipped = [s for s in ids if s not in present]
+    if not present:
+        raise GeneratorError(f"--all found no species parameter file in {SPECIES_PARAMS_DIR}")
+    loaded: list[tuple[str, dict]] = []
+    rows: dict[int, str] = {}
+    for species in present:
+        path = (SPECIES_PARAMS_DIR / f"{species}.json").resolve()
+        params = fish_species.load_species_params(path)
+        row = int(params["atlas_row"])
+        if row in rows:
+            raise GeneratorError(
+                f"{path}: atlas_row {row} is also the atlas_row of {rows[row]}; "
+                "every species needs its own row"
+            )
+        rows[row] = species
+        loaded.append((species, params))
+    builds: list[tuple[str, object, bytes]] = []
+    for species, params in loaded:  # geometry errors surface before any write
+        built = fish_species.build_species(params)
+        builds.append((species, built, fish_species.mask_png(built)))
+    folder: Path = (args.out_dir or SPECIES_OUT_DIR).resolve()
+    if folder.exists() and not folder.is_dir():
+        raise GeneratorError(f"--out-dir is not a folder: {folder}")
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise GeneratorError(f"--out-dir folder cannot be created: {folder} ({error})") from error
+    _write_species_set(
+        fish_species, builds, folder, "--out-dir", lambda name: folder / f"{name}.glb"
+    )
+    for species, built, _mask in builds:
+        triangles = fish_species.triangle_count(built)
+        print(f"generate_fish: wrote {folder / species}.glb ({triangles} triangles) and its mask")
+    print(f"generate_fish: wrote {folder / fish_species.ATLAS_NAME}")
+    if skipped:
+        print(f"generate_fish: --all skipped (no parameter file yet): {', '.join(skipped)}")
 
 
 def run(argv: list[str]) -> None:
     args = parse_args(argv)
+    if args.all_species:
+        run_all(args)
+        return
     if args.species is not None:
         run_species(args)
         return
+    if args.out_dir is not None:
+        raise GeneratorError("--out-dir works only with --all")
     params = load_params((args.params or DEFAULT_PARAMS).resolve())
     out: Path = (args.out or DEFAULT_OUT).resolve()
     if out.suffix.lower() != ".glb":
