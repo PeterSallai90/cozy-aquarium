@@ -1,4 +1,9 @@
 extends GdUnitTestSuite
+## #179 AC 6 (owner: developer for the .tres, tester for the snapshot): the snapshot holds the three
+## earlier species unchanged and the four new species with the 12 colours of the issue table (drafts
+## until the owner has reviewed them at the pull request; if the owner changes a colour, the .tres,
+## the atlas row and this snapshot with the pins below are updated together and the snapshot
+## freezes at the merge commit). A later pull request may only append.
 ## #34 AC 4 (owner: developer, the snapshot is written last from the final colours): the
 ## colour_variants of every species are append-only because a saved fish stores `variant` as an
 ## index. The shipped catalog must keep every snapshot colour at its index
@@ -10,6 +15,7 @@ extends GdUnitTestSuite
 
 const Api := preload("res://tests/helpers/fish_api.gd")
 const Snapshot := preload("res://tests/helpers/fish_variant_snapshot.gd")
+const Table := preload("res://tests/helpers/fish_species_table.gd")
 
 const FROZEN: Dictionary = {
 	"neon_tetra": ["#112233", "#445566"],
@@ -28,7 +34,7 @@ func _copy() -> Dictionary:
 # --- the shipped catalog against the committed snapshot ---
 
 
-func test_ac04_the_snapshot_file_exists_and_covers_the_three_species() -> void:
+func test_ac04_the_snapshot_file_exists_and_covers_every_species_of_the_table() -> void:
 	var snapshot: Dictionary = Snapshot.load_snapshot()
 	(
 		assert_bool(snapshot.is_empty())
@@ -45,7 +51,16 @@ func test_ac04_the_snapshot_file_exists_and_covers_the_three_species() -> void:
 
 func test_ac04_the_snapshot_counts_match_the_issue_variants() -> void:
 	var snapshot: Dictionary = Snapshot.load_snapshot()
-	var expected: Dictionary = {"neon_tetra": 2, "angelfish": 3, "bronze_corydoras": 2}
+	var expected: Dictionary = {
+		"neon_tetra": 2,
+		"angelfish": 3,
+		"bronze_corydoras": 2,
+		"guppy": 3,
+		"betta": 3,
+		"discus": 3,
+		"kuhli_loach": 3,
+	}
+	assert_str(Table.guard_failures(expected.keys())).is_empty()
 	for id: String in expected:
 		var list: Array = snapshot.get(id, [])
 		(
@@ -67,6 +82,60 @@ func test_ac04_every_snapshot_colour_is_still_at_its_index_in_the_shipped_catalo
 		definitions.append(catalog.call("get_definition", id))
 	var problems: PackedStringArray = Snapshot.failures(snapshot, Snapshot.hex_lists(definitions))
 	assert_str("\n".join(problems)).is_empty()
+
+
+func test_ac06_the_snapshot_holds_the_earlier_colours_and_the_twelve_colours_of_the_issue() -> void:
+	var snapshot: Dictionary = Snapshot.load_snapshot()
+	var wanted: Dictionary = {
+		"neon_tetra": ["#2fa8c8", "#ecc97e"],
+		"angelfish": ["#d0d6d4", "#26262b", "#e6b85c"],
+		"bronze_corydoras": ["#9a7a4b", "#f5d9c6"],
+		"guppy": ["#b5bcb0", "#e8873a", "#4a86c5"],
+		"betta": ["#b3262e", "#2b4fa3", "#2ba39b"],
+		"discus": ["#b07a45", "#3aa6a0", "#c2452f"],
+		"kuhli_loach": ["#d9916f", "#5a3f2e", "#e3c27a"],
+	}
+	for id: String in wanted:
+		var found: Array = snapshot.get(id, [])
+		assert_int(found.size()).override_failure_message("snapshot of %s" % id).is_equal(
+			(wanted[id] as Array).size()
+		)
+		for index: int in (wanted[id] as Array).size():
+			var same: bool = (
+				index < found.size()
+				and (
+					Color.html(str(found[index])).to_rgba32()
+					== Color.html(str(wanted[id][index])).to_rgba32()
+				)
+			)
+			(
+				assert_bool(same)
+				. override_failure_message(
+					"snapshot %s variant %d is not %s" % [id, index, wanted[id][index]]
+				)
+				. is_true()
+			)
+	assert_str(str(Table.row(&"guppy")["variant0"]).to_lower()).is_equal("#b5bcb0")
+	assert_str(str(Table.row(&"betta")["variant0"]).to_lower()).is_equal("#b3262e")
+	assert_str(str(Table.row(&"discus")["variant0"]).to_lower()).is_equal("#b07a45")
+	assert_str(str(Table.row(&"kuhli_loach")["variant0"]).to_lower()).is_equal("#d9916f")
+
+
+func test_ac06_edge_a_snapshot_that_differs_from_the_tres_colours_names_species_and_variant(
+) -> void:
+	var catalog: RefCounted = Api.shipped()
+	assert_object(catalog).override_failure_message("FishCatalog is missing").is_not_null()
+	if catalog == null:
+		return
+	var definitions: Array = []
+	for id: StringName in catalog.call("get_ids"):
+		definitions.append(catalog.call("get_definition", id))
+	var snapshot: Dictionary = Snapshot.load_snapshot().duplicate(true)
+	assert_bool(snapshot.has("betta")).is_true()
+	(snapshot["betta"] as Array)[1] = "#2b4fa4"
+	var problems: PackedStringArray = Snapshot.failures(snapshot, Snapshot.hex_lists(definitions))
+	assert_int(problems.size()).is_equal(1)
+	assert_str(problems[0]).contains("betta").contains("1")
 
 
 # --- synthetic data: the failure cases name the species and the index ---

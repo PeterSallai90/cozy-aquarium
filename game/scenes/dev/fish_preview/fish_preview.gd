@@ -14,11 +14,16 @@ const UID_BASE: int = 0xF1000000
 
 @export var tank_id: String = "tank_medium_1"
 @export var substrate_id: String = "sand_fine"
-## Fish per species, in catalog order: neon tetra, angelfish, bronze corydoras. The variants are
-## used in turn, so every shipped variant shows when there are enough fish.
+## Fish per species, in catalog order: neon tetra, angelfish, bronze corydoras, guppy, betta,
+## discus, kuhli loach. The variants are used in turn, so every shipped variant shows when there
+## are enough fish.
 @export var neon_tetra_count: int = 6
 @export var angelfish_count: int = 2
 @export var bronze_corydoras_count: int = 4
+@export var guppy_count: int = 6
+@export var betta_count: int = 3
+@export var discus_count: int = 2
+@export var kuhli_loach_count: int = 4
 
 var _model: AquariumModel = null
 
@@ -51,6 +56,10 @@ func _save_text(species: FishCatalog) -> String:
 		&"neon_tetra": neon_tetra_count,
 		&"angelfish": angelfish_count,
 		&"bronze_corydoras": bronze_corydoras_count,
+		&"guppy": guppy_count,
+		&"betta": betta_count,
+		&"discus": discus_count,
+		&"kuhli_loach": kuhli_loach_count,
 	}
 	for id: String in species.get_ids():
 		var variants: int = species.get_definition(StringName(id)).colour_variants.size()

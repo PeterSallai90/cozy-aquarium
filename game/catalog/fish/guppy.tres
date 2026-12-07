@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="FishSpecies" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://catalog/fish_species.gd" id="1_species"]
+[ext_resource type="PackedScene" path="res://assets/fish/scenes/guppy.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_species")
+id = &"guppy"
+name_key = "fish.guppy.name"
+description_key = "fish.guppy.description"
+scientific_name = "Poecilia reticulata"
+scene = ExtResource("2_scene")
+colour_variants = Array[Color]([Color(0.70980392, 0.73725490, 0.69019608, 1), Color(0.90980392, 0.52941176, 0.22745098, 1), Color(0.29019608, 0.52549020, 0.77254902, 1)])
+adult_length_cm = 3.5
+preferred_zone = 1
+schooling = false
+swim_speed = 1.0
+group_style = 3
+idle_share = 0.18
+dart_interval_min_s = 20.0
+dart_interval_max_s = 40.0
+dart_duration_min_s = 0.5
+dart_duration_max_s = 1.0
+turn_rate_max_deg_s = 170.0
+pitch_limit_deg = 25.0
+nose_down_bias_deg = 0.0
+temp_min_c = 22.0
+temp_max_c = 28.0
+ph_min = 7.0
+ph_max = 8.0
+min_group_size = 3
+min_tank_litres = 40
+bioload = 0.3
+temperament = 1
+diet = Array[StringName]([&"flakes", &"pellets", &"live", &"frozen", &"vegetable"])
+light_preference = 2
+needs_hiding_places = false
+incompatible_with = Array[StringName]([&"angelfish", &"betta"])

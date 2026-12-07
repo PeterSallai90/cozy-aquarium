@@ -15,6 +15,12 @@ msgstr ""
 msgid "fish.angelfish.name"
 msgstr ""
 
+msgid "fish.betta.description"
+msgstr ""
+
+msgid "fish.betta.name"
+msgstr ""
+
 msgid "fish.bronze_corydoras.description"
 msgstr ""
 
@@ -150,6 +156,24 @@ msgid "fish.default_name.29"
 msgstr ""
 
 msgid "fish.default_name.30"
+msgstr ""
+
+msgid "fish.discus.description"
+msgstr ""
+
+msgid "fish.discus.name"
+msgstr ""
+
+msgid "fish.guppy.description"
+msgstr ""
+
+msgid "fish.guppy.name"
+msgstr ""
+
+msgid "fish.kuhli_loach.description"
+msgstr ""
+
+msgid "fish.kuhli_loach.name"
 msgstr ""
 
 msgid "fish.neon_tetra.description"

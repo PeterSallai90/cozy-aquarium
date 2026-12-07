@@ -1,0 +1,393 @@
+"""Pure-Python tests of the fish parameter kinds and the atlas layout (#179 AC 22 and AC 23).
+
+``fish_species`` imports no ``bpy``, so these tests run without Blender, from the repository root:
+
+    python -m unittest discover -s tools/blender -p "test_fish_kinds.py"
+
+Not run in CI (ci.yml discovers tools/scripts only). Contract tested (technical plan of #179,
+section 2.1): the seven species ids; a parameter file holds ``atlas_row`` (int 0..14), the shared
+keys and four kind objects ``body``, ``caudal``, ``median`` and ``pattern``, each with a ``kind``;
+the five new kinds (``disc`` and ``eel`` bodies, ``fan`` and ``flowing`` caudal fins, ``flowing``
+median fins, ``bands`` pattern) are each used by at least one shipped file; for every dict of
+every shipped file an unknown kind, an extra key, a removed key and an out-of-range number
+(1e9) each raise ``GeneratorError`` with a message that names the file path, the dotted key path
+and the allowed kinds or keys. The atlas layout of ADR 0013 rule 13 is checked on the PNG that
+``fish_species.atlas_png()`` writes: every pixel of the #34 grid stays as on develop except
+cell (1, 3), which holds 16 species slots of 4 flat 2 x 2 px sub-cells.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import struct
+import sys
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+BLENDER_DIR = ROOT / "tools" / "blender"
+PARAMS_DIR = BLENDER_DIR / "params"
+sys.path.insert(0, str(BLENDER_DIR))
+
+import fish_species  # noqa: E402 (needs the path above)
+
+EXPECTED_IDS = (
+    "neon_tetra",
+    "angelfish",
+    "bronze_corydoras",
+    "guppy",
+    "betta",
+    "discus",
+    "kuhli_loach",
+)
+ATLAS_ROWS = {name: index for index, name in enumerate(EXPECTED_IDS)}
+GROUPS = ("body", "caudal", "median", "pattern")
+ALLOWED_KINDS = {
+    "body": {"loft", "disc", "eel"},
+    "caudal": {"forked", "fan", "flowing"},
+    "median": {"swept", "flowing"},
+    "pattern": {"neon_stripe", "vertical_bars", "flank_patch", "bands"},
+}
+NEW_KINDS = (
+    ("body", "disc"),
+    ("body", "eel"),
+    ("caudal", "fan"),
+    ("caudal", "flowing"),
+    ("median", "flowing"),
+    ("pattern", "bands"),
+)
+OUT_OF_RANGE = 1e9
+# The #34 cells on develop (sRGB hex), row by row; cell (1, 3) is the sub-grid now.
+DEVELOP_CELLS = (
+    (0x4E5A48, 0xB4C2C4, 0xECEFEC, 0xDCE3E4),
+    (0xBDC1B8, 0xD0D6D4, 0xEDEEE8, 0xC8CFCF),
+    (0x5C5233, 0x9A7A4B, 0xE4C8B2, 0xD2C3A3),
+    (0x14161A, None, 0x8A929C, 0xF4F1EA),
+)
+PLACEHOLDER = 0x808080
+SPARE = 0x3A3F47
+
+
+def slot_pixel(slot: int, column: int) -> tuple[int, int]:
+    """ADR 0013 rule 13: top-left pixel of the sub-cell of a slot (0..15) and column (0..3)."""
+    return (16 + 2 * (4 * (slot % 2) + column), 48 + 2 * (slot // 2))
+
+
+def slot_uv2(slot: int, column: int) -> tuple[float, float]:
+    """Godot UV2 of the centre of that sub-cell (Godot UV2 row = PNG row)."""
+    x, y = slot_pixel(slot, column)
+    return ((x + 1) / 64.0, (y + 1) / 64.0)
+
+
+def decode_png_rgb(data: bytes) -> tuple[int, int, list[list[tuple[int, int, int]]]]:
+    """A minimal reader for the 8-bit RGB (colour type 2) PNG of fish_species.png_bytes."""
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    position = 8
+    header = b""
+    compressed = b""
+    while position < len(data):
+        (length,) = struct.unpack(">I", data[position : position + 4])
+        kind = data[position + 4 : position + 8]
+        body = data[position + 8 : position + 8 + length]
+        if kind == b"IHDR":
+            header = body
+        elif kind == b"IDAT":
+            compressed += body
+        position += 12 + length
+    width, height, depth, colour_type = struct.unpack(">IIBB", header[:10])
+    assert (depth, colour_type) == (8, 2), "the atlas must be an 8-bit RGB PNG"
+    raw = zlib.decompress(compressed)
+    stride = width * 3 + 1
+    rows = []
+    for y in range(height):
+        line = raw[y * stride : (y + 1) * stride]
+        assert line[0] == 0, "the generator writes filter type 0"
+        rows.append([tuple(line[1 + 3 * x : 4 + 3 * x]) for x in range(width)])
+    return width, height, rows
+
+
+def hex_of(pixel: tuple[int, int, int]) -> int:
+    return (pixel[0] << 16) | (pixel[1] << 8) | pixel[2]
+
+
+def walk(node: object, path: tuple[str, ...] = ()):
+    """Yield (path, dict) for every dict inside ``node`` (the node itself first)."""
+    if isinstance(node, dict):
+        yield path, node
+        for key, value in node.items():
+            yield from walk(value, (*path, key))
+
+
+def numbers(node: object, path: tuple[str, ...] = ()):
+    """Yield (key path, list index or None, value) for every int or float (not bool) leaf."""
+    if isinstance(node, bool):
+        return
+    if isinstance(node, (int, float)):
+        yield path, None, node
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            yield from numbers(value, (*path, key))
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                yield path, index, value
+
+
+def at(data: dict, path: tuple[str, ...]):
+    node = data
+    for part in path:
+        node = node[part]
+    return node
+
+
+class ParameterFiles(unittest.TestCase):
+    def setUp(self) -> None:
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        self.temp = Path(self._temp.name)
+
+    def shipped(self, species: str) -> dict:
+        path = PARAMS_DIR / f"{species}.json"
+        self.assertTrue(path.is_file(), f"{path} is missing")
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def broken_path(self, species: str, data: dict) -> Path:
+        folder = self.temp / "params"
+        folder.mkdir(exist_ok=True)
+        path = folder / f"{species}.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        return path
+
+    def error_of(self, species: str, data: dict) -> str:
+        path = self.broken_path(species, data)
+        with self.assertRaises(fish_species.GeneratorError) as caught:
+            fish_species.load_species_params(path)
+        message = str(caught.exception)
+        self.assertIn(str(path), message, "the message must name the file path")
+        return message
+
+    # --- the files ---
+
+    def test_the_species_ids_are_the_seven_of_the_issue(self) -> None:
+        self.assertEqual(tuple(fish_species.SPECIES_IDS), EXPECTED_IDS)
+
+    def test_every_shipped_parameter_file_loads(self) -> None:
+        for species in EXPECTED_IDS:
+            with self.subTest(species=species):
+                path = PARAMS_DIR / f"{species}.json"
+                self.assertTrue(path.is_file(), f"{path} is missing")
+                params = fish_species.load_species_params(path)
+                self.assertIsInstance(params, dict)
+
+    def test_every_file_has_the_grouped_form_and_a_unique_atlas_row(self) -> None:
+        seen: dict[int, str] = {}
+        for species in EXPECTED_IDS:
+            with self.subTest(species=species):
+                data = self.shipped(species)
+                self.assertEqual(data.get("atlas_row"), ATLAS_ROWS[species])
+                for group in GROUPS:
+                    self.assertIsInstance(data.get(group), dict, f"{species}: no {group} object")
+                    self.assertIn(data[group].get("kind"), ALLOWED_KINDS[group])
+                row = data["atlas_row"]
+                self.assertNotIn(row, seen, f"atlas_row {row} is shared with {seen.get(row)}")
+                seen[data["atlas_row"]] = species
+                self.assertTrue(0 <= data["atlas_row"] <= 14)
+
+    def test_the_three_earlier_files_keep_the_earlier_kinds(self) -> None:
+        legacy = {
+            "neon_tetra": ("loft", "forked", "swept", "neon_stripe"),
+            "angelfish": ("loft", "forked", "swept", "vertical_bars"),
+            "bronze_corydoras": ("loft", "forked", "swept", "flank_patch"),
+        }
+        for species, kinds in legacy.items():
+            with self.subTest(species=species):
+                data = self.shipped(species)
+                found = tuple((data.get(group) or {}).get("kind") for group in GROUPS)
+                self.assertEqual(found, kinds)
+
+    # --- AC 22: each new kind is used by a shipped file ---
+
+    def test_each_of_the_new_kinds_is_used_by_at_least_one_shipped_file(self) -> None:
+        used: set[tuple[str, str]] = set()
+        for species in EXPECTED_IDS:
+            path = PARAMS_DIR / f"{species}.json"
+            if path.is_file():
+                data = json.loads(path.read_text(encoding="utf-8"))
+                for group in GROUPS:
+                    if isinstance(data.get(group), dict):
+                        used.add((group, data[group].get("kind")))
+        for group, kind in NEW_KINDS:
+            self.assertIn((group, kind), used, f"no shipped parameter file uses {group}.kind {kind}")
+
+    def test_the_new_kinds_are_the_planned_species(self) -> None:
+        expected = {
+            "guppy": {"caudal": "fan", "median": "flowing"},
+            "betta": {"caudal": "flowing", "median": "flowing"},
+            "discus": {"body": "disc", "pattern": "vertical_bars"},
+            "kuhli_loach": {"body": "eel", "pattern": "bands"},
+        }
+        for species, kinds in expected.items():
+            with self.subTest(species=species):
+                data = self.shipped(species)
+                for group, kind in kinds.items():
+                    self.assertEqual((data.get(group) or {}).get("kind"), kind)
+
+    # --- AC 22: schema errors name the file, the key path and the allowed values ---
+
+    def test_an_unknown_kind_names_the_file_the_key_path_and_the_allowed_kinds(self) -> None:
+        for species in EXPECTED_IDS:
+            for group in GROUPS:
+                with self.subTest(species=species, group=group):
+                    data = self.shipped(species)
+                    self.assertIsInstance(data.get(group), dict, f"{species}: no {group} object")
+                    data[group]["kind"] = "no_such_kind"
+                    message = self.error_of(species, data)
+                    self.assertIn(f"{group}.kind", message)
+                    self.assertIn("no_such_kind", message)
+                    for kind in ALLOWED_KINDS[group]:
+                        self.assertIn(kind, message, f"allowed kind {kind} is not listed")
+
+    def test_a_removed_kind_names_the_key_path_and_the_allowed_kinds(self) -> None:
+        for species in EXPECTED_IDS:
+            for group in GROUPS:
+                with self.subTest(species=species, group=group):
+                    data = self.shipped(species)
+                    self.assertIsInstance(data.get(group), dict, f"{species}: no {group} object")
+                    del data[group]["kind"]
+                    message = self.error_of(species, data)
+                    self.assertIn(f"{group}.kind", message)
+                    for kind in ALLOWED_KINDS[group]:
+                        self.assertIn(kind, message)
+
+    def test_an_extra_key_names_the_file_the_key_path_and_the_allowed_keys(self) -> None:
+        for species in EXPECTED_IDS:
+            data = self.shipped(species)
+            for path, node in walk(data):
+                with self.subTest(species=species, path=".".join(path) or "<top>"):
+                    broken = copy.deepcopy(data)
+                    at(broken, path)["bogus_key_for_test"] = 1
+                    message = self.error_of(species, broken)
+                    self.assertIn(".".join((*path, "bogus_key_for_test")), message)
+                    for key in node:
+                        if key != "kind":
+                            self.assertIn(key, message, f"allowed key {key} is not listed")
+
+    def test_a_removed_key_names_the_file_and_the_key_path(self) -> None:
+        for species in EXPECTED_IDS:
+            data = self.shipped(species)
+            for path, node in walk(data):
+                for key in node:
+                    if key == "kind":
+                        continue
+                    with self.subTest(species=species, key=".".join((*path, key))):
+                        broken = copy.deepcopy(data)
+                        del at(broken, path)[key]
+                        message = self.error_of(species, broken)
+                        self.assertIn(".".join((*path, key)), message)
+                        self.assertIn("missing", message.lower())
+
+    def test_an_out_of_range_number_names_the_file_and_the_key_path(self) -> None:
+        for species in EXPECTED_IDS:
+            data = self.shipped(species)
+            for path, index, _value in numbers(data):
+                key = ".".join(path)
+                with self.subTest(species=species, key=key, index=index):
+                    broken = copy.deepcopy(data)
+                    container = at(broken, path[:-1])
+                    if index is None:
+                        container[path[-1]] = OUT_OF_RANGE
+                    else:
+                        container[path[-1]][index] = OUT_OF_RANGE
+                    message = self.error_of(species, broken)
+                    self.assertIn(key, message, f"the key path {key} is not named")
+
+    def test_the_atlas_row_is_limited_to_0_to_14(self) -> None:
+        for bad in (15, -1):
+            with self.subTest(atlas_row=bad):
+                data = self.shipped("guppy")
+                data["atlas_row"] = bad
+                message = self.error_of("guppy", data)
+                self.assertIn("atlas_row", message)
+
+    def test_the_widened_ranges_accept_nine_bars_and_three_barbel_pairs(self) -> None:
+        """Plan section 2.1: bar_centres_sl 1..9 and barbel_pairs 0..3 (validation only)."""
+        discus = self.shipped("discus")
+        bars = discus["pattern"]["bar_centres_sl"]
+        discus["pattern"]["bar_centres_sl"] = [round(0.08 + 0.1 * i, 3) for i in range(9)]
+        path = self.broken_path("discus", discus)
+        fish_species.load_species_params(path)
+        self.assertGreaterEqual(len(bars), 5)
+        kuhli = self.shipped("kuhli_loach")
+        located = [p for p, n in walk(kuhli) if "barbel_pairs" in n]
+        self.assertTrue(located, "kuhli_loach.json has no barbel_pairs key")
+        at(kuhli, located[0])["barbel_pairs"] = 3
+        fish_species.load_species_params(self.broken_path("kuhli_loach", kuhli))
+
+
+class AtlasLayout(unittest.TestCase):
+    """ADR 0013 rule 13 on the PNG of fish_species.atlas_png()."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.width, cls.height, cls.rows = decode_png_rgb(fish_species.atlas_png())
+
+    def cell(self, x: int, y: int, size: int) -> set[int]:
+        return {hex_of(self.rows[y + dy][x + dx]) for dy in range(size) for dx in range(size)}
+
+    def test_the_atlas_is_64_by_64(self) -> None:
+        self.assertEqual((self.width, self.height), (64, 64))
+
+    def test_the_slot_formula_covers_16_by_4_distinct_sub_cells_inside_cell_1_3(self) -> None:
+        seen = set()
+        for slot in range(16):
+            for column in range(4):
+                x, y = slot_pixel(slot, column)
+                self.assertTrue(16 <= x <= 30 and 48 <= y <= 62, (slot, column, x, y))
+                self.assertEqual((x % 2, y % 2), (0, 0))
+                self.assertNotIn((x, y), seen)
+                seen.add((x, y))
+                u, v = slot_uv2(slot, column)
+                self.assertEqual((u * 64.0, v * 64.0), (x + 1.0, y + 1.0))
+        self.assertEqual(len(seen), 64)
+        self.assertEqual(slot_pixel(0, 0), (16, 48))
+        self.assertEqual(slot_pixel(1, 0), (24, 48))
+        self.assertEqual(slot_pixel(2, 0), (16, 50))
+        self.assertEqual(slot_pixel(3, 3), (30, 50))
+        self.assertEqual(slot_uv2(0, 0), (17 / 64.0, 49 / 64.0))
+
+    def test_every_earlier_cell_keeps_its_develop_colour(self) -> None:
+        for row, cells in enumerate(DEVELOP_CELLS):
+            for column, wanted in enumerate(cells):
+                if wanted is None:
+                    continue
+                with self.subTest(cell=(column, row)):
+                    self.assertEqual(self.cell(column * 16, row * 16, 16), {wanted})
+
+    def test_every_sub_cell_of_cell_1_3_is_flat(self) -> None:
+        for sub_row in range(8):
+            for sub_column in range(8):
+                with self.subTest(sub_cell=(sub_column, sub_row)):
+                    self.assertEqual(len(self.cell(16 + 2 * sub_column, 48 + 2 * sub_row, 2)), 1)
+
+    def test_later_slots_hold_the_placeholder_and_spare_slots_the_old_colour(self) -> None:
+        for slot in range(4, 16):
+            wanted = PLACEHOLDER if slot < 12 else SPARE
+            for column in range(4):
+                x, y = slot_pixel(slot, column)
+                with self.subTest(slot=slot, column=column):
+                    self.assertEqual(self.cell(x, y, 2), {wanted})
+
+    def test_the_four_new_slots_are_species_colours(self) -> None:
+        for slot in range(4):
+            for column in range(4):
+                x, y = slot_pixel(slot, column)
+                colours = self.cell(x, y, 2)
+                with self.subTest(slot=slot, column=column):
+                    self.assertTrue(colours.isdisjoint({PLACEHOLDER, SPARE}), f"{colours}")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="FishSpecies" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://catalog/fish_species.gd" id="1_species"]
+[ext_resource type="PackedScene" path="res://assets/fish/scenes/betta.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_species")
+id = &"betta"
+name_key = "fish.betta.name"
+description_key = "fish.betta.description"
+scientific_name = "Betta splendens"
+scene = ExtResource("2_scene")
+colour_variants = Array[Color]([Color(0.70196078, 0.14901961, 0.18039216, 1), Color(0.16862745, 0.30980392, 0.63921569, 1), Color(0.16862745, 0.63921569, 0.60784314, 1)])
+adult_length_cm = 5.0
+preferred_zone = 2
+schooling = false
+swim_speed = 0.7
+group_style = 1
+idle_share = 0.35
+dart_interval_min_s = 40.0
+dart_interval_max_s = 60.0
+dart_duration_min_s = 0.6
+dart_duration_max_s = 1.2
+turn_rate_max_deg_s = 100.0
+pitch_limit_deg = 20.0
+nose_down_bias_deg = 0.0
+temp_min_c = 24.0
+temp_max_c = 30.0
+ph_min = 6.0
+ph_max = 8.0
+min_group_size = 1
+min_tank_litres = 41
+bioload = 0.7
+temperament = 2
+diet = Array[StringName]([&"pellets", &"live", &"frozen", &"flakes"])
+light_preference = 1
+needs_hiding_places = true
+incompatible_with = Array[StringName]([&"guppy"])

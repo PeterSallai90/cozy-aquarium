@@ -1,21 +1,36 @@
 extends GdUnitTestSuite
-## #34 AC 6 and 34 (owner: developer): the six new keys have non-empty text in en and hu with the
-## owner-decided names, and the six descriptions are 1 or 2 sentences of at most 160 characters,
-## hold no Latin name, no digit (so no temperature, pH or other Mode 2 number) and the three of a
-## language differ. The pot and po consistency itself is checked by tools/scripts/generate_pot.py
-## --check and check_translations.py (AC 25, run by the tester after the implementation).
+## #179 AC 7 (owner: developer): the 8 new keys (name and description of the guppy, betta, discus
+## and kuhli loach) have non-empty text in en and hu, the names are exactly the owner-approved ones,
+## every description is at most 160 characters in each language, and the texts of the three earlier
+## species are unchanged (pinned in game/tests/data/fish_texts_pinned.json, which also holds the
+## drafted texts of the issue table, the owner may change them at the pull request together with
+## this file). The pot and po consistency itself is checked by generate_pot.py --check and
+## check_translations.py (run by the tester after the implementation); the 4 description keys must
+## be in messages.pot.
+## #34 AC 6 and 34 (owner: developer): the descriptions are 1 or 2 sentences of at most 160
+## characters, hold no Latin name, no digit (so no temperature, pH or other Mode 2 number) and the
+## descriptions of a language differ.
 ## Test decisions: "no Mode 2 number" is enforced as "no digit at all", as for the tank
 ## descriptions; a sentence ends with . ! or ? followed by a space or the end of the text.
 
 const Api := preload("res://tests/helpers/fish_api.gd")
+const Table := preload("res://tests/helpers/fish_species_table.gd")
 
-const NAMES: Dictionary[StringName, Array] = {
-	&"neon_tetra": ["Neon tetra", "Neonhal"],
-	&"angelfish": ["Angelfish", "Vitorláshal"],
-	&"bronze_corydoras": ["Bronze corydoras", "Bronz páncélosharcsa"],
-}
+const PINNED_PATH := "res://tests/data/fish_texts_pinned.json"
+const POT := "res://localization/messages.pot"
 const LATIN: PackedStringArray = [
-	"Paracheirodon", "innesi", "Pterophyllum", "scalare", "Corydoras aeneus"
+	"Paracheirodon",
+	"innesi",
+	"Pterophyllum",
+	"scalare",
+	"Corydoras aeneus",
+	"Poecilia",
+	"reticulata",
+	"Betta splendens",
+	"Symphysodon",
+	"aequifasciatus",
+	"Pangio",
+	"semicincta",
 ]
 const MAX_DESCRIPTION := 160
 
@@ -28,6 +43,16 @@ func before_test() -> void:
 
 func after_test() -> void:
 	TranslationServer.set_locale(_saved_locale)
+
+
+func _pinned() -> Dictionary:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(PINNED_PATH))
+	return parsed if parsed is Dictionary else {}
+
+
+func _pinned_text(id: StringName, kind: String, locale: String) -> String:
+	var row: Dictionary = _pinned().get(str(id), {})
+	return str((row.get(kind, {}) as Dictionary).get(locale, ""))
 
 
 func _text(key: String, locale: String) -> String:
@@ -58,7 +83,20 @@ func _description_failures(text: String) -> PackedStringArray:
 	return failures
 
 
-func test_ac06_every_key_has_non_empty_text_in_english_and_hungarian() -> void:
+func test_ac07_the_pinned_text_file_has_exactly_the_rows_of_the_species_table() -> void:
+	var pinned: Dictionary = _pinned()
+	(
+		assert_bool(pinned.is_empty())
+		. override_failure_message("%s is missing" % PINNED_PATH)
+		. is_false()
+	)
+	assert_str(Table.guard_failures(pinned.keys())).is_empty()
+	for id: StringName in Table.NEW:
+		assert_str(_pinned_text(id, "name", "en")).is_equal(str(Table.row(id)["name_en"]))
+		assert_str(_pinned_text(id, "name", "hu")).is_equal(str(Table.row(id)["name_hu"]))
+
+
+func test_ac07_every_key_has_non_empty_text_in_english_and_hungarian() -> void:
 	for id: StringName in Api.IDS:
 		for kind: String in ["name", "description"]:
 			var key: String = "fish.%s.%s" % [id, kind]
@@ -76,14 +114,39 @@ func test_ac06_every_key_has_non_empty_text_in_english_and_hungarian() -> void:
 				)
 
 
-func test_ac06_the_names_are_the_owner_decided_ones() -> void:
+func test_ac07_the_names_are_the_owner_approved_ones() -> void:
 	for id: StringName in Api.IDS:
-		var expected: Array = NAMES[id]
-		assert_str(_text("fish.%s.name" % id, "en")).is_equal(expected[0])
-		assert_str(_text("fish.%s.name" % id, "hu")).is_equal(expected[1])
+		for locale: String in ["en", "hu"]:
+			(
+				assert_str(_text("fish.%s.name" % id, locale))
+				. override_failure_message("fish.%s.name (%s)" % [id, locale])
+				. is_equal(_pinned_text(id, "name", locale))
+			)
 
 
-func test_ac34_descriptions_are_short_without_latin_names_or_numbers() -> void:
+func test_ac07_the_descriptions_are_the_pinned_texts_and_the_earlier_ones_are_unchanged() -> void:
+	for id: StringName in Api.IDS:
+		for locale: String in ["en", "hu"]:
+			(
+				assert_str(_text("fish.%s.description" % id, locale))
+				. override_failure_message("fish.%s.description (%s)" % [id, locale])
+				. is_equal(_pinned_text(id, "description", locale))
+			)
+
+
+func test_ac07_the_four_new_description_keys_are_in_the_pot_file() -> void:
+	var text: String = FileAccess.get_file_as_string(POT)
+	assert_str(text).override_failure_message("%s is missing" % POT).is_not_empty()
+	for id: StringName in Table.NEW:
+		for kind: String in ["name", "description"]:
+			(
+				assert_str(text)
+				. override_failure_message("fish.%s.%s is not in messages.pot" % [id, kind])
+				. contains('msgid "fish.%s.%s"' % [id, kind])
+			)
+
+
+func test_ac07_every_description_is_short_without_latin_names_or_numbers() -> void:
 	for id: StringName in Api.IDS:
 		for locale: String in ["en", "hu"]:
 			var text: String = _text("fish.%s.description" % id, locale)
@@ -95,7 +158,7 @@ func test_ac34_descriptions_are_short_without_latin_names_or_numbers() -> void:
 			)
 
 
-func test_ac34_the_three_descriptions_of_a_language_differ() -> void:
+func test_ac07_the_descriptions_of_a_language_differ() -> void:
 	for locale: String in ["en", "hu"]:
 		var seen: Dictionary = {}
 		for id: StringName in Api.IDS:
@@ -109,15 +172,21 @@ func test_ac34_the_three_descriptions_of_a_language_differ() -> void:
 			seen[text] = true
 		(
 			assert_int(seen.size())
-			. override_failure_message("the %s descriptions are not three different texts" % locale)
-			. is_equal(3)
+			. override_failure_message("the %s descriptions are not all different" % locale)
+			. is_equal(Api.IDS.size())
 		)
 
 
-func test_ac34_edge_the_description_rules_catch_each_violation() -> void:
+func test_ac07_edge_the_description_rules_catch_each_violation() -> void:
 	assert_int(_description_failures("A calm fish. It likes a quiet corner.").size()).is_equal(0)
 	assert_int(_description_failures("One. Two. Three.").size()).is_equal(1)
 	assert_int(_description_failures("Lives at 24 degrees.").size()).is_equal(1)
 	assert_int(_description_failures("Known as Corydoras aeneus.").size()).is_equal(1)
+	assert_int(_description_failures("Known as Pangio semicincta.").size()).is_equal(2)
 	assert_int(_description_failures("x".repeat(161) + ".").size()).is_equal(1)
 	assert_int(_description_failures("").size()).is_equal(1)
+
+
+func test_ac07_edge_an_empty_hungarian_text_would_be_caught_by_the_non_empty_rule() -> void:
+	assert_str(_pinned_text(&"guppy", "description", "hu")).is_not_empty()
+	assert_str(_pinned_text(&"no_such_fish", "description", "hu")).is_empty()

@@ -8,6 +8,8 @@ extends RefCounted
 ## Every function returns a harmless stand-in (null, empty Dictionary, MISSING_NUMBER) when the
 ## script is missing.
 
+const Table := preload("res://tests/helpers/fish_species_table.gd")
+
 const SPECIES_PATH := "res://catalog/fish_species.gd"
 const CATALOG_PATH := "res://catalog/fish_catalog.gd"
 const CATALOG_DIR := "res://catalog/fish"
@@ -18,10 +20,18 @@ const POSE_PATH := "res://model/fish_rest_pose.gd"
 const SURFACE_PATH := "res://model/substrate_surface.gd"
 const VIEW_PATH := "res://scenes/tank/fish/fish_view.gd"
 
-const NEON: StringName = &"neon_tetra"
-const ANGEL: StringName = &"angelfish"
-const CORY: StringName = &"bronze_corydoras"
-const IDS: Array[StringName] = [NEON, ANGEL, CORY]
+const NEON: StringName = Table.NEON
+const ANGEL: StringName = Table.ANGEL
+const CORY: StringName = Table.CORY
+const GUPPY: StringName = Table.GUPPY
+const BETTA: StringName = Table.BETTA
+const DISCUS: StringName = Table.DISCUS
+const KUHLI: StringName = Table.KUHLI
+## #179 AC 24: every species of the one table (fish_species_table.gd), the three #34 species and
+## the four of B29a; a later batch adds its rows there.
+const IDS: Array[StringName] = Table.IDS
+## The three #34 species (their files and values are pinned by develop).
+const EARLIER_IDS: Array[StringName] = Table.EARLIER
 
 ## FishSpecies.Zone, Temperament and Light values as fixed by docs/architecture.md (UNSET = 0).
 const ZONE_UNSET := 0
