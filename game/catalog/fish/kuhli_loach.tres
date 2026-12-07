@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="FishSpecies" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://catalog/fish_species.gd" id="1_species"]
+[ext_resource type="PackedScene" path="res://assets/fish/scenes/kuhli_loach.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_species")
+id = &"kuhli_loach"
+name_key = "fish.kuhli_loach.name"
+description_key = "fish.kuhli_loach.description"
+scientific_name = "Pangio semicincta"
+scene = ExtResource("2_scene")
+colour_variants = Array[Color]([Color(0.85098039, 0.56862745, 0.43529412, 1), Color(0.35294118, 0.24705882, 0.18039216, 1), Color(0.89019608, 0.76078431, 0.47843137, 1)])
+adult_length_cm = 9.0
+preferred_zone = 3
+schooling = true
+swim_speed = 0.7
+group_style = 4
+idle_share = 0.4
+dart_interval_min_s = 25.0
+dart_interval_max_s = 50.0
+dart_duration_min_s = 0.5
+dart_duration_max_s = 1.0
+turn_rate_max_deg_s = 150.0
+pitch_limit_deg = 30.0
+nose_down_bias_deg = 8.0
+temp_min_c = 24.0
+temp_max_c = 28.0
+ph_min = 5.5
+ph_max = 7.0
+min_group_size = 5
+min_tank_litres = 60
+bioload = 0.5
+temperament = 1
+diet = Array[StringName]([&"sinking_pellets", &"live", &"frozen"])
+light_preference = 1
+needs_hiding_places = true
+incompatible_with = Array[StringName]([])

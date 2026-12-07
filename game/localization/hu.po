@@ -16,6 +16,12 @@ msgstr "Kecses, lassan úszó hal hosszú, lebegő uszonyokkal és magas, vitorl
 msgid "fish.angelfish.name"
 msgstr "Vitorláshal"
 
+msgid "fish.betta.description"
+msgstr "Büszke magányos hal hosszú, selymes uszonyokkal, amelyek szalagként lebegnek. Nyugodtan lebeg a növények között."
+
+msgid "fish.betta.name"
+msgstr "Sziámi harcoshal"
+
 msgid "fish.bronze_corydoras.description"
 msgstr "Barátságos fenéklakó, amely kis csoportban csoszog a homok fölött. Rövid, igyekvő szaladások között csendben pihen."
 
@@ -55,7 +61,7 @@ msgid "fish.browser.title"
 msgstr "Halak"
 
 msgid "fish.card.length"
-msgstr "Kifejlett hossz"
+msgstr "Kifejlett standard hossz"
 
 msgid "fish.card.unknown_species"
 msgstr "Ismeretlen faj"
@@ -152,6 +158,24 @@ msgstr "Csillám"
 
 msgid "fish.default_name.30"
 msgstr "Zselé"
+
+msgid "fish.discus.description"
+msgstr "Kerek, nyugodt, korong alakú hal lágy színsávokkal. Lassan siklik a víz közepén, laza csoportban."
+
+msgid "fish.discus.name"
+msgstr "Diszkoszhal"
+
+msgid "fish.guppy.description"
+msgstr "Eleven kis hal legyezőszerű farokkal. Laza, vidám csapatban úszkál a víz felső részén, és sosem marad sokáig egy helyben."
+
+msgid "fish.guppy.name"
+msgstr "Guppi"
+
+msgid "fish.kuhli_loach.description"
+msgstr "Félénk, angolnaszerű csík sötét sávokkal a testén. Kis csoportban tekereg a fenéken."
+
+msgid "fish.kuhli_loach.name"
+msgstr "Párduccsík"
 
 msgid "fish.neon_tetra.description"
 msgstr "Apró, csillogó hal, amely szoros rajban cikázik a vízben. Kékeszöld csíkja megvillan, ahogy változik a fény."
