@@ -102,20 +102,20 @@ const BEHAVIOUR: Dictionary[StringName, Array] = {
 	&"neon_tetra": [0.20, 20.0, 40.0, 0.5, 1.0, 180.0, 25.0, 0.0],
 	&"bronze_corydoras": [0.40, 25.0, 50.0, 0.5, 1.0, 140.0, 30.0, 10.0],
 	&"angelfish": [0.30, 40.0, 60.0, 0.8, 1.5, 90.0, 20.0, 0.0],
-	&"guppy": [0.15, 20.0, 40.0, 0.5, 1.0, 170.0, 25.0, 0.0],
+	&"guppy": [0.18, 20.0, 40.0, 0.5, 1.0, 170.0, 25.0, 0.0],
 	&"betta": [0.35, 40.0, 60.0, 0.6, 1.2, 100.0, 20.0, 0.0],
 	&"discus": [0.30, 40.0, 60.0, 0.8, 1.5, 80.0, 15.0, 0.0],
-	&"kuhli_loach": [0.40, 25.0, 50.0, 0.5, 1.0, 150.0, 30.0, 8.0],
+	&"kuhli_loach": [0.30, 25.0, 50.0, 0.5, 1.0, 150.0, 30.0, 8.0],
 }
 ## Species id to the allowed [lowest, highest] mean idle share of the domain BA table.
 const IDLE_BOUNDS: Dictionary[StringName, Array] = {
 	&"neon_tetra": [0.15, 0.25],
 	&"bronze_corydoras": [0.35, 0.45],
 	&"angelfish": [0.25, 0.35],
-	&"guppy": [0.10, 0.20],
+	&"guppy": [0.15, 0.20],
 	&"betta": [0.30, 0.40],
 	&"discus": [0.25, 0.35],
-	&"kuhli_loach": [0.35, 0.45],
+	&"kuhli_loach": [0.25, 0.35],
 }
 
 

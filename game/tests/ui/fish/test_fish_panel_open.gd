@@ -7,6 +7,7 @@ extends GdUnitTestSuite
 ## EventBus.item_pick_clear_requested (no new signal, nothing placed). The first species is
 ## preselected on open.
 
+const FishApi := preload("res://tests/helpers/fish_api.gd")
 const Fp := preload("res://tests/helpers/fish_panel_rig.gd")
 const Ir := preload("res://tests/helpers/item_browser_rig.gd")
 const Ui := preload("res://tests/helpers/tank_ui_rig.gd")
@@ -168,6 +169,6 @@ func test_36_the_first_catalog_species_is_preselected_on_open() -> void:
 		return
 	await Fp.press_open(self, controls)
 	var ids: Array[String] = Fp.species_ids(controls)
-	assert_int(ids.size()).is_equal(3)
+	assert_int(ids.size()).is_equal(FishApi.IDS.size())
 	assert_str(Fp.selected_species(controls)).is_equal(ids[0])
 	assert_bool(Fp.species_buttons(controls)[0].button_pressed).is_true()

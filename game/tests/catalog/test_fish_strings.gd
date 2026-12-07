@@ -182,7 +182,7 @@ func test_ac07_edge_the_description_rules_catch_each_violation() -> void:
 	assert_int(_description_failures("One. Two. Three.").size()).is_equal(1)
 	assert_int(_description_failures("Lives at 24 degrees.").size()).is_equal(1)
 	assert_int(_description_failures("Known as Corydoras aeneus.").size()).is_equal(1)
-	assert_int(_description_failures("Known as Pangio semicincta.").size()).is_equal(1)
+	assert_int(_description_failures("Known as Pangio semicincta.").size()).is_equal(2)
 	assert_int(_description_failures("x".repeat(161) + ".").size()).is_equal(1)
 	assert_int(_description_failures("").size()).is_equal(1)
 

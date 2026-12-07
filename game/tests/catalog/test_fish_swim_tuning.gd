@@ -155,12 +155,12 @@ func test_35_the_school_styles_order_tight_above_foraging_above_loose_in_cohesio
 		assert_float(float(style.get("alignment"))).is_greater(0.0)
 
 
-func test_35_the_fish_catalog_still_loads_exactly_the_three_species() -> void:
+func test_35_the_fish_catalog_still_loads_exactly_the_table_species() -> void:
 	var catalog: RefCounted = FishApi.shipped()
 	if catalog == null:
 		assert_bool(false).override_failure_message("FishCatalog is missing").is_true()
 		return
-	assert_int((catalog.call("get_ids") as Array).size()).is_equal(3)
+	assert_int((catalog.call("get_ids") as Array).size()).is_equal(FishApi.IDS.size())
 	assert_array(catalog.call("get_skipped") as Array).is_empty()
 	assert_bool(ResourceLoader.exists("res://catalog/fish/fish_swim_tuning.tres")).is_false()
 

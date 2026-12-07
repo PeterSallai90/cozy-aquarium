@@ -6,6 +6,7 @@ extends GdUnitTestSuite
 ## test_fish_view.gd stay as they are; this suite binds the seven-species catalog to them.
 
 const Api := preload("res://tests/helpers/fish_api.gd")
+const EngineOutput := preload("res://tests/helpers/engine_output.gd")
 const FishRig := preload("res://tests/helpers/fish_view_rig.gd")
 const SaveFixtures := preload("res://tests/helpers/save_fixtures.gd")
 
@@ -90,10 +91,29 @@ func test_ac26_an_old_save_round_trips_without_a_new_species_appearing() -> void
 func test_ac26_an_unknown_species_id_shows_no_fish_and_stays_in_the_model() -> void:
 	if not _seven_species_catalog():
 		return
-	var rig: FishRig.Rig = FishRig.open(self, _decoded(BAD_FIXTURE))
+	var source: AquariumModel = _decoded(BAD_FIXTURE)
+	var holder: Array = []
+	var seen: Dictionary = await EngineOutput.capture(
+		func() -> void: holder.append(FishRig.open(self, source))
+	)
+	var rig: FishRig.Rig = holder[0]
 	assert_object(rig.view).override_failure_message("FishView is missing").is_not_null()
 	if rig.view == null:
 		return
+	var by_uid: Dictionary = {}
+	for text: String in seen["warnings"]:
+		if text.begins_with("FishView:"):
+			for uid: String in ["b1000002", "b1000003"]:
+				if text.contains(uid):
+					by_uid[uid] = int(by_uid.get(uid, 0)) + int(seen["warnings"][text])
+	(
+		assert_dict(by_uid)
+		. override_failure_message(
+			"expected one warning per bad entry, got %s" % [seen["warnings"]]
+		)
+		. is_equal({"b1000002": 1, "b1000003": 1})
+	)
+	assert_int(seen["warnings"].size()).is_equal(2)
 	assert_int(rig.model.get_fish_count()).is_equal(3)
 	assert_object(FishRig.node_of(rig, "b1000002")).is_null()
 	assert_object(FishRig.node_of(rig, "b1000001")).is_not_null()

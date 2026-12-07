@@ -56,7 +56,7 @@ const MODE_1: Dictionary[StringName, Array] = {
 	&"angelfish": [ZONE_MIDDLE, false, 0.5],
 	&"bronze_corydoras": [ZONE_BOTTOM, true, 0.8],
 	&"guppy": [ZONE_TOP, false, 1.0],
-	&"betta": [ZONE_MIDDLE, false, 0.6],
+	&"betta": [ZONE_MIDDLE, false, 0.7],
 	&"discus": [ZONE_MIDDLE, false, 0.5],
 	&"kuhli_loach": [ZONE_BOTTOM, true, 0.7],
 }
@@ -208,6 +208,22 @@ func test_ac01_adult_lengths_zones_and_swim_speeds_are_the_issue_values() -> voi
 		assert_bool(species.get("schooling")).is_equal(expected[1])
 		assert_float(species.get("swim_speed")).is_equal_approx(expected[2], 1e-6)
 	for id: StringName in Api.IDS:
+		var top_m_s: float = (
+			float(Api.field(id, "swim_speed", 0.0))
+			* 3.0
+			* float(Api.field(id, "adult_length_cm", 0.0))
+			/ 100.0
+		)
+		(
+			assert_float(top_m_s)
+			. override_failure_message(
+				(
+					"%s: swim_speed x 3 x SL is %.4f m/s, below the 0.098 m/s recovery rule"
+					% [id, top_m_s]
+				)
+			)
+			. is_greater_equal(0.098)
+		)
 		(
 			assert_float(Api.field(id, "adult_length_cm", -1.0))
 			. override_failure_message("%s: adult_length_cm is not the table value" % id)
