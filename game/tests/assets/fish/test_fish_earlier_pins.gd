@@ -48,6 +48,59 @@ const EARLIER_HASHES: Dictionary[String, String] = {
 	"3c308cd29c761aea80f3ddabad407d42c684d4edad163ffa318d4ca100ee720c",
 }
 
+## SHA-256 of the files of the four B29a species on develop (67c1115, #179 merged): #180 changes
+## none of them (AC 25, plan section 7 "must not change").
+const BATCH1_HASHES: Dictionary[String, String] = {
+	"res://assets/fish/guppy.glb":
+	"b2504588932af08f19164da700152c40d4a59bb01106a71e63f877ba2d7f3102",
+	"res://assets/fish/guppy_mask.png":
+	"104d0ebecfe7e748770d335cc1fc6ef8f48eeda2cf14b5b89b11ab7a528ce82b",
+	"res://assets/fish/guppy.glb.import":
+	"3c5f321725f7d3227aa87e0b9d2f1d2a035650375c6bd8ba93658197a3ab09cd",
+	"res://assets/fish/guppy_mask.png.import":
+	"8068395595ee263f76cc022a3a6217c56f3def4841509d0c3e94710c0738c582",
+	"res://assets/fish/materials/guppy.tres":
+	"28ebfc4fc477c8fab689e3884a7d0eab356ea7effabbe7ebc0dc461f51527a07",
+	"res://assets/fish/scenes/guppy.tscn":
+	"e34718060c6940ad5611d2e0340232054033d36df5ba6e9ac2c813ac244bef2a",
+	"res://assets/fish/betta.glb":
+	"bb37f7e6de8f4675cc4febbe07a4f2127ef8bfd794efa9910de5927d6583fa62",
+	"res://assets/fish/betta_mask.png":
+	"949b39477f5981e24978651f9f377b99d655291154f4c56cec01f0c16d3543fc",
+	"res://assets/fish/betta.glb.import":
+	"3e85c97e41f8025c621ed4e1a08e52169990bef22fc1a8427f0c808afdd55ff1",
+	"res://assets/fish/betta_mask.png.import":
+	"331bbb76f725c0f602f0da6d2beee10d071f32193b05df869169233f623dafeb",
+	"res://assets/fish/materials/betta.tres":
+	"36a5716f416ec9f3c7637466edd8481dba5157d850c5a893e6cfb48a293438e7",
+	"res://assets/fish/scenes/betta.tscn":
+	"e0503911ff5c00ec7b4aa350190268e059a0e8cc692eb32c85f177a992acc0c1",
+	"res://assets/fish/discus.glb":
+	"5d3057dff1f405bea163d8c3fc3b3553b4ee74f287ff617df9d853ed0a0201f3",
+	"res://assets/fish/discus_mask.png":
+	"f8ed994b1f2c8886a8a73b8a1da3f42ee87108ab1a26d7d061d5b738f49804bd",
+	"res://assets/fish/discus.glb.import":
+	"0a20fcf27dbe1f9ddcd6915e345d89694b1c853ff201290c20afe48942eb234d",
+	"res://assets/fish/discus_mask.png.import":
+	"2a2168615819d7fe7426a6750406ec5a3f10d3e802e935f814dfa3dd3061144d",
+	"res://assets/fish/materials/discus.tres":
+	"82e6f0bd5a50805404c0cbb30496ffa288f144cf5d42be7fd46230682615d0a7",
+	"res://assets/fish/scenes/discus.tscn":
+	"29a8ec6ad2d8f240e3eba5b278c975b5187cb0da8badb7cead312848fe4e8d11",
+	"res://assets/fish/kuhli_loach.glb":
+	"ebfda94a7fab2a6a64d79ac564da96367daf56afb13356e46311184ae410c18a",
+	"res://assets/fish/kuhli_loach_mask.png":
+	"68af63b4f5e3992b800054eff1789820838aba092436b2ab786ce8f122f60cc1",
+	"res://assets/fish/kuhli_loach.glb.import":
+	"7c2eb9f971f4480d2bf552f6baa5f146099513cea9ff1dee06e736a9e569e761",
+	"res://assets/fish/kuhli_loach_mask.png.import":
+	"5f93bb0dc460ec7a60db1c15c48d8d5cbdfb73e6f8c4d305ce91d5f455e10c7c",
+	"res://assets/fish/materials/kuhli_loach.tres":
+	"b8f9c22df8f0ecfa1b9b9131ac85d4484cf3addc12d90f757cc2c48c1e969844",
+	"res://assets/fish/scenes/kuhli_loach.tscn":
+	"4238dfeefa2eb5df7a343821df06660d51392b9816791135719cb4b1d7d9665f",
+}
+
 
 func test_ac23_ac31_the_files_of_the_three_earlier_species_are_byte_identical_to_develop() -> void:
 	for path: String in EARLIER_HASHES:
@@ -74,3 +127,44 @@ func test_ac23_every_earlier_species_of_the_table_is_pinned() -> void:
 				. override_failure_message("%s is not pinned" % path)
 				. is_true()
 			)
+
+
+func test_180_ac25_the_files_of_the_four_b29a_species_are_byte_identical_to_develop() -> void:
+	for path: String in BATCH1_HASHES:
+		(
+			assert_str(FileAccess.get_sha256(path))
+			. override_failure_message("%s changed: a B29a species must stay as on develop" % path)
+			. is_equal(BATCH1_HASHES[path])
+		)
+
+
+func test_180_ac25_every_b29a_species_of_the_table_is_pinned() -> void:
+	assert_int(Table.BATCH1.size()).is_equal(4)
+	for id: StringName in Table.BATCH1:
+		var paths: Array[String] = [
+			"res://assets/fish/%s.glb" % id,
+			"res://assets/fish/%s_mask.png" % id,
+			"res://assets/fish/%s.glb.import" % id,
+			"res://assets/fish/%s_mask.png.import" % id,
+			"res://assets/fish/materials/%s.tres" % id,
+			"res://assets/fish/scenes/%s.tscn" % id,
+		]
+		for path: String in paths:
+			(
+				assert_bool(BATCH1_HASHES.has(path))
+				. override_failure_message("%s is not pinned" % path)
+				. is_true()
+			)
+
+
+func test_180_ac25_seven_earlier_species_are_pinned_in_all() -> void:
+	var species: Dictionary = {}
+	for path: String in EARLIER_HASHES:
+		species[path.get_file().get_slice(".", 0).trim_suffix("_mask")] = true
+	for path: String in BATCH1_HASHES:
+		species[path.get_file().get_slice(".", 0).trim_suffix("_mask")] = true
+	(
+		assert_int(species.size())
+		. override_failure_message("pinned species: %s" % [species.keys()])
+		. is_equal(7)
+	)

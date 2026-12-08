@@ -1,6 +1,9 @@
 extends GdUnitTestSuite
-## #179 AC 2 (owner: developer): the four new species have a group_style (guppy LOOSE_GROUP, betta
-## SOLITARY, discus LOOSE_GROUP, kuhli loach FORAGING_GROUP), a schooling flag that follows it,
+## #179 and #180 AC 2 (owner: developer): the eight new species have a group_style (guppy
+## LOOSE_GROUP, betta SOLITARY, discus LOOSE_GROUP, kuhli loach FORAGING_GROUP, zebra danio
+## LOOSE_GROUP, harlequin rasbora and rummy-nose tetra TIGHT_SCHOOL, cherry barb LOOSE_GROUP; the
+## idle shares of the zebra danio 0.17 and the rummy-nose tetra 0.19 are the BA decision that
+## moved them off the #35 floor of 0.15), a schooling flag that follows it,
 ## the swim values of the domain BA table inside the #35 bounds, and a zone that does not
 ## contradict the style (FORAGING_GROUP only on the BOTTOM zone). The value tables below are keyed
 ## by id; the guard test fails when their key set differs from the one species table (AC 24).
@@ -55,6 +58,10 @@ const GROUP_STYLE: Dictionary[StringName, int] = {
 	&"betta": STYLE_SOLITARY,
 	&"discus": STYLE_LOOSE,
 	&"kuhli_loach": STYLE_FORAGING,
+	&"zebra_danio": STYLE_LOOSE,
+	&"harlequin_rasbora": STYLE_TIGHT,
+	&"rummy_nose_tetra": STYLE_TIGHT,
+	&"cherry_barb": STYLE_LOOSE,
 }
 const ZONE_BOTTOM := 3
 ## Species id to the preferred_zone of the domain BA table (UNSET 0, TOP 1, MIDDLE 2, BOTTOM 3).
@@ -66,6 +73,10 @@ const ZONE: Dictionary[StringName, int] = {
 	&"betta": 2,
 	&"discus": 2,
 	&"kuhli_loach": 3,
+	&"zebra_danio": 1,
+	&"harlequin_rasbora": 2,
+	&"rummy_nose_tetra": 2,
+	&"cherry_barb": 2,
 }
 ## The rule of the BA decision Q2 as a table over all five enum values (synthetic).
 const SCHOOLING_OF_STYLE: Dictionary[int, bool] = {
@@ -106,6 +117,10 @@ const BEHAVIOUR: Dictionary[StringName, Array] = {
 	&"betta": [0.35, 40.0, 60.0, 0.6, 1.2, 100.0, 20.0, 0.0],
 	&"discus": [0.30, 40.0, 60.0, 0.8, 1.5, 80.0, 15.0, 0.0],
 	&"kuhli_loach": [0.30, 25.0, 50.0, 0.5, 1.0, 150.0, 30.0, 8.0],
+	&"zebra_danio": [0.17, 20.0, 30.0, 0.5, 1.0, 200.0, 25.0, 0.0],
+	&"harlequin_rasbora": [0.22, 25.0, 45.0, 0.5, 1.0, 170.0, 20.0, 0.0],
+	&"rummy_nose_tetra": [0.19, 20.0, 40.0, 0.5, 1.0, 185.0, 20.0, 0.0],
+	&"cherry_barb": [0.28, 30.0, 55.0, 0.6, 1.2, 150.0, 20.0, 0.0],
 }
 ## Species id to the allowed [lowest, highest] mean idle share of the domain BA table.
 const IDLE_BOUNDS: Dictionary[StringName, Array] = {
@@ -116,6 +131,10 @@ const IDLE_BOUNDS: Dictionary[StringName, Array] = {
 	&"betta": [0.30, 0.40],
 	&"discus": [0.25, 0.35],
 	&"kuhli_loach": [0.25, 0.35],
+	&"zebra_danio": [0.15, 0.20],
+	&"harlequin_rasbora": [0.18, 0.26],
+	&"rummy_nose_tetra": [0.16, 0.22],
+	&"cherry_barb": [0.22, 0.34],
 }
 
 

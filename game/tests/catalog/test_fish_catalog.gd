@@ -1,8 +1,10 @@
+# gdlint: disable=max-public-methods
 extends GdUnitTestSuite
-## #179 AC 1, 3 and 4 (owner: developer): the catalog holds exactly seven species, the four new
-## ones with their Mode 1 values and the domain BA Mode 2 data of the issue tables, and the three
-## earlier species keep every pinned value of develop except the one append to the angelfish
-## incompatible_with ([neon_tetra, guppy], AC 4). The value tables below are keyed by id; the
+## #179 and #180 AC 1, 3, 4 and 23 (owner: developer): the catalog holds exactly eleven species,
+## the eight new ones with their Mode 1 values and the domain BA Mode 2 data of the issue tables,
+## and the earlier species keep every pinned value of develop except the two appends of #180
+## (angelfish [neon_tetra, guppy, zebra_danio] and betta [guppy, zebra_danio], AC 4). The value
+## tables below are keyed by id; the
 ## guard test fails when their key set differs from the one species table (AC 24). The symmetry
 ## rule of AC 30 is in test_fish_incompatible_symmetry.gd.
 ## #34 AC 1, 2, 33 and the catalog API (owner: developer): the FishSpecies schema and the
@@ -59,6 +61,10 @@ const MODE_1: Dictionary[StringName, Array] = {
 	&"betta": [ZONE_MIDDLE, false, 0.7],
 	&"discus": [ZONE_MIDDLE, false, 0.5],
 	&"kuhli_loach": [ZONE_BOTTOM, true, 0.7],
+	&"zebra_danio": [ZONE_TOP, false, 1.4],
+	&"harlequin_rasbora": [ZONE_MIDDLE, true, 1.0],
+	&"rummy_nose_tetra": [ZONE_MIDDLE, true, 1.2],
+	&"cherry_barb": [ZONE_MIDDLE, false, 0.9],
 }
 ## Species id to [temp_min, temp_max, ph_min, ph_max, group, litres, bioload, temperament, light,
 ## hiding places, incompatible_with].
@@ -76,14 +82,32 @@ const MODE_2: Dictionary[StringName, Array] = {
 		SEMI_AGGRESSIVE,
 		LIGHT_MODERATE,
 		true,
-		[&"neon_tetra", &"guppy"]
+		[&"neon_tetra", &"guppy", &"zebra_danio"]
 	],
 	&"bronze_corydoras": [22.0, 26.0, 6.0, 8.0, 6, 72, 1.0, PEACEFUL, LIGHT_MODERATE, true, []],
 	&"guppy":
 	[22.0, 28.0, 7.0, 8.0, 3, 40, 0.3, PEACEFUL, LIGHT_MODERATE, false, [&"angelfish", &"betta"]],
-	&"betta": [24.0, 30.0, 6.0, 8.0, 1, 41, 0.7, SEMI_AGGRESSIVE, LIGHT_LOW, true, [&"guppy"]],
+	&"betta":
+	[
+		24.0,
+		30.0,
+		6.0,
+		8.0,
+		1,
+		41,
+		0.7,
+		SEMI_AGGRESSIVE,
+		LIGHT_LOW,
+		true,
+		[&"guppy", &"zebra_danio"]
+	],
 	&"discus": [26.0, 30.0, 5.0, 7.0, 5, 250, 4.0, PEACEFUL, LIGHT_LOW, true, []],
 	&"kuhli_loach": [24.0, 28.0, 5.5, 7.0, 5, 60, 0.5, PEACEFUL, LIGHT_LOW, true, []],
+	&"zebra_danio":
+	[18.0, 25.0, 6.0, 8.0, 6, 54, 0.4, PEACEFUL, LIGHT_MODERATE, false, [&"angelfish", &"betta"]],
+	&"harlequin_rasbora": [22.0, 27.0, 5.5, 7.0, 8, 54, 0.5, PEACEFUL, LIGHT_LOW, false, []],
+	&"rummy_nose_tetra": [24.0, 28.0, 5.5, 7.0, 8, 60, 0.4, PEACEFUL, LIGHT_LOW, false, []],
+	&"cherry_barb": [23.0, 27.0, 6.0, 7.5, 6, 54, 0.3, PEACEFUL, LIGHT_LOW, true, []],
 }
 const DIETS: Dictionary[StringName, Array] = {
 	&"neon_tetra": [&"flakes", &"pellets", &"live"],
@@ -93,6 +117,10 @@ const DIETS: Dictionary[StringName, Array] = {
 	&"betta": [&"pellets", &"live", &"frozen", &"flakes"],
 	&"discus": [&"pellets", &"frozen", &"live", &"flakes"],
 	&"kuhli_loach": [&"sinking_pellets", &"live", &"frozen"],
+	&"zebra_danio": [&"flakes", &"pellets", &"live", &"frozen"],
+	&"harlequin_rasbora": [&"flakes", &"pellets", &"live", &"frozen"],
+	&"rummy_nose_tetra": [&"flakes", &"pellets", &"live", &"frozen"],
+	&"cherry_barb": [&"flakes", &"pellets", &"live", &"frozen", &"vegetable"],
 }
 ## AC 33 and #179 AC 1: the variant count per species (the order is the saved index).
 const VARIANT_COUNTS: Dictionary[StringName, int] = {
@@ -103,6 +131,22 @@ const VARIANT_COUNTS: Dictionary[StringName, int] = {
 	&"betta": 3,
 	&"discus": 3,
 	&"kuhli_loach": 3,
+	&"zebra_danio": 3,
+	&"harlequin_rasbora": 3,
+	&"rummy_nose_tetra": 3,
+	&"cherry_barb": 3,
+}
+
+## The develop (67c1115) incompatible_with of the two earlier species that #180 appends to.
+const DEVELOP_BETTA: Array = [&"guppy"]
+const DEVELOP_ANGEL: Array = [&"neon_tetra", &"guppy"]
+## AC 23: shoaler id to [group_style, minimum min_group_size]. FishSpecies.GroupStyle: TIGHT_SCHOOL
+## 2 and LOOSE_GROUP 3 (the issue table).
+const SHOALERS: Dictionary[StringName, Array] = {
+	&"zebra_danio": [3, 6],
+	&"harlequin_rasbora": [2, 8],
+	&"rummy_nose_tetra": [2, 8],
+	&"cherry_barb": [3, 6],
 }
 
 
@@ -154,7 +198,7 @@ func test_ac01_the_value_tables_have_exactly_the_rows_of_the_species_table() -> 
 		assert_str(Table.guard_failures(keys)).is_empty()
 
 
-func test_ac01_catalog_has_exactly_the_seven_species() -> void:
+func test_ac01_catalog_has_exactly_the_eleven_species() -> void:
 	if not _have_catalog():
 		return
 	var ids: Array = Api.shipped().call("get_ids")
@@ -169,10 +213,14 @@ func test_ac01_catalog_has_exactly_the_seven_species() -> void:
 				"angelfish",
 				"betta",
 				"bronze_corydoras",
+				"cherry_barb",
 				"discus",
 				"guppy",
+				"harlequin_rasbora",
 				"kuhli_loach",
 				"neon_tetra",
+				"rummy_nose_tetra",
+				"zebra_danio",
 			]
 		)
 	)
@@ -334,12 +382,12 @@ func test_ac01_edge_a_duplicate_id_is_skipped_and_reported_by_name() -> void:
 		assert_str(str(skipped[0])).contains("discus")
 
 
-func test_ac04_the_earlier_species_keep_their_develop_values_except_the_one_append() -> void:
+func test_ac04_the_earlier_species_keep_their_develop_values_except_the_appends() -> void:
 	if not _have_catalog():
 		return
 	var develop: Dictionary[StringName, Array] = {
 		&"neon_tetra": [&"angelfish"],
-		&"angelfish": [&"neon_tetra", &"guppy"],
+		&"angelfish": [&"neon_tetra", &"guppy", &"zebra_danio"],
 		&"bronze_corydoras": [],
 	}
 	for id: StringName in Table.EARLIER:
@@ -509,3 +557,85 @@ func test_catalog_api_from_definitions_skips_a_duplicate_id_and_reports_it() -> 
 		return
 	assert_int((catalog.call("get_ids") as Array).size()).is_equal(2)
 	assert_int((catalog.call("get_skipped") as Array).size()).is_equal(1)
+
+
+# --- #180 AC 4 and AC 23 ---
+
+
+## "" when `appended` is `develop` plus ids at the end only (AC 4); else a message naming the file
+## and the field.
+func _append_failure(id: StringName, develop: Array, appended: Array) -> String:
+	var where: String = "game/catalog/fish/%s.tres incompatible_with" % id
+	if appended.size() < develop.size():
+		return "%s: an entry was removed" % where
+	for index: int in develop.size():
+		if appended[index] != develop[index]:
+			return "%s: entry %d was changed or reordered" % [where, index]
+	for index: int in range(develop.size(), appended.size()):
+		if appended[index] == id:
+			return "%s: the species names itself" % where
+	return ""
+
+
+func test_180_ac04_betta_and_angelfish_get_only_the_zebra_danio_appended_at_the_end() -> void:
+	if not _have_catalog():
+		return
+	var betta: Array = Array(Api.field(&"betta", "incompatible_with", []))
+	var angel: Array = Array(Api.field(&"angelfish", "incompatible_with", []))
+	assert_array(betta).is_equal([&"guppy", &"zebra_danio"])
+	assert_array(angel).is_equal([&"neon_tetra", &"guppy", &"zebra_danio"])
+	assert_str(_append_failure(&"betta", DEVELOP_BETTA, betta)).is_empty()
+	assert_str(_append_failure(&"angelfish", DEVELOP_ANGEL, angel)).is_empty()
+
+
+func test_180_ac04_edge_a_bad_list_fails_and_names_the_file() -> void:
+	var removed: String = _append_failure(&"betta", DEVELOP_BETTA, [])
+	assert_str(removed).contains("betta.tres").contains("incompatible_with")
+	var reordered: String = _append_failure(&"angelfish", DEVELOP_ANGEL, [&"guppy", &"neon_tetra"])
+	assert_str(reordered).contains("angelfish.tres").contains("reordered")
+	var changed: String = _append_failure(&"betta", DEVELOP_BETTA, [&"neon_tetra", &"zebra_danio"])
+	assert_str(changed).is_not_empty()
+	var self_name: String = _append_failure(&"betta", DEVELOP_BETTA, [&"guppy", &"betta"])
+	assert_str(self_name).contains("names itself")
+	assert_str(_append_failure(&"betta", DEVELOP_BETTA, [&"guppy", &"zebra_danio"])).is_empty()
+
+
+func test_180_ac04_every_species_incompatible_with_is_the_pinned_list() -> void:
+	if not _have_catalog():
+		return
+	for id: StringName in Api.IDS:
+		(
+			assert_array(Array(Api.field(id, "incompatible_with", [])))
+			. override_failure_message("%s: incompatible_with is not the pinned list" % id)
+			. is_equal(MODE_2[id][10])
+		)
+
+
+func test_180_ac23_every_shoaler_has_its_group_style_and_a_large_enough_group_minimum() -> void:
+	if not _have_catalog():
+		return
+	for id: StringName in SHOALERS:
+		var wanted: Array = SHOALERS[id]
+		(
+			assert_int(Api.field(id, "group_style", 0))
+			. override_failure_message("%s: group_style is not %d" % [id, wanted[0]])
+			. is_equal(wanted[0])
+		)
+		(
+			assert_int(Api.field(id, "min_group_size", 0))
+			. override_failure_message("%s: min_group_size is below %d" % [id, wanted[1]])
+			. is_greater_equal(wanted[1])
+		)
+		var tight: bool = wanted[0] == 2
+		(
+			assert_bool(Api.field(id, "schooling", not tight))
+			. override_failure_message("%s: schooling is not exactly TIGHT_SCHOOL" % id)
+			. is_equal(tight)
+		)
+
+
+func test_180_ac23_edge_a_shoaler_with_min_group_size_1_fails() -> void:
+	var minimum: int = int(SHOALERS[&"cherry_barb"][1])
+	for size: int in [1, 3, 5]:
+		assert_bool(size >= minimum).is_false()
+	assert_bool(6 >= minimum).is_true()

@@ -1,12 +1,13 @@
 extends GdUnitTestSuite
-## #179 AC 7 (owner: developer): the 8 new keys (name and description of the guppy, betta, discus
-## and kuhli loach) have non-empty text in en and hu, the names are exactly the owner-approved ones,
-## every description is at most 160 characters in each language, and the texts of the three earlier
-## species are unchanged (pinned in game/tests/data/fish_texts_pinned.json, which also holds the
-## drafted texts of the issue table, the owner may change them at the pull request together with
-## this file). The pot and po consistency itself is checked by generate_pot.py --check and
-## check_translations.py (run by the tester after the implementation); the 4 description keys must
-## be in messages.pot.
+## #179 AC 7 and #180 AC 7 (owner: developer): the 16 new keys (name and description of the guppy,
+## betta, discus and kuhli loach of #179 and the zebra danio, harlequin rasbora, rummy-nose tetra
+## and cherry barb of #180; the 8 keys of #180 are the Table.BATCH2 rows) have non-empty text in en
+## and hu, the names are exactly the owner-approved ones, every description is at most 160
+## characters in each language, and the texts of the three earlier species are unchanged (pinned in
+## game/tests/data/fish_texts_pinned.json, which also holds the drafted texts of the issue table,
+## the owner may change them at the pull request together with this file). The pot and po
+## consistency itself is checked by generate_pot.py --check and check_translations.py (run by the
+## tester after the implementation); the 4 description keys must be in messages.pot.
 ## #34 AC 6 and 34 (owner: developer): the descriptions are 1 or 2 sentences of at most 160
 ## characters, hold no Latin name, no digit (so no temperature, pH or other Mode 2 number) and the
 ## descriptions of a language differ.
@@ -31,6 +32,13 @@ const LATIN: PackedStringArray = [
 	"aequifasciatus",
 	"Pangio",
 	"semicincta",
+	"Danio rerio",
+	"Trigonostigma",
+	"heteromorpha",
+	"Hemigrammus",
+	"rhodostomus",
+	"Puntius",
+	"titteya",
 ]
 const MAX_DESCRIPTION := 160
 
@@ -134,7 +142,7 @@ func test_ac07_the_descriptions_are_the_pinned_texts_and_the_earlier_ones_are_un
 			)
 
 
-func test_ac07_the_four_new_description_keys_are_in_the_pot_file() -> void:
+func test_ac07_the_new_keys_of_both_batches_are_in_the_pot_file() -> void:
 	var text: String = FileAccess.get_file_as_string(POT)
 	assert_str(text).override_failure_message("%s is missing" % POT).is_not_empty()
 	for id: StringName in Table.NEW:

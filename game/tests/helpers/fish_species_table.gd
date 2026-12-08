@@ -13,7 +13,8 @@ extends RefCounted
 ## domain BA flat list ("geometry" is AC 12, "mask" is AC 10), bounds inclusive, INF meaning "no
 ## upper bound".
 ## Test decision: the three earlier species carry no named check here (their silhouette rules of
-## #34 AC 10 stay in fish_species_checks.gd); the 19 checks of #179 belong to the four new species.
+## #34 AC 10 stay in fish_species_checks.gd); the 19 checks of #179 belong to the four species of
+## B29a and the 12 checks of #180 to the four species of B29b (NEW holds all eight).
 
 const NEON: StringName = &"neon_tetra"
 const ANGEL: StringName = &"angelfish"
@@ -22,10 +23,25 @@ const GUPPY: StringName = &"guppy"
 const BETTA: StringName = &"betta"
 const DISCUS: StringName = &"discus"
 const KUHLI: StringName = &"kuhli_loach"
+const ZEBRA: StringName = &"zebra_danio"
+const RASBORA: StringName = &"harlequin_rasbora"
+const RUMMY: StringName = &"rummy_nose_tetra"
+const CHERRY: StringName = &"cherry_barb"
 
+## The three #34 species.
 const EARLIER: Array[StringName] = [NEON, ANGEL, CORY]
-const NEW: Array[StringName] = [GUPPY, BETTA, DISCUS, KUHLI]
-const IDS: Array[StringName] = [NEON, ANGEL, CORY, GUPPY, BETTA, DISCUS, KUHLI]
+## The four species of B29a (#179): pinned byte for byte by #180 AC 25.
+const BATCH1: Array[StringName] = [GUPPY, BETTA, DISCUS, KUHLI]
+## The four species of B29b (#180).
+const BATCH2: Array[StringName] = [ZEBRA, RASBORA, RUMMY, CHERRY]
+## Every species that is not one of the #34 three (named checks, names, variant 0 and own atlas
+## slot); a later batch appends its ids here.
+const NEW: Array[StringName] = [GUPPY, BETTA, DISCUS, KUHLI, ZEBRA, RASBORA, RUMMY, CHERRY]
+## The five shoalers of #180 AC 24.
+const SHOALERS: Array[StringName] = [NEON, ZEBRA, RASBORA, RUMMY, CHERRY]
+const IDS: Array[StringName] = [
+	NEON, ANGEL, CORY, GUPPY, BETTA, DISCUS, KUHLI, ZEBRA, RASBORA, RUMMY, CHERRY
+]
 
 const GEOMETRY := "geometry"
 const MASK := "mask"
@@ -127,6 +143,70 @@ const ROWS: Dictionary[StringName, Dictionary] = {
 			{"name": "kuhli_loach.mask_r_bands", "kind": MASK, "lo": 10.0, "hi": 15.0},
 			{"name": "kuhli_loach.barbel_pairs", "kind": GEOMETRY, "lo": 2.0, "hi": 3.0},
 			{"name": "kuhli_loach.barbel_length", "kind": GEOMETRY, "lo": 0.03, "hi": 0.08},
+		],
+	},
+	&"zebra_danio":
+	{
+		"atlas_row": 7,
+		"adult_cm": 4.0,
+		"total_units": Vector2(1.15, 1.30),
+		"latin": "Danio rerio",
+		"variant0": "#D6C58A",
+		"name_en": "Zebra danio",
+		"name_hu": "Zebradánió",
+		"checks":
+		[
+			{"name": "zebra_danio.body_depth", "kind": GEOMETRY, "lo": 0.20, "hi": 0.27},
+			{"name": "zebra_danio.mask_r_stripes", "kind": MASK, "lo": 4.0, "hi": 6.0},
+			{"name": "zebra_danio.mask_r_coverage", "kind": MASK, "lo": 0.20, "hi": 0.45},
+		],
+	},
+	&"harlequin_rasbora":
+	{
+		"atlas_row": 8,
+		"adult_cm": 4.5,
+		"total_units": Vector2(1.15, 1.30),
+		"latin": "Trigonostigma heteromorpha",
+		"variant0": "#D4824A",
+		"name_en": "Harlequin rasbora",
+		"name_hu": "Ékfoltos razbóra",
+		"checks":
+		[
+			{"name": "harlequin_rasbora.body_depth", "kind": GEOMETRY, "lo": 0.32, "hi": 0.40},
+			{"name": "harlequin_rasbora.mask_r_coverage", "kind": MASK, "lo": 0.08, "hi": 0.20},
+			{"name": "harlequin_rasbora.mask_r_centroid", "kind": MASK, "lo": 0.55, "hi": 0.75},
+		],
+	},
+	&"rummy_nose_tetra":
+	{
+		"atlas_row": 9,
+		"adult_cm": 4.2,
+		"total_units": Vector2(1.15, 1.30),
+		"latin": "Hemigrammus rhodostomus",
+		"variant0": "#B9B98A",
+		"name_en": "Rummy-nose tetra",
+		"name_hu": "Vörösorrú pontylazac",
+		"checks":
+		[
+			{"name": "rummy_nose_tetra.body_depth", "kind": GEOMETRY, "lo": 0.24, "hi": 0.30},
+			{"name": "rummy_nose_tetra.mask_g_nose", "kind": MASK, "lo": 0.03, "hi": 0.12},
+			{"name": "rummy_nose_tetra.mask_r_coverage", "kind": MASK, "lo": 0.02, "hi": INF},
+		],
+	},
+	&"cherry_barb":
+	{
+		"atlas_row": 10,
+		"adult_cm": 3.8,
+		"total_units": Vector2(1.15, 1.30),
+		"latin": "Puntius titteya",
+		"variant0": "#D9444A",
+		"name_en": "Cherry barb",
+		"name_hu": "Karcsú díszmárna",
+		"checks":
+		[
+			{"name": "cherry_barb.body_depth", "kind": GEOMETRY, "lo": 0.25, "hi": 0.32},
+			{"name": "cherry_barb.mask_r_stripes", "kind": MASK, "lo": 1.0, "hi": 1.0},
+			{"name": "cherry_barb.mask_r_length", "kind": MASK, "lo": 0.70, "hi": INF},
 		],
 	},
 }

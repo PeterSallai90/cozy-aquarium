@@ -273,3 +273,19 @@ func test_36_a_row_shows_the_derived_name_for_an_empty_nickname() -> void:
 	await Ui.set_language(self, "hu")
 	assert_str(Fp.shown(Fp.name_button(_panel, "f1000001"))).is_equal(tr("fish.default_name.21"))
 	assert_str(Fp.shown(Fp.name_button(_panel, "f1000001"))).is_not_equal("fish.default_name.21")
+
+
+func test_180_ac22_one_fish_of_each_of_the_eleven_species_gives_eleven_fish_and_no_error() -> void:
+	if not await _open():
+		return
+	var listed: Array[String] = Fp.species_ids(_panel)
+	assert_int(listed.size()).override_failure_message("eleven species rows").is_equal(11)
+	for id: String in listed:
+		await Fp.select_species(self, _panel, StringName(id))
+		await _add()
+	assert_int(_model.get_fish_count()).is_equal(11)
+	var seen: Dictionary = {}
+	for entry: FishInstance in _model.get_fish_list():
+		seen[String(entry.species_id)] = true
+	assert_int(seen.size()).is_equal(11)
+	assert_array(Fp.row_uids(_panel)).has_size(11)

@@ -118,7 +118,7 @@ func _check_fit_after_select(label: String) -> void:
 	_check_fit("%s after select" % label)
 
 
-# --- #179 AC 25 and AC 32: seven species, the longest names and the new caption ---
+# --- #179 AC 25 and AC 32, #180 AC 22: eleven species, the longest names and the caption ---
 
 
 ## Opens TankControls with the Fish panel in a 1152 x 648 SubViewport, no fish added.
@@ -156,7 +156,7 @@ func _inside(label: String, part: Control, outer: Rect2) -> void:
 
 ## The window, the panel, the Close and Add buttons, the card and the length row of the open panel
 ## with `species` selected must lie inside the window; caption and value must not overlap.
-func _check_seven_fit(locale: String, species: StringName) -> void:
+func _check_species_fit(locale: String, species: StringName) -> void:
 	var label: String = "%s %s" % [locale, species]
 	var screen: Rect2 = Rect2(Vector2.ZERO, Vector2(WINDOW))
 	await Fp.select_species(self, _controls, species)
@@ -186,19 +186,19 @@ func _check_seven_fit(locale: String, species: StringName) -> void:
 	)
 
 
-func test_179_ac25_seven_species_rows_are_listed_and_the_panel_fits_in_english() -> void:
+func test_180_ac22_eleven_species_rows_are_listed_and_the_panel_fits_in_english() -> void:
 	if not await _open_panel("en"):
 		return
-	await _seven_species_round("en")
+	await _species_round("en")
 
 
-func test_179_ac25_seven_species_rows_are_listed_and_the_panel_fits_in_hungarian() -> void:
+func test_180_ac22_eleven_species_rows_are_listed_and_the_panel_fits_in_hungarian() -> void:
 	if not await _open_panel("hu"):
 		return
-	await _seven_species_round("hu")
+	await _species_round("hu")
 
 
-func _seven_species_round(locale: String) -> void:
+func _species_round(locale: String) -> void:
 	var listed: Array[String] = Fp.species_ids(_controls)
 	listed.sort()
 	var wanted: Array[String] = []
@@ -206,18 +206,61 @@ func _seven_species_round(locale: String) -> void:
 		wanted.append(String(id))
 	wanted.sort()
 	assert_array(listed).override_failure_message("the listed species rows").is_equal(wanted)
+	assert_int(listed.size()).override_failure_message("the panel lists 11 species").is_equal(11)
+	# AC 22: scrolling is not the requirement, fit is. The existing SpeciesScroll wraps the rows and
+	# lies inside the panel and the window; the rows scroll inside it.
 	var screen: Rect2 = Rect2(Vector2.ZERO, Vector2(WINDOW))
+	var scroll: Control = Fp.control(_controls, "SpeciesScroll")
+	_inside("%s SpeciesScroll" % locale, scroll, screen)
 	for id: StringName in Api.IDS:
-		_inside("%s row %s" % [locale, id], Fp.species_button(_controls, id), screen)
+		var row: Control = Fp.species_button(_controls, id)
+		assert_object(row).override_failure_message("no row for %s" % id).is_not_null()
+		if row != null and scroll != null:
+			(
+				assert_bool(scroll.is_ancestor_of(row))
+				. override_failure_message("%s row %s is not inside SpeciesScroll" % [locale, id])
+				. is_true()
+			)
 	for id: StringName in Api.IDS:
-		await _check_seven_fit(locale, id)
+		await _check_species_fit(locale, id)
 		await Fp.click(self, Fp.add_button(_controls))
-	# Edge: one fish of each species gives seven fish in the model, one per species, no error.
-	assert_int(_model.get_fish_count()).is_equal(7)
+	# Edge: one fish of each species gives eleven fish in the model, one per species, no error.
+	assert_int(_model.get_fish_count()).is_equal(11)
 	var by_species: Dictionary = {}
 	for entry: FishInstance in _model.get_fish_list():
 		by_species[entry.species_id] = true
-	assert_int(by_species.size()).is_equal(7)
+	assert_int(by_species.size()).is_equal(11)
 	await _select_first_row()
-	await _check_seven_fit(locale, Api.BETTA)
-	await _check_seven_fit(locale, Api.DISCUS)
+	await _check_species_fit(locale, Api.BETTA)
+	await _check_species_fit(locale, Api.DISCUS)
+
+
+## The species whose `kind` text ("name" or "description") is the longest in the current language.
+func _longest(kind: String) -> StringName:
+	var best: StringName = Api.IDS[0]
+	var best_length: int = -1
+	for id: StringName in Api.IDS:
+		var length: int = tr("fish.%s.%s" % [id, kind]).length()
+		if length > best_length:
+			best_length = length
+			best = id
+	return best
+
+
+func test_180_ac22_the_panel_fits_with_the_longest_hungarian_name_and_description_selected(
+) -> void:
+	if not await _open_panel("hu"):
+		return
+	var longest_name: StringName = _longest("name")
+	var longest_description: StringName = _longest("description")
+	await _check_species_fit("hu", longest_name)
+	await _check_species_fit("hu", longest_description)
+
+
+func test_180_ac22_edge_a_row_that_scrolls_can_still_be_added() -> void:
+	if not await _open_panel("en"):
+		return
+	await _check_species_fit("en", Api.CHERRY)
+	await Fp.click(self, Fp.add_button(_controls))
+	assert_int(_model.get_fish_count()).is_equal(1)
+	assert_str(String(_model.get_fish_list()[0].species_id)).is_equal("cherry_barb")

@@ -1,24 +1,28 @@
 extends GdUnitTestSuite
 ## #179 AC 30 (owner: developer): every id named in the incompatible_with of any species is an
 ## existing species, no species names itself, and every pair is mutual (if A names B then B names
-## A); the failure message names both species. The pinned values after #179: angelfish
-## [neon_tetra, guppy], guppy [angelfish, betta], betta [guppy], neon_tetra [angelfish]; discus,
-## kuhli loach and bronze corydoras name nobody (BA decision Q16). The synthetic edges are
-## definitions copied from the shipped species and put through FishCatalog.from_definitions: the
-## angelfish naming the guppy without the reverse, the betta without the guppy, the guppy without
-## the betta, a self-entry and an unknown id all fail.
+## A); the failure message names both species. The pinned values after #180 (BA decision Q3 of
+## #180): zebra_danio [angelfish, betta], betta [guppy, zebra_danio], angelfish [neon_tetra, guppy,
+## zebra_danio], guppy [angelfish, betta], neon_tetra [angelfish]; the rest name nobody. The
+## synthetic edges are definitions copied from the shipped species and put through
+## FishCatalog.from_definitions: the angelfish naming the guppy without the reverse, the betta
+## without the guppy, the guppy without the betta, a self-entry and an unknown id all fail.
 
 const Api := preload("res://tests/helpers/fish_api.gd")
 const Table := preload("res://tests/helpers/fish_species_table.gd")
 
 const PINNED: Dictionary[StringName, Array] = {
 	&"neon_tetra": [&"angelfish"],
-	&"angelfish": [&"neon_tetra", &"guppy"],
+	&"angelfish": [&"neon_tetra", &"guppy", &"zebra_danio"],
 	&"bronze_corydoras": [],
 	&"guppy": [&"angelfish", &"betta"],
-	&"betta": [&"guppy"],
+	&"betta": [&"guppy", &"zebra_danio"],
 	&"discus": [],
 	&"kuhli_loach": [],
+	&"zebra_danio": [&"angelfish", &"betta"],
+	&"harlequin_rasbora": [],
+	&"rummy_nose_tetra": [],
+	&"cherry_barb": [],
 }
 
 
@@ -143,3 +147,30 @@ func test_ac30_edge_a_self_entry_and_an_unknown_id_fail() -> void:
 	assert_str("\n".join(_symmetry_failures(itself))).contains("discus names itself")
 	var unknown: RefCounted = _with({&"kuhli_loach": [&"no_such_fish"]})
 	assert_str("\n".join(_symmetry_failures(unknown))).contains("no_such_fish")
+
+
+func test_180_ac04_edge_a_zebra_danio_naming_the_betta_without_the_reverse_fails() -> void:
+	var catalog: RefCounted = _with({&"betta": [&"guppy"]})
+	if catalog == null:
+		assert_bool(false).override_failure_message("catalog or species missing").is_true()
+		return
+	var text: String = "\n".join(_symmetry_failures(catalog))
+	assert_str(text).contains("zebra_danio names betta but betta does not name zebra_danio")
+
+
+func test_180_ac04_edge_an_angelfish_without_the_zebra_danio_fails() -> void:
+	var catalog: RefCounted = _with({&"angelfish": [&"neon_tetra", &"guppy"]})
+	if catalog == null:
+		assert_bool(false).override_failure_message("catalog or species missing").is_true()
+		return
+	var text: String = "\n".join(_symmetry_failures(catalog))
+	assert_str(text).contains("zebra_danio names angelfish")
+
+
+func test_180_ac04_edge_an_append_that_is_not_mutual_fails() -> void:
+	var catalog: RefCounted = _with({&"cherry_barb": [&"angelfish"]})
+	if catalog == null:
+		assert_bool(false).override_failure_message("catalog or species missing").is_true()
+		return
+	var text: String = "\n".join(_symmetry_failures(catalog))
+	assert_str(text).contains("cherry_barb names angelfish but angelfish does not name cherry_barb")

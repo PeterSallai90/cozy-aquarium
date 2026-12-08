@@ -1,12 +1,12 @@
 extends GdUnitTestSuite
-## #179 AC 12 (owner: technical-artist): the named "must stay recognisable" checks of the four new
-## species, measured on the unscaled model with the definitions of the issue and the plan (tail,
-## anal fin, body depth and width, barbels, total height: see fish_feature_checks.gd). The 19
+## #179 and #180 AC 12 (owner: technical-artist): the named "must stay recognisable" checks of the
+## eight new species, measured on the unscaled model with the definitions of the issue and the plan
+## (tail, anal fin, body depth and width, barbels, total height: see fish_feature_checks.gd). The 19
 ## checks of the domain BA flat list and the plan constraint discus.total_height_cap come from the
 ## one species table; each failure names the check, the measured value and the bounds
 ## ("<species>.<check>: measured <v>, bounds <lo>..<hi>"). The mask checks (AC 10) are in
-## test_fish_mask_features.gd. Each check has a synthetic edge case that fails: the measurement
-## code is fed a hand-made Geo (plain points), so these edges pass or fail before any model exists.
+## test_fish_mask_features.gd. Each check has a synthetic edge case that fails: the measurement code
+## is fed a hand-made Geo (plain points), so these edges pass or fail before any model exists.
 
 const Api := preload("res://tests/helpers/fish_api.gd")
 const Checks := preload("res://tests/helpers/fish_species_checks.gd")
@@ -43,6 +43,10 @@ const GOOD: Dictionary[StringName, Dictionary] = {
 		"pairs": 2,
 		"barbel_len": 0.05,
 	},
+	&"zebra_danio": {"depth": 0.23, "width": 0.09},
+	&"harlequin_rasbora": {"depth": 0.36, "width": 0.12},
+	&"rummy_nose_tetra": {"depth": 0.27, "width": 0.10},
+	&"cherry_barb": {"depth": 0.285, "width": 0.11},
 }
 ## Check name to the synthetic changes that push exactly that measurement outside its bounds.
 const BREAKS: Dictionary[String, Array] = {
@@ -63,6 +67,10 @@ const BREAKS: Dictionary[String, Array] = {
 	"kuhli_loach.body_depth": [{"depth": 0.2}, {"depth": 0.05}],
 	"kuhli_loach.barbel_pairs": [{"pairs": 1}, {"pairs": 4}, {"pairs": 0}],
 	"kuhli_loach.barbel_length": [{"barbel_len": 0.01}, {"barbel_len": 0.12}],
+	"zebra_danio.body_depth": [{"depth": 0.19}, {"depth": 0.28}],
+	"harlequin_rasbora.body_depth": [{"depth": 0.31}, {"depth": 0.41}],
+	"rummy_nose_tetra.body_depth": [{"depth": 0.23}, {"depth": 0.31}],
+	"cherry_barb.body_depth": [{"depth": 0.24}, {"depth": 0.33}],
 }
 
 
@@ -189,12 +197,12 @@ func test_ac12_every_named_geometry_check_passes_on_the_committed_models() -> vo
 			var failures: PackedStringArray = _geometry_failures(id, geo)
 			assert_str("\n".join(failures)).override_failure_message("\n".join(failures)).is_empty()
 		model.release()
-	assert_int(seen).override_failure_message("the table lists 17 geometry checks").is_equal(17)
+	assert_int(seen).override_failure_message("the table lists 21 geometry checks").is_equal(21)
 
 
-func test_ac12_the_table_holds_the_19_named_checks_and_the_height_cap_once_each() -> void:
+func test_ac12_the_table_holds_the_31_named_checks_and_the_height_cap_once_each() -> void:
 	var names: PackedStringArray = Table.check_names()
-	assert_int(names.size()).is_equal(20)
+	assert_int(names.size()).is_equal(32)
 	var seen: Dictionary = {}
 	for check_name: String in names:
 		(
@@ -327,3 +335,30 @@ func test_ac12_the_betta_height_includes_every_fin_in_front_of_the_tail_root() -
 	var geo: Feat.Geo = _geo(_merged(Api.BETTA, {}), {"pelvic": true})
 	# The pelvic filament reaches 0.9 below the belly: it counts (R6), the anal fin does not rule.
 	assert_float(Feat.height_without_tail(geo)).is_greater(1.2)
+
+
+# --- #180: the four body depths, the bounds are inclusive at both ends ---
+
+
+func test_180_ac12_the_body_depth_bounds_of_the_four_new_species_are_the_issue_bounds() -> void:
+	var wanted: Dictionary[StringName, Vector2] = {
+		Api.ZEBRA: Vector2(0.20, 0.27),
+		Api.RASBORA: Vector2(0.32, 0.40),
+		Api.RUMMY: Vector2(0.24, 0.30),
+		Api.CHERRY: Vector2(0.25, 0.32),
+	}
+	for id: StringName in wanted:
+		var entry: Dictionary = Table.checks(id, Table.GEOMETRY)[0]
+		assert_str(str(entry["name"])).is_equal("%s.body_depth" % id)
+		assert_float(float(entry["lo"])).is_equal_approx(wanted[id].x, 1e-9)
+		assert_float(float(entry["hi"])).is_equal_approx(wanted[id].y, 1e-9)
+
+
+func test_180_ac12_edge_a_zebra_danio_as_deep_as_the_rasbora_fails_and_names_the_feature() -> void:
+	var failures: PackedStringArray = _geometry_failures(Api.ZEBRA, _geo({"depth": 0.36}))
+	assert_str("\n".join(failures)).contains("zebra_danio.body_depth").contains("measured 0.36")
+
+
+func test_180_ac12_edge_a_rasbora_as_slim_as_a_neon_tetra_fails() -> void:
+	var failures: PackedStringArray = _geometry_failures(Api.RASBORA, _geo({"depth": 0.24}))
+	assert_str("\n".join(failures)).contains("harlequin_rasbora.body_depth")
