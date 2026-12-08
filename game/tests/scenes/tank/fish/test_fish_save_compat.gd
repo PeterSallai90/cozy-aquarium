@@ -1,9 +1,10 @@
 extends GdUnitTestSuite
 ## #179 AC 26 (owner: developer, no code change expected): a save written before #179, which names
-## only the three original species, loads with the seven-species catalog and shows the same fish
-## with the same species, variants and nicknames; a save entry with an unknown species_id still
-## shows no fish node and stays in the model (#34 AC 19). The existing fixture tests in
-## test_fish_view.gd stay as they are; this suite binds the seven-species catalog to them.
+## only the three original species, loads with the shipped catalog (whatever the species table
+## lists) and shows the same fish with the same species, variants and nicknames; a save entry with
+## an unknown species_id still shows no fish node and stays in the model (#34 AC 19). The existing
+## fixture tests in test_fish_view.gd stay as they are; this suite binds the shipped catalog to
+## them.
 
 const Api := preload("res://tests/helpers/fish_api.gd")
 const EngineOutput := preload("res://tests/helpers/engine_output.gd")
@@ -31,22 +32,26 @@ func _decoded(path: String) -> AquariumModel:
 	return SaveFixtures.model_of(result)
 
 
-func _seven_species_catalog() -> bool:
+func _shipped_catalog_matches_the_species_table() -> bool:
 	var catalog: RefCounted = Api.shipped()
 	assert_object(catalog).override_failure_message("FishCatalog is missing").is_not_null()
 	if catalog == null:
 		return false
-	var count: int = (catalog.call("get_ids") as Array).size()
+	var ids: Array = catalog.call("get_ids") as Array
+	assert_array(ids).contains_exactly_in_any_order(Api.IDS)
 	(
-		assert_int(count)
-		. override_failure_message("the catalog has %d species, need 7" % count)
-		. is_equal(7)
+		assert_int(ids.size())
+		. override_failure_message("the catalog has no species beyond the earlier ones")
+		. is_greater(Api.EARLIER_IDS.size())
 	)
-	return count == 7
+	var all_present: bool = ids.size() == Api.IDS.size()
+	for id: StringName in Api.IDS:
+		all_present = all_present and ids.has(id)
+	return all_present
 
 
 func test_ac26_an_old_save_shows_the_same_fish_with_the_same_variants_and_names() -> void:
-	if not _seven_species_catalog():
+	if not _shipped_catalog_matches_the_species_table():
 		return
 	var rig: FishRig.Rig = FishRig.open(self, _decoded(GOOD_FIXTURE))
 	assert_object(rig.view).override_failure_message("FishView is missing").is_not_null()
@@ -74,7 +79,7 @@ func test_ac26_an_old_save_shows_the_same_fish_with_the_same_variants_and_names(
 
 
 func test_ac26_an_old_save_round_trips_without_a_new_species_appearing() -> void:
-	if not _seven_species_catalog():
+	if not _shipped_catalog_matches_the_species_table():
 		return
 	var model: AquariumModel = _decoded(GOOD_FIXTURE)
 	var result: SaveResult = SaveCodec.new().encode(model, FishRig.STAMP)
@@ -89,7 +94,7 @@ func test_ac26_an_old_save_round_trips_without_a_new_species_appearing() -> void
 
 
 func test_ac26_an_unknown_species_id_shows_no_fish_and_stays_in_the_model() -> void:
-	if not _seven_species_catalog():
+	if not _shipped_catalog_matches_the_species_table():
 		return
 	var source: AquariumModel = _decoded(BAD_FIXTURE)
 	var holder: Array = []
@@ -127,7 +132,7 @@ func test_ac26_an_unknown_species_id_shows_no_fish_and_stays_in_the_model() -> v
 
 
 func test_ac26_edge_a_species_id_of_the_new_batch_is_known_but_a_typo_is_not() -> void:
-	if not _seven_species_catalog():
+	if not _shipped_catalog_matches_the_species_table():
 		return
 	var catalog: RefCounted = Api.shipped()
 	for id: StringName in Api.Table.NEW:

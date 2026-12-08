@@ -317,7 +317,7 @@ func test_180_ac08_the_card_of_each_new_species_shows_name_latin_description_len
 		assert_str(_text("DescriptionLabel")).is_not_equal("fish.%s.description" % id)
 		assert_str(_length()).is_equal(LENGTH_EN[id])
 		assert_str(_zone()).is_equal(tr(ZONE_KEY[id]))
-	TranslationServer.set_locale("hu")
+	await Ui.set_language(self, "hu")
 	for id: StringName in Table.BATCH2:
 		await Fp.select_species(self, _panel, id)
 		assert_str(_text("CommonNameLabel")).is_equal(str(Table.row(id)["name_hu"]))
