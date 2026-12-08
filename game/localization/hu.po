@@ -69,6 +69,12 @@ msgstr "Ismeretlen faj"
 msgid "fish.card.zone"
 msgstr "Itt úszik"
 
+msgid "fish.cherry_barb.description"
+msgstr "Félénk, szelíd hal sötét csíkkal az oldalán. Nyugodtan úszkál a növények között, mint Srí Lanka árnyas patakjaiban."
+
+msgid "fish.cherry_barb.name"
+msgstr "Karcsú díszmárna"
+
 msgid "fish.default_name.01"
 msgstr "Buborék"
 
@@ -171,6 +177,12 @@ msgstr "Eleven kis hal legyezőszerű farokkal. Laza, vidám csapatban úszkál 
 msgid "fish.guppy.name"
 msgstr "Guppi"
 
+msgid "fish.harlequin_rasbora.description"
+msgstr "Magas testű, nyugodt hal, hátsó felén határozott fekete háromszöggel. A víz közepén úszik rajban, mint a lágy vizű erdei patakokban."
+
+msgid "fish.harlequin_rasbora.name"
+msgstr "Ékfoltos razbóra"
+
 msgid "fish.kuhli_loach.description"
 msgstr "Félénk, angolnaszerű csík sötét sávokkal a testén. Kis csoportban tekereg a fenéken."
 
@@ -182,6 +194,18 @@ msgstr "Apró, csillogó hal, amely szoros rajban cikázik a vízben. Kékeszöl
 
 msgid "fish.neon_tetra.name"
 msgstr "Neonhal"
+
+msgid "fish.rummy_nose_tetra.description"
+msgstr "Vörös orrú hal fekete-fehér csíkos farokkal. Nagyon szoros rajban úszik, amely egyszerre fordul, mint az Amazonas sötét vizeiben."
+
+msgid "fish.rummy_nose_tetra.name"
+msgstr "Vörösorrú pontylazac"
+
+msgid "fish.zebra_danio.description"
+msgstr "Eleven kis hal sötét csíkokkal, amelyek a fejétől a farkáig futnak. Mindig mozgásban van a felszín közelében, élénk csapatban úszik."
+
+msgid "fish.zebra_danio.name"
+msgstr "Zebradánió"
 
 msgid "fish.zone.bottom"
 msgstr "A fenék közelében"
