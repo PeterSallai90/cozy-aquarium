@@ -111,9 +111,10 @@
   },
   "pattern": {
     "kind": "nose_tail_bars",
-    "head_to_sl": 0.24,
-    "head_low_share": 0.48,
-    "head_slant_sl": 0.08,
+    "head_to_sl": 0.23,
+    "head_low_snout_share": 0.28,
+    "head_low_share": 0.82,
+    "head_slant_sl": 0.05,
     "tail_bar_count": 3,
     "tail_bar_width_share": 0.62,
     "tail_bar_from": 0.1,

@@ -392,17 +392,20 @@ def _forked_fin_coordinates(built: fs.Built) -> Callable[[Vec], tuple[float, flo
 def nose_tail_bars_region(built: fs.Built) -> Callable[[str, Vec], tuple[float, float]]:
     """(R, G) of the ``nose_tail_bars`` pattern: tail bars in R, the red head in G.
 
-    G: the body from the snout back to the rear edge, above ``head_low_share`` of the local
-    depth; the rear edge is at ``head_to_sl`` on the back and ``head_slant_sl`` further forward at
-    the lowest red share (the curve of the gill cover). R: ``tail_bar_count`` bars along the rays
-    of the forked caudal, each ``tail_bar_width_share`` of its equal spacing across the fin, from
-    ``tail_bar_from`` to ``tail_bar_to`` along it; the middle bar of an odd count starts at the
-    root. With ``peduncle_bar_sl`` it continues forward on the peduncle at the fin centre line
-    (``side_level``), tapering to a point ``peduncle_bar_sl`` ahead of the tail base.
+    G: the body from the snout back to the rear edge, above a lower edge that rises in the local
+    depth from ``head_low_snout_share`` at the snout (the red jaws) to ``head_low_share`` at
+    ``head_to_sl``; the rear edge is at ``head_to_sl`` on the back (share 1) and runs
+    ``head_slant_sl`` further forward per unit of share below it (the curve of the gill cover).
+    R: ``tail_bar_count`` bars along the rays of the forked caudal, each ``tail_bar_width_share``
+    of its equal spacing across the fin, from ``tail_bar_from`` to ``tail_bar_to`` along it; the
+    middle bar of an odd count starts at the root. With ``peduncle_bar_sl`` it continues forward
+    on the peduncle at the fin centre line (``side_level``), tapering to a point
+    ``peduncle_bar_sl`` ahead of the tail base.
     """
     pattern = built.params["pattern"]
     head_to = pattern["head_to_sl"]
     head_low = pattern["head_low_share"]
+    snout_low = pattern["head_low_snout_share"]
     slant = pattern["head_slant_sl"]
     count = int(pattern["tail_bar_count"])
     spacing = 1.0 / count
@@ -424,10 +427,9 @@ def nose_tail_bars_region(built: fs.Built) -> Callable[[str, Vec], tuple[float, 
             depth = max(built.frame_top(clamped) - bottom, 1e-6)
             share = (point[1] - bottom) / depth
             green = 0.0
-            if share >= head_low:
-                rise = (share - head_low) / max(1.0 - head_low, 1e-6)
-                if s <= head_to - slant * (1.0 - min(rise, 1.0)):
-                    green = 1.0
+            low = snout_low + (head_low - snout_low) * min(max(s, 0.0) / head_to, 1.0)
+            if share >= low and s <= head_to - slant * (1.0 - min(share, 1.0)):
+                green = 1.0
             red = 0.0
             if peduncle > 0.0 and s >= 1.0 - peduncle:
                 width = root_half_share * (s - (1.0 - peduncle)) / peduncle

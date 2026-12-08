@@ -505,8 +505,11 @@ KIND_SCHEMAS: dict[str, dict[str, dict[str, Spec]]] = {
             # rear edge of the red head at the back; at most 0.28 keeps every G texel in the
             # first 0.30 of the body (R11 of #180, PNG rows 95 to 142)
             "head_to_sl": ("float", 0.05, 0.28),
-            "head_low_share": ("float", 0.0, 0.9),  # the red head lies above this share
-            "head_slant_sl": ("float", 0.0, 0.15),  # the rear edge is this much shorter below
+            # lower edge of the red head, a share of the local depth: at the snout (the jaws) and
+            # at head_to_sl, linear in between
+            "head_low_snout_share": ("float", 0.0, 0.9),
+            "head_low_share": ("float", 0.0, 0.9),
+            "head_slant_sl": ("float", 0.0, 0.15),  # rear edge: this much shorter at share 0
             "tail_bar_count": ("int", 1, 5),
             "tail_bar_width_share": ("float", 0.1, 1.0),  # bar width, share of the spacing
             "tail_bar_from": ("float", 0.0, 0.9),  # along the fin from the root (0) to the tip (1)
