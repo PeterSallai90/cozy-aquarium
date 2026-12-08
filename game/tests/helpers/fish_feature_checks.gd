@@ -374,9 +374,23 @@ static func g_row_failure(check_name: String, mask: Image) -> String:
 	var outside: int = g_texels_outside_nose_rows(mask)
 	if outside == 0:
 		return ""
+	var first_row: int = -1
+	var last_row: int = -1
+	for y: int in mask.get_height():
+		if y >= G_ROW_FIRST and y <= G_ROW_LAST:
+			continue
+		for x: int in mask.get_width():
+			if _lit_channel(mask, x, y, CHANNEL_G):
+				if first_row < 0:
+					first_row = y
+				last_row = y
+				break
 	return (
-		"%s: %d G texels lie outside the rows %d..%d (the first 0.30 of the body)"
-		% [check_name, outside, G_ROW_FIRST, G_ROW_LAST]
+		(
+			"%s: %d G texels lie outside the rows %d..%d (the first 0.30 of the body),"
+			+ " first offending row %d, last offending row %d"
+		)
+		% [check_name, outside, G_ROW_FIRST, G_ROW_LAST, first_row, last_row]
 	)
 
 

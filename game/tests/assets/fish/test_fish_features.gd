@@ -341,17 +341,17 @@ func test_ac12_the_betta_height_includes_every_fin_in_front_of_the_tail_root() -
 
 
 func test_180_ac12_the_body_depth_bounds_of_the_four_new_species_are_the_issue_bounds() -> void:
-	var wanted: Dictionary[StringName, Vector2] = {
-		Api.ZEBRA: Vector2(0.20, 0.27),
-		Api.RASBORA: Vector2(0.32, 0.40),
-		Api.RUMMY: Vector2(0.24, 0.30),
-		Api.CHERRY: Vector2(0.25, 0.32),
+	var wanted: Dictionary[StringName, PackedFloat64Array] = {
+		Api.ZEBRA: PackedFloat64Array([0.20, 0.27]),
+		Api.RASBORA: PackedFloat64Array([0.32, 0.40]),
+		Api.RUMMY: PackedFloat64Array([0.24, 0.30]),
+		Api.CHERRY: PackedFloat64Array([0.25, 0.32]),
 	}
 	for id: StringName in wanted:
 		var entry: Dictionary = Table.checks(id, Table.GEOMETRY)[0]
 		assert_str(str(entry["name"])).is_equal("%s.body_depth" % id)
-		assert_float(float(entry["lo"])).is_equal_approx(wanted[id].x, 1e-9)
-		assert_float(float(entry["hi"])).is_equal_approx(wanted[id].y, 1e-9)
+		assert_float(float(entry["lo"])).is_equal_approx(wanted[id][0], 1e-9)
+		assert_float(float(entry["hi"])).is_equal_approx(wanted[id][1], 1e-9)
 
 
 func test_180_ac12_edge_a_zebra_danio_as_deep_as_the_rasbora_fails_and_names_the_feature() -> void:
