@@ -22,6 +22,11 @@ dispatch on the ``kind`` of a parameter group; the #34 kinds (``loft`` body, ``f
 - ``lateral_stripes`` pattern (#180: zebra danio, cherry barb): dark stripes (mask R) that run
   along the body, each at a share of the local body depth, optionally continued onto a forked
   caudal fin.
+- ``wedge_patch`` pattern (#180: harlequin rasbora): a dark triangle (mask R) on both flanks, a
+  vertical front edge and an apex towards the tail, at shares of the local body depth.
+- ``nose_tail_bars`` pattern (#180: rummy-nose tetra): the red head (mask G) from the snout back
+  to a slanted rear edge, and dark bars (mask R) along the rays of the forked caudal fin, the
+  middle one optionally starting on the caudal peduncle.
 
 Every body kind uses the #34 body UV layout (``u = j / segments`` around the ring,
 ``v = 0.02 + 0.6 * s`` along the body) through ``fish_species.build_body``. Fins are separate
@@ -40,6 +45,7 @@ import generate_fish as base
 
 Vec = tuple[float, float, float]
 MIDPLANE_NORMAL: Vec = (1.0, 0.0, 0.0)
+FORK_STEPS = 8  # fixed-point steps that invert the forked caudal grid (nose_tail_bars)
 
 
 def _init_common(body: fs.SpeciesBody, p: dict) -> None:
@@ -319,6 +325,128 @@ def lateral_stripes_region(built: fs.Built) -> Callable[[str, Vec], tuple[float,
     return stripes
 
 
+def wedge_patch_region(built: fs.Built) -> Callable[[str, Vec], tuple[float, float]]:
+    """(R, G) of the ``wedge_patch`` pattern: a dark triangle on the body in R, G unused.
+
+    At ``wedge_front_sl`` (from the snout) the patch spans ``wedge_low_share`` ..
+    ``wedge_high_share`` of the local body depth (the neon stripe frame); both edges run straight
+    in that frame to the apex at ``wedge_apex_sl`` and ``wedge_apex_share``, so the triangle
+    points towards the tail and follows the outline as the body narrows.
+    """
+    pattern = built.params["pattern"]
+    front = pattern["wedge_front_sl"]
+    apex = pattern["wedge_apex_sl"]
+    low = pattern["wedge_low_share"]
+    high = pattern["wedge_high_share"]
+    tip = pattern["wedge_apex_share"]
+
+    def wedge(part: str, point: Vec) -> tuple[float, float]:
+        if part != "body":
+            return 0.0, 0.0
+        s = 0.5 - point[2]
+        if not front <= s <= apex:
+            return 0.0, 0.0
+        t = (s - front) / (apex - front)
+        bottom = built.frame_bottom(min(max(s, 0.0), 1.0))
+        depth = max(built.frame_top(min(max(s, 0.0), 1.0)) - bottom, 1e-6)
+        share = (point[1] - bottom) / depth
+        if low + (tip - low) * t <= share <= high + (tip - high) * t:
+            return 1.0, 0.0
+        return 0.0, 0.0
+
+    return wedge
+
+
+def _forked_fin_coordinates(built: fs.Built) -> Callable[[Vec], tuple[float, float]]:
+    """(along, across) of a point on the forked caudal of ``fs.build_caudal``.
+
+    ``along`` runs from the root line (0) to the trailing edge (1) and ``across`` from the lower
+    lobe edge (0) to the upper one (1): the grid coordinates of the fin, so a band in them is a
+    band of the fin UV island. The fork makes the trailing edge depend on ``across``; a few
+    fixed-point steps invert the grid.
+    """
+    p = built.params
+    body = built.body
+    s_root = fs.CAUDAL_ROOT_INSET
+    centre = body.centre(s_root) - built.offset[1]
+    root_half = 0.4 * (body.top(s_root) - body.bottom(s_root))
+    spread = p["caudal_spread_sl"]
+    z_root = s_root - 0.5 - built.offset[2]
+    z_tail = -0.5 - p["caudal_length_sl"] - built.offset[2]
+    fork = p["caudal_fork_depth_sl"]
+    curve = p["caudal_lobe_curve"]
+
+    def coordinates(point: Vec) -> tuple[float, float]:
+        along = (z_root - point[2]) / (z_root - z_tail)
+        v = 0.0
+        for _ in range(FORK_STEPS):
+            half = root_half + (spread - root_half) * min(max(along, 0.0), 1.0)
+            v = min(max((point[1] - centre) / max(half, 1e-6), -1.0), 1.0)
+            trail = z_tail + fork * (1.0 - abs(v) ** curve)
+            along = (z_root - point[2]) / max(z_root - trail, 1e-6)
+        return min(max(along, 0.0), 1.0), 0.5 * (v + 1.0)
+
+    return coordinates
+
+
+def nose_tail_bars_region(built: fs.Built) -> Callable[[str, Vec], tuple[float, float]]:
+    """(R, G) of the ``nose_tail_bars`` pattern: tail bars in R, the red head in G.
+
+    G: the body from the snout back to the rear edge, above ``head_low_share`` of the local
+    depth; the rear edge is at ``head_to_sl`` on the back and ``head_slant_sl`` further forward at
+    the lowest red share (the curve of the gill cover). R: ``tail_bar_count`` bars along the rays
+    of the forked caudal, each ``tail_bar_width_share`` of its equal spacing across the fin, from
+    ``tail_bar_from`` to ``tail_bar_to`` along it; the middle bar of an odd count starts at the
+    root. With ``peduncle_bar_sl`` it continues forward on the peduncle at the fin centre line
+    (``side_level``), tapering to a point ``peduncle_bar_sl`` ahead of the tail base.
+    """
+    pattern = built.params["pattern"]
+    head_to = pattern["head_to_sl"]
+    head_low = pattern["head_low_share"]
+    slant = pattern["head_slant_sl"]
+    count = int(pattern["tail_bar_count"])
+    spacing = 1.0 / count
+    half = 0.5 * pattern["tail_bar_width_share"] * spacing
+    bar_from = pattern["tail_bar_from"]
+    bar_to = pattern["tail_bar_to"]
+    middle = count // 2 if count % 2 else -1
+    peduncle = pattern["peduncle_bar_sl"]
+    centre_share = built.params["side_level"]
+    # the middle bar at the fin root (0.8 of the root depth) as a share of the body depth there
+    root_half_share = 0.8 * half
+    coordinates = _forked_fin_coordinates(built)
+
+    def nose_tail(part: str, point: Vec) -> tuple[float, float]:
+        if part == "body":
+            s = 0.5 - point[2]
+            clamped = min(max(s, 0.0), 1.0)
+            bottom = built.frame_bottom(clamped)
+            depth = max(built.frame_top(clamped) - bottom, 1e-6)
+            share = (point[1] - bottom) / depth
+            green = 0.0
+            if share >= head_low:
+                rise = (share - head_low) / max(1.0 - head_low, 1e-6)
+                if s <= head_to - slant * (1.0 - min(rise, 1.0)):
+                    green = 1.0
+            red = 0.0
+            if peduncle > 0.0 and s >= 1.0 - peduncle:
+                width = root_half_share * (s - (1.0 - peduncle)) / peduncle
+                if abs(share - centre_share) <= width:
+                    red = 1.0
+            return red, green
+        if part == "caudal":
+            along, across = coordinates(point)
+            index = min(math.floor(across / spacing), count - 1)
+            if abs(across - (index + 0.5) * spacing) > half:
+                return 0.0, 0.0
+            start = 0.0 if index == middle and peduncle > 0.0 else bar_from
+            if start <= along <= bar_to:
+                return 1.0, 0.0
+        return 0.0, 0.0
+
+    return nose_tail
+
+
 def with_tail_pattern(
     built: fs.Built, region: Callable[[str, Vec], tuple[float, float]]
 ) -> Callable[[str, Vec], tuple[float, float]]:
@@ -353,4 +481,6 @@ MEDIAN_BUILDERS: dict[str, Callable[[fs.Built, str], None]] = {"flowing": build_
 REGION_FUNCTIONS: dict[str, Callable[[fs.Built], Callable[[str, Vec], tuple[float, float]]]] = {
     "bands": bands_region,
     "lateral_stripes": lateral_stripes_region,
+    "wedge_patch": wedge_patch_region,
+    "nose_tail_bars": nose_tail_bars_region,
 }

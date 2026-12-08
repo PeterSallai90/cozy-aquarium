@@ -4,9 +4,9 @@ Pure Python (no bpy), so every number here is deterministic and can be checked o
 generate_fish.py imports this module only for ``--species <id>`` and ``--all``; the proof fish of
 #21 never touches it, so the proof outputs stay byte-identical. The geometry and pattern kinds of
 #179 (``disc`` and ``eel`` bodies, ``fan`` and ``flowing`` caudal fins, ``flowing`` median fins,
-the ``bands`` pattern) and of #180 (the ``lateral_stripes`` pattern) live in ``fish_kinds.py`` and
-are reached by dispatch; the #34 builders here keep their numeric path, so the earlier species
-stay byte-identical.
+the ``bands`` pattern) and of #180 (the ``lateral_stripes``, ``wedge_patch`` and
+``nose_tail_bars`` patterns) live in ``fish_kinds.py`` and are reached by dispatch; the #34
+builders here keep their numeric path, so the earlier species stay byte-identical.
 
 Conventions are those of generate_fish.py and docs/art-style.md ("Generator conventions"): glTF
 frame (+X left of the fish, +Y up, +Z front), unit standard length, origin at the centre of the
@@ -490,6 +490,31 @@ KIND_SCHEMAS: dict[str, dict[str, dict[str, Spec]]] = {
             "stripe_width_share": ("float", 0.1, 1.0),  # stripe width, share of the spacing
             "stripes_on_caudal": ("bool",),  # continue the set onto a forked caudal fin
         },
+        # harlequin rasbora: a dark triangle (R) on both flanks; its front edge is a vertical span
+        # of the local depth, its apex points towards the tail
+        "wedge_patch": {
+            "wedge_front_sl": ("float", 0.2, 0.8),  # front edge, from the snout
+            "wedge_low_share": ("float", 0.0, 1.0),  # front edge, share of the local depth
+            "wedge_high_share": ("float", 0.0, 1.0),
+            "wedge_apex_sl": ("float", 0.5, 1.0),  # apex, from the snout (1.0: the tail base)
+            "wedge_apex_share": ("float", 0.0, 1.0),
+        },
+        # rummy-nose tetra: the red head (G) and dark bars (R) along the rays of a forked caudal
+        # fin; the middle bar may start on the caudal peduncle
+        "nose_tail_bars": {
+            # rear edge of the red head at the back; at most 0.28 keeps every G texel in the
+            # first 0.30 of the body (R11 of #180, PNG rows 95 to 142)
+            "head_to_sl": ("float", 0.05, 0.28),
+            "head_low_share": ("float", 0.0, 0.9),  # the red head lies above this share
+            "head_slant_sl": ("float", 0.0, 0.15),  # the rear edge is this much shorter below
+            "tail_bar_count": ("int", 1, 5),
+            "tail_bar_width_share": ("float", 0.1, 1.0),  # bar width, share of the spacing
+            "tail_bar_from": ("float", 0.0, 0.9),  # along the fin from the root (0) to the tip (1)
+            "tail_bar_to": ("float", 0.1, 1.0),
+            "peduncle_bar_sl": ("float", 0.0, 0.30),  # middle bar on the peduncle (0: none)
+            # D3: the red head stays out of the variant tint (mask A = 0 where G >= 128)
+            "tint_excludes_pattern_g": ("bool",),
+        },
     },
 }
 # Key order of a parameter file; the groups with a kind are body, caudal, median and pattern.
@@ -655,6 +680,27 @@ class _Loader:
                 )
             if pattern["stripes_on_caudal"] and params["caudal_kind"] != "forked":
                 raise self.fail("parameter pattern.stripes_on_caudal: needs caudal.kind forked")
+        if pattern["kind"] == "wedge_patch":
+            if pattern["wedge_front_sl"] >= pattern["wedge_apex_sl"]:
+                raise self.fail(
+                    "parameter pattern.wedge_front_sl: must be below pattern.wedge_apex_sl"
+                )
+            if pattern["wedge_low_share"] >= pattern["wedge_high_share"]:
+                raise self.fail(
+                    "parameter pattern.wedge_low_share: must be below pattern.wedge_high_share"
+                )
+        if pattern["kind"] == "nose_tail_bars":
+            if pattern["tail_bar_from"] >= pattern["tail_bar_to"]:
+                raise self.fail(
+                    "parameter pattern.tail_bar_from: must be below pattern.tail_bar_to"
+                )
+            if params["caudal_kind"] != "forked":
+                raise self.fail("parameter pattern.kind nose_tail_bars: needs caudal.kind forked")
+            if pattern["peduncle_bar_sl"] > 0.0 and pattern["tail_bar_count"] % 2 == 0:
+                raise self.fail(
+                    "parameter pattern.peduncle_bar_sl: needs an odd pattern.tail_bar_count "
+                    "(a middle bar)"
+                )
 
 
 def load_species_params(path: Path) -> dict:
