@@ -4,8 +4,9 @@ Pure Python (no bpy), so every number here is deterministic and can be checked o
 generate_fish.py imports this module only for ``--species <id>`` and ``--all``; the proof fish of
 #21 never touches it, so the proof outputs stay byte-identical. The geometry and pattern kinds of
 #179 (``disc`` and ``eel`` bodies, ``fan`` and ``flowing`` caudal fins, ``flowing`` median fins,
-the ``bands`` pattern) live in ``fish_kinds.py`` and are reached by dispatch; the #34 builders
-here keep their numeric path, so the three earlier species stay byte-identical.
+the ``bands`` pattern) and of #180 (the ``lateral_stripes`` pattern) live in ``fish_kinds.py`` and
+are reached by dispatch; the #34 builders here keep their numeric path, so the earlier species
+stay byte-identical.
 
 Conventions are those of generate_fish.py and docs/art-style.md ("Generator conventions"): glTF
 frame (+X left of the fish, +Y up, +Z front), unit standard length, origin at the centre of the
@@ -19,8 +20,9 @@ Mask (ADR 0013 rule 4; technical plan of #34, section 1): 256 x 256 RGBA8, sampl
 R and G are pattern regions (coverage from 2 x 2 subsamples, so the edge is soft by at most one
 texel), B holds the eye bands written hard (0 none, 85 pupil, 170 iris ring, 255 painted dot),
 A marks the tintable body (0 or 255): every body texel, minus the R region where the parameter
-file asks for it (the neon stripe stays blue-green under a variant tint). Eye islands and fin
-islands have A = 0.
+file asks for it (the neon stripe stays blue-green under a variant tint), and minus the G region
+where the pattern holds ``tint_excludes_pattern_g`` true (#180 D3, the red head of the rummy-nose
+tetra; only the ``nose_tail_bars`` kind has the key). Eye islands and fin islands have A = 0.
 
 Parameter file (#179): a JSON object with the keys of ``FILE_KEYS``: ``atlas_row`` and
 ``tint_excludes_pattern_r``, the shared objects ``eye``, ``adipose``, ``pectoral``, ``pelvic`` and
@@ -61,6 +63,10 @@ SPECIES_IDS = (
     "betta",
     "discus",
     "kuhli_loach",
+    "zebra_danio",
+    "harlequin_rasbora",
+    "rummy_nose_tetra",
+    "cherry_barb",
 )
 ATLAS_NAME = "fish_palette_atlas.png"
 MASK_SUFFIX = "_mask.png"
@@ -93,7 +99,8 @@ SLOT_COUNT = 16
 PLACEHOLDER = 0x808080  # the slots of the later species (BA decision Q5), not a colour choice
 SPARE = 0x3A3F47  # the old colour of cell (1, 3)
 # One entry per slot (columns: back, flank, belly, fin). Slots 0..3 are the guppy, betta, discus
-# and kuhli loach (atlas rows 3..6), slots 4..11 the species of #180 and #181 (rows 7..14),
+# and kuhli loach (atlas rows 3..6), slots 4..7 the zebra danio, harlequin rasbora, rummy-nose
+# tetra and cherry barb (#180, rows 7..10), slots 8..11 the species of #181 (rows 11..14),
 # slots 12..15 spare.
 # The flank of a species is its colour variant 0 (issue #179, Realism notes); back, belly and fin
 # are darker, lighter and fin shades of it (back about 0.78 x the flank, belly 0.3 to 0.4 of the
@@ -111,7 +118,21 @@ SLOT_PALETTE: tuple[tuple[int, int, int, int], ...] = (
     # kuhli loach (variant 0 salmon pink #D9916F): darker salmon back, salmon pink flank, pale
     # belly, pale near-opaque fin (the dark bands and head cap are mask R, outside the tint)
     (0xA97157, 0xD9916F, 0xE8BDA9, 0xE1A78C),
-    *((PLACEHOLDER,) * 4 for _ in range(8)),
+    # #180 (the flank is colour variant 0 of the issue's Realism notes; the stripes, the triangle,
+    # the red head and the tail bars are mask regions outside the tint):
+    # zebra danio (variant 0 pale gold-silver #D6C58A): olive-gold back, pale gold-silver flank,
+    # cream belly, clear pale gold fin
+    (0xA79A6C, 0xD6C58A, 0xE4D9B3, 0xDED1A1),
+    # harlequin rasbora (variant 0 copper #D4824A): darker copper back, copper flank, pale peach
+    # belly, clear pale orange fin
+    (0xA5653A, 0xD4824A, 0xE3AE89, 0xDA9565),
+    # rummy-nose tetra (variant 0 pale olive silver #B9B98A): olive back, pale olive silver flank,
+    # silver-cream belly, clear pale silver fin (the tail bars are mask R)
+    (0x90906C, 0xB9B98A, 0xD2D2B3, 0xCFD1BC),
+    # cherry barb (variant 0 cherry red #D9444A): dark cherry back, cherry red flank, pink-red
+    # belly, tinted red near-opaque fin
+    (0xA9353A, 0xD9444A, 0xE47C80, 0xC43C44),
+    *((PLACEHOLDER,) * 4 for _ in range(4)),
     *((SPARE,) * 4 for _ in range(SLOT_COUNT - 12)),
 )
 
@@ -458,6 +479,17 @@ KIND_SCHEMAS: dict[str, dict[str, dict[str, Spec]]] = {
             "head_cap_sl": ("float", 0.0, 0.25),  # dark cap on the head top (0: none)
             "bands_on_fins": ("bool",),
         },
+        # zebra danio (5), cherry barb (1): dark stripes (R) along the body; each sits at a share
+        # of the local body depth (0 belly, 1 back), so it follows the outline to the peduncle
+        "lateral_stripes": {
+            "stripe_count": ("int", 1, 9),
+            "stripe_from_sl": ("float", 0.0, 0.6),  # front end, from the snout
+            "stripe_to_sl": ("float", 0.4, 1.0),  # rear end (1.0: the tail base)
+            "stripe_bottom_share": ("float", 0.0, 1.0),  # the band of the depth the set uses
+            "stripe_top_share": ("float", 0.0, 1.0),
+            "stripe_width_share": ("float", 0.1, 1.0),  # stripe width, share of the spacing
+            "stripes_on_caudal": ("bool",),  # continue the set onto a forked caudal fin
+        },
     },
 }
 # Key order of a parameter file; the groups with a kind are body, caudal, median and pattern.
@@ -612,6 +644,17 @@ class _Loader:
         pattern = params["pattern"]
         if pattern["kind"] == "bands" and pattern["band_from_sl"] >= pattern["band_to_sl"]:
             raise self.fail("parameter pattern.band_from_sl: must be below pattern.band_to_sl")
+        if pattern["kind"] == "lateral_stripes":
+            if pattern["stripe_from_sl"] >= pattern["stripe_to_sl"]:
+                raise self.fail(
+                    "parameter pattern.stripe_from_sl: must be below pattern.stripe_to_sl"
+                )
+            if pattern["stripe_bottom_share"] >= pattern["stripe_top_share"]:
+                raise self.fail(
+                    "parameter pattern.stripe_bottom_share: must be below pattern.stripe_top_share"
+                )
+            if pattern["stripes_on_caudal"] and params["caudal_kind"] != "forked":
+                raise self.fail("parameter pattern.stripes_on_caudal: needs caudal.kind forked")
 
 
 def load_species_params(path: Path) -> dict:
@@ -1400,6 +1443,8 @@ def mask_png(built: Built) -> bytes:
     ]
     _dilate(values, kinds, 2)
     exclude_r = built.params["tint_excludes_pattern_r"]
+    # D3 of #180: only the nose_tail_bars kind holds this key, so earlier masks keep their bytes
+    exclude_g = bool(built.params["pattern"].get("tint_excludes_pattern_g", False))
     texels: list[bytes] = []
     for y in range(size):
         for x in range(size):
@@ -1411,7 +1456,11 @@ def mask_png(built: Built) -> bytes:
             red = round(255 * min(max(values[index][0], 0.0), 1.0))
             green = round(255 * min(max(values[index][1], 0.0), 1.0))
             alpha = 0
-            if kinds[index] == "body" and not (exclude_r and red >= 128):
+            if (
+                kinds[index] == "body"
+                and not (exclude_r and red >= 128)
+                and not (exclude_g and green >= 128)
+            ):
                 alpha = 255
             texels.append(bytes((red, green, 0, alpha)))
     return png_bytes(size, size, 4, lambda x, y: texels[y * size + x])

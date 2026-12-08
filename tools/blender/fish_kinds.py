@@ -19,6 +19,9 @@ dispatch on the ``kind`` of a parameter group; the #34 kinds (``loft`` body, ``f
   a low fringe along a round body outline.
 - ``bands`` pattern (kuhli loach): evenly spaced dark saddles (mask R) over the back and down the
   flanks, plus an optional dark head cap.
+- ``lateral_stripes`` pattern (#180: zebra danio, cherry barb): dark stripes (mask R) that run
+  along the body, each at a share of the local body depth, optionally continued onto a forked
+  caudal fin.
 
 Every body kind uses the #34 body UV layout (``u = j / segments`` around the ring,
 ``v = 0.02 + 0.6 * s`` along the body) through ``fish_species.build_body``. Fins are separate
@@ -264,6 +267,58 @@ def bands_region(built: fs.Built) -> Callable[[str, Vec], tuple[float, float]]:
     return bands
 
 
+def lateral_stripes_region(built: fs.Built) -> Callable[[str, Vec], tuple[float, float]]:
+    """(R, G) of the ``lateral_stripes`` pattern: dark stripes along the body in R, G unused.
+
+    The set spans ``stripe_bottom_share`` .. ``stripe_top_share`` of the local body depth (the
+    frame of the neon stripe: ``frame_bottom`` and ``frame_top``), split into ``stripe_count``
+    equal spacings with one stripe of ``stripe_width_share`` of the spacing centred in each, from
+    ``stripe_from_sl`` to ``stripe_to_sl`` (from the snout). So a stripe follows the outline and
+    narrows with the body towards the peduncle. With ``stripes_on_caudal`` the same shares run on
+    a forked caudal fin, measured across the local fin height (root line to the lobe tips), so the
+    stripes continue along the fin rays into both lobes.
+    """
+    pattern = built.params["pattern"]
+    count = int(pattern["stripe_count"])
+    start = pattern["stripe_from_sl"]
+    end = pattern["stripe_to_sl"]
+    low = pattern["stripe_bottom_share"]
+    spacing = (pattern["stripe_top_share"] - low) / count
+    half = 0.5 * pattern["stripe_width_share"] * spacing
+    on_caudal = pattern["stripes_on_caudal"]
+    p = built.params
+    body = built.body
+    s_root = fs.CAUDAL_ROOT_INSET
+    # the forked caudal of fs.build_caudal: root half-height 0.4 of the root depth, lobe tips at
+    # caudal_spread_sl, the tips caudal_length_sl behind the tail base (pre-offset frame)
+    root_centre = body.centre(s_root) - built.offset[1]
+    root_half = 0.4 * (body.top(s_root) - body.bottom(s_root))
+    z_root = s_root - 0.5 - built.offset[2]
+    z_tip = -0.5 - p["caudal_length_sl"] - built.offset[2]
+
+    def in_stripe(share: float) -> bool:
+        index = math.floor((share - low) / spacing)
+        return 0 <= index < count and abs(share - (low + (index + 0.5) * spacing)) <= half
+
+    def stripes(part: str, point: Vec) -> tuple[float, float]:
+        if part == "body":
+            s = 0.5 - point[2]
+            if not start <= s <= end:
+                return 0.0, 0.0
+            clamped = min(max(s, 0.0), 1.0)
+            bottom = built.frame_bottom(clamped)
+            depth = max(built.frame_top(clamped) - bottom, 1e-6)
+            return (1.0 if in_stripe((point[1] - bottom) / depth) else 0.0), 0.0
+        if part == "caudal" and on_caudal:
+            along = min(max((z_root - point[2]) / (z_root - z_tip), 0.0), 1.0)
+            fin_half = root_half + (p["caudal_spread_sl"] - root_half) * along
+            share = 0.5 + 0.5 * (point[1] - root_centre) / max(fin_half, 1e-6)
+            return (1.0 if in_stripe(share) else 0.0), 0.0
+        return 0.0, 0.0
+
+    return stripes
+
+
 def with_tail_pattern(
     built: fs.Built, region: Callable[[str, Vec], tuple[float, float]]
 ) -> Callable[[str, Vec], tuple[float, float]]:
@@ -297,4 +352,5 @@ CAUDAL_BUILDERS: dict[str, Callable[[fs.Built], None]] = {
 MEDIAN_BUILDERS: dict[str, Callable[[fs.Built, str], None]] = {"flowing": build_flowing_median}
 REGION_FUNCTIONS: dict[str, Callable[[fs.Built], Callable[[str, Vec], tuple[float, float]]]] = {
     "bands": bands_region,
+    "lateral_stripes": lateral_stripes_region,
 }
