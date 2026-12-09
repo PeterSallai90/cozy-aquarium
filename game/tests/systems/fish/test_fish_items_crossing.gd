@@ -49,7 +49,7 @@ func _runs() -> Array[Dictionary]:
 					"vertical": made["track"].vertical,
 				}
 			scenes.append(_labelled(made, label))
-		for id: StringName in FishApi.IDS:
+		for id: StringName in ItemRig.REFERENCE_IDS:
 			var made: Dictionary = (
 				Runs.run(id, RUN_S, Rig.STEP) if with_items else Runs.control(id, RUN_S, Rig.STEP)
 			)

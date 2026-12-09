@@ -28,6 +28,14 @@ const SLOW_STEP := 1.0 / 30.0
 const FAST_STEP := 1.0 / 144.0
 const GLOBAL_IDLE := Vector2(0.15, 0.45)
 const CRUISE_MEAN := Vector2(0.35, 0.60)
+## The one threshold change of the branch (BA decision of 2026-12-02 on #168, owner decision of
+## 2026-12-03 "lower the limit for now"; ADR 0016 Amendment 5): the cruise bound of the decorated
+## 10-item run is per species. Angelfish measure 0.207 to 0.239 there because they cannot pass over
+## most items (designed behaviour), so their mean is held to 0.15 to 0.72 and each single fish to
+## 0.12 to 0.86 (the #35 single-fish bound widened by 20 percent). Neon tetra and bronze corydoras
+## keep the bound above (0.28 to 0.72), unchanged.
+const ANGEL_CRUISE_MEAN := Vector2(0.15, 0.72)
+const ANGEL_CRUISE_SINGLE := Vector2(0.12, 0.86)
 const WIDEN_LOW := 0.8
 const WIDEN_HIGH := 1.2
 const CHANGES_IN_TEN_MINUTES := 19
@@ -117,10 +125,27 @@ func _check_ten_minutes(id: StringName) -> void:
 		. is_between(GLOBAL_IDLE.x * WIDEN_LOW, GLOBAL_IDLE.y * WIDEN_HIGH)
 	)
 	var cruise: float = Rig.mean(run["cruise_fraction"])
+	var cruise_low: float = CRUISE_MEAN.x * WIDEN_LOW
+	var cruise_high: float = CRUISE_MEAN.y * WIDEN_HIGH
+	if id == FishApi.ANGEL:
+		cruise_low = ANGEL_CRUISE_MEAN.x
+		cruise_high = ANGEL_CRUISE_MEAN.y
+		var singles: PackedFloat64Array = run["cruise_fraction"]
+		for fish: int in singles.size():
+			(
+				assert_float(singles[fish])
+				. override_failure_message(
+					(
+						"%s fish %d cruise speed %.3f out of the single-fish bound"
+						% [id, fish, singles[fish]]
+					)
+				)
+				. is_between(ANGEL_CRUISE_SINGLE.x, ANGEL_CRUISE_SINGLE.y)
+			)
 	(
 		assert_float(cruise)
 		. override_failure_message("%s cruise speed %.3f out of the balanced bounds" % [id, cruise])
-		. is_between(CRUISE_MEAN.x * WIDEN_LOW, CRUISE_MEAN.y * WIDEN_HIGH)
+		. is_between(cruise_low, cruise_high)
 	)
 
 
@@ -156,7 +181,7 @@ func test_168_angelfish_never_sit_inside_an_item_for_10_minutes_of_item_changes(
 
 
 func test_168_the_item_runs_hold_for_every_species_at_1_30() -> void:
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		var run: Dictionary = _run(id, SIXTY_S, SLOW_STEP)
 		_check_run(run, "%s 60 s at 1/30" % id)
 		if bool(run.get("ok", false)):
@@ -164,7 +189,7 @@ func test_168_the_item_runs_hold_for_every_species_at_1_30() -> void:
 
 
 func test_168_the_item_runs_hold_for_every_species_at_1_144() -> void:
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		var run: Dictionary = _run(id, SIXTY_S, FAST_STEP)
 		_check_run(run, "%s 60 s at 1/144" % id)
 		if bool(run.get("ok", false)):

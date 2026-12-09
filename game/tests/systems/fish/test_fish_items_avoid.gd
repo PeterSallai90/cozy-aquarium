@@ -18,14 +18,15 @@ const FishApi := preload("res://tests/helpers/fish_api.gd")
 const Rig := preload("res://tests/helpers/fish_swim_rig.gd")
 const ItemApi := preload("res://tests/helpers/fish_item_api.gd")
 const ItemRig := preload("res://tests/helpers/fish_item_rig.gd")
+const Catalog := preload("res://tests/helpers/fish_item_catalog.gd")
 const Factory := preload("res://tests/helpers/factory.gd")
 
 const SLOW_STEP := 1.0 / 30.0
 const FAST_STEP := 1.0 / 144.0
-const RUN_S := 30.0
-const START_X := -0.35
-const TARGET_X := 0.35
-const GLASS_GAP := 0.02
+const RUN_S: float = Catalog.RUN_S
+const START_X: float = Catalog.START_X
+const TARGET_X: float = Catalog.TARGET_X
+const GLASS_GAP: float = Catalog.GLASS_GAP
 const PASS_START_X := -0.2
 const PASS_TARGET_X := 0.2
 const BAND_LOW := 0.3
@@ -38,95 +39,11 @@ const SCHOOL_FAR_BL := 6.0
 const FREED_START_X := -0.12
 
 
-func _available() -> bool:
-	assert_bool(ItemApi.available()).override_failure_message(ItemApi.missing_message()).is_true()
-	return ItemApi.available()
-
-
-## Start and target of a fish in the channel along the x axis, kept inside the glass limit.
-func _ends(setup: Rig.Setup) -> Vector2:
-	var limit: float = 0.5 - float(setup.members[0].extents.get("horizontal_radius_m")) - GLASS_GAP
-	return Vector2(-minf(-START_X, limit), minf(TARGET_X, limit))
-
-
-## Runs one fish at a box and checks the outcome of a detour. Returns the track (null on a
-## problem that was already asserted).
-func _round(
-	id: StringName, box: ItemRig.Box, obstacles: Object, step: float, label: String
-) -> ItemRig.Track:
-	var setup: Rig.Setup = ItemRig.open_one(id, START_X, 0.0)
-	if setup == null:
-		assert_bool(false).override_failure_message("the steering classes are missing").is_true()
-		return null
-	var member: Rig.Member = setup.members[0]
-	var ends: Vector2 = _ends(setup)
-	setup = ItemRig.open_one(id, ends.x, 0.0)
-	var problem: String = ItemRig.tall_problem(setup, member, box, 0.0, 0.0)
-	assert_str(problem).override_failure_message("fixture: " + problem).is_empty()
-	ItemApi.set_obstacles(setup.sim, obstacles)
-	var target: Vector3 = Vector3(ends.y, ItemRig.height_in_band(setup, member, ends.y, 0.0), 0.0)
-	var track: ItemRig.Track = ItemRig.follow(setup, target, RUN_S, step)
-	_check_round(track, box, label, target, member)
-	return track
-
-
-## The first sample within the arrival distance of the target (-1: never arrived).
-func _arrived(track: ItemRig.Track, target: Vector3, member: Rig.Member) -> int:
-	var arrival: float = ItemApi.tuning_number(Api.tuning(), "detour_radius_bl") * member.length_m
-	return ItemRig.arrival_index(track, target, arrival)
-
-
-func _check_round(
-	track: ItemRig.Track, box: ItemRig.Box, label: String, target: Vector3, member: Rig.Member
-) -> void:
-	(
-		assert_int(ItemRig.samples_inside(track, box))
-		. override_failure_message("%s: the centre was inside the box" % label)
-		. is_equal(0)
-	)
-	(
-		assert_int(track.smooth.total())
-		. override_failure_message("%s: a cap broke: %s" % [label, track.smooth.report()])
-		. is_equal(0)
-	)
-	(
-		assert_int(track.limits.total())
-		. override_failure_message("%s: a hard limit broke: %s" % [label, track.limits.report()])
-		. is_equal(0)
-	)
-	(
-		assert_float(ItemRig.reached_x(track, box.centre.x + box.half.x))
-		. override_failure_message("%s: never got past the box within %.0f s" % [label, RUN_S])
-		. is_greater_equal(0.0)
-	)
-	(
-		assert_float(ItemRig.detour(track, 0.0))
-		. override_failure_message("%s: no detour round the box" % label)
-		. is_greater_equal(box.half.y)
-	)
-	(
-		assert_float(ItemRig.slow_streak(track, _arrived(track, target, member)))
-		. override_failure_message("%s: slow for too long before arriving" % label)
-		. is_less_equal(ItemRig.SLOW_LIMIT_S)
-	)
-
-
 func _tall_case(step: float) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
-	for id: StringName in FishApi.IDS:
-		var probe: Rig.Setup = ItemRig.open_one(id, START_X, 0.0)
-		if probe == null:
-			(
-				assert_bool(false)
-				. override_failure_message("the steering classes are missing")
-				. is_true()
-			)
-			return
-		var box: ItemRig.Box = ItemRig.water_box(
-			"b1000001", ItemRig.STONE, 0.0, 0.0, 0.0, probe.water_line
-		)
-		_round(id, box, ItemRig.obstacle_set([box]), step, "%s at 1/%d" % [id, roundi(1.0 / step)])
+	for id: StringName in ItemRig.REFERENCE_IDS:
+		Catalog.tall_one(self, id, step)
 	var setup: Rig.Setup = ItemRig.open_one(FishApi.CORY, START_X, 0.0)
 	var amphora: PlacedItem = Factory.item("b1000002", ItemRig.AMPHORA, Vector3.ZERO, 0.0, 1.0)
 	var definition: ItemDefinition = ItemRig.catalog().get_definition(ItemRig.AMPHORA)
@@ -136,7 +53,8 @@ func _tall_case(step: float) -> void:
 	if made == null:
 		return
 	var oracle: ItemRig.Box = ItemRig.item_box(amphora, setup.surface)
-	_round(
+	Catalog.tall_round(
+		self,
 		FishApi.CORY,
 		oracle,
 		ItemApi.set_of([made]),
@@ -205,7 +123,7 @@ func _pass_run(step: float, full_height: bool) -> Dictionary:
 
 
 func _pass_over(step: float) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	var run: Dictionary = _pass_run(step, false)
 	if run.is_empty():
@@ -251,7 +169,7 @@ func _pass_over(step: float) -> void:
 
 
 func _pass_twin(step: float) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	var run: Dictionary = _pass_run(step, true)
 	if run.is_empty():
@@ -303,7 +221,7 @@ func test_168_the_twin_with_the_full_height_box_needs_a_bigger_detour_at_1_144()
 
 
 func test_168_a_school_splits_round_a_rock_and_regroups_without_freezing_or_oscillating() -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	var setup: Rig.Setup = Rig.open(Rig.LARGE, Rig.crowd(FishApi.NEON, SCHOOL_COUNT))
 	if setup == null:
@@ -386,7 +304,7 @@ func test_168_a_school_splits_round_a_rock_and_regroups_without_freezing_or_osci
 
 
 func test_168_a_deleted_item_gives_its_space_back_at_once() -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	var runs: Array[bool] = [true, false]
 	var entered: Dictionary[bool, int] = {}

@@ -20,19 +20,20 @@ const FishApi := preload("res://tests/helpers/fish_api.gd")
 const Rig := preload("res://tests/helpers/fish_swim_rig.gd")
 const ItemApi := preload("res://tests/helpers/fish_item_api.gd")
 const ItemRig := preload("res://tests/helpers/fish_item_rig.gd")
+const Catalog := preload("res://tests/helpers/fish_item_catalog.gd")
 const Factory := preload("res://tests/helpers/factory.gd")
 
 const SLOW_STEP := 1.0 / 30.0
 const FAST_STEP := 1.0 / 144.0
-const RUN_S := 30.0
-const TURN_BACK_S := 60.0
+const RUN_S: float = Catalog.RUN_S
+const TURN_BACK_S: float = Catalog.TURN_BACK_S
 const NEAR := 0.95
-const FREE_S := 10.0
-const WALK_IN_S := 30.0
-const GLASS_GAP := 0.02
-const FREE_TOLERANCE := 0.9
-const NARROW := 0.8
-const WIDE := 1.25
+const FREE_S: float = Catalog.FREE_S
+const WALK_IN_S: float = Catalog.WALK_IN_S
+const GLASS_GAP: float = Catalog.GLASS_GAP
+const FREE_TOLERANCE: float = Catalog.FREE_TOLERANCE
+const NARROW: float = Catalog.NARROW
+const WIDE: float = Catalog.WIDE
 const POCKET_S := 60.0
 ## Fixed gaps in cm and who passes at the default ratios; the columns are the species in the order
 ## neon tetra, bronze corydoras, angelfish (looked up by COLUMN, never by FishApi.IDS order).
@@ -61,171 +62,10 @@ const TABLE: Array[Array] = [
 ]
 
 
-func _available() -> bool:
-	assert_bool(ItemApi.available()).override_failure_message(ItemApi.missing_message()).is_true()
-	return ItemApi.available()
-
-
-func _half_length() -> float:
-	return ItemRig.footprint_cm(ItemRig.BRANCH).x / 200.0
-
-
-## The start and the target x of a species: 30 cm before the mouth and beyond the far end, inside
-## the glass limit.
-func _ends(setup: Rig.Setup, half_length: float = -1.0) -> Vector2:
-	var limit: float = 0.5 - float(setup.members[0].extents.get("horizontal_radius_m")) - GLASS_GAP
-	var reach: float = (_half_length() if half_length < 0.0 else half_length) + ItemRig.GAP_FAR_M
-	return Vector2(-minf(reach, limit), minf(reach, limit))
-
-
-func _gap_problem(setup: Rig.Setup, boxes: Array[ItemRig.Box], gap: float) -> String:
-	var member: Rig.Member = setup.members[0]
-	# A fish that passes the gap needs no route round the slabs; only a fish that turns back does.
-	var route: String = ""
-	if gap < ItemRig.need(member):
-		route = ItemRig.route_problem(setup, member, gap)
-	return route if not route.is_empty() else _fixture_problem(setup, boxes)
-
-
-func _fixture_problem(setup: Rig.Setup, boxes: Array[ItemRig.Box]) -> String:
-	for box: ItemRig.Box in boxes:
-		var problem: String = ItemRig.tall_problem(setup, setup.members[0], box, 0.0, 0.0)
-		if not problem.is_empty():
-			return problem
-	return ""
-
-
-## One channel run of a species through a gap of `gap` metres: {"track", "boxes", "member",
-## "far", "target", "setup"}; empty when a class is missing.
-func _channel(id: StringName, gap: float, step: float, seconds: float = RUN_S) -> Dictionary:
-	var probe: Rig.Setup = ItemRig.open_one(id, 0.0, 0.0)
-	if probe == null:
-		assert_bool(false).override_failure_message("the steering classes are missing").is_true()
-		return {}
-	var ends: Vector2 = _ends(probe)
-	var setup: Rig.Setup = ItemRig.open_one(id, ends.x, 0.0)
-	var boxes: Array[ItemRig.Box] = ItemRig.channel(gap, setup.water_line)
-	var problem: String = _gap_problem(setup, boxes, gap)
-	assert_str(problem).override_failure_message("fixture: " + problem).is_empty()
-	ItemRig.apply(setup, boxes)
-	var member: Rig.Member = setup.members[0]
-	var target: Vector3 = Vector3(ends.y, ItemRig.height_in_band(setup, member, ends.y, 0.0), 0.0)
-	var track: ItemRig.Track = ItemRig.follow(setup, target, seconds, step)
-	return {
-		"track": track,
-		"boxes": boxes,
-		"member": member,
-		"far": _half_length(),
-		"target": target,
-		"setup": setup,
-	}
-
-
-func _check_common(run: Dictionary, label: String) -> void:
-	var track: ItemRig.Track = run["track"]
-	var boxes: Array[ItemRig.Box] = run["boxes"]
-	(
-		assert_float(ItemRig.inside_run(track, boxes))
-		. override_failure_message(label + ": the centre was inside a box")
-		. is_less_equal(0.0)
-	)
-	(
-		assert_int(track.smooth.total())
-		. override_failure_message("%s: a cap broke: %s" % [label, track.smooth.report()])
-		. is_equal(0)
-	)
-	assert_int(track.limits.total()).override_failure_message(track.limits.report()).is_equal(0)
-	var clip: String = ItemRig.clip_problem(track, boxes)
-	assert_str(clip).override_failure_message("%s: %s" % [label, clip]).is_empty()
-
-
-## Never over: no entry onto the footprint of an item the species may not pass over (the item
-## reaches into its band), from outside and outside the recovery ease.
-func _expect_never_over(run: Dictionary, label: String) -> void:
-	var setup: Rig.Setup = run["setup"]
-	var member: Rig.Member = run["member"]
-	var overs: ItemRig.Overs = ItemRig.over_entries(
-		run["track"], run["boxes"], ItemRig.blocked_uids(setup, member)
-	)
-	(
-		assert_int(overs.entries)
-		. override_failure_message(
-			"%s: swam over an item it cannot pass: %s" % [label, overs.report()]
-		)
-		. is_equal(0)
-	)
-
-
-func _expect_pass(run: Dictionary, gap: float, label: String) -> void:
-	if run.is_empty():
-		return
-	_check_common(run, label)
-	var track: ItemRig.Track = run["track"]
-	var far: float = float(run["far"])
-	(
-		assert_float(ItemRig.reached_x(track, far))
-		. override_failure_message("%s: should have passed the gap within %.0f s" % [label, RUN_S])
-		. is_greater_equal(0.0)
-	)
-	(
-		assert_bool(
-			ItemRig.entered_gap(track, -far, far, gap / 2.0, float(run.get("gap_top", INF)))
-		)
-		. override_failure_message("%s: the fish did not go through the gap" % label)
-		. is_true()
-	)
-
-
-## Turns back: never in the channel, goes round the boxes to the far side outside the channel and
-## arrives at the override target within 60 s, calm (BA decision after code review round 1).
-func _expect_turn_back(run: Dictionary, gap: float, label: String) -> void:
-	if run.is_empty():
-		return
-	_check_common(run, label)
-	_expect_never_over(run, label)
-	var track: ItemRig.Track = run["track"]
-	var far: float = float(run["far"])
-	var member: Rig.Member = run["member"]
-	var target: Vector3 = run["target"]
-	(
-		assert_bool(
-			ItemRig.entered_gap(track, -far, far, gap / 2.0, float(run.get("gap_top", INF)))
-		)
-		. override_failure_message("%s: the fish entered the gap of %.1f cm" % [label, gap * 100.0])
-		. is_false()
-	)
-	(
-		assert_int(int(track.smooth.violations.get("flips", 0)))
-		. override_failure_message("%s: the fish circles at the mouth (heading flips)" % label)
-		. is_equal(0)
-	)
-	var reached: float = ItemRig.reached_x(track, far)
-	(
-		assert_float(reached)
-		. override_failure_message("%s: the fish never went round to the far side in 60 s" % label)
-		. is_greater_equal(0.0)
-	)
-	var arrival: float = ItemApi.tuning_number(Api.tuning(), "detour_radius_bl") * member.length_m
-	var arrived: int = ItemRig.arrival_index(track, target, arrival)
-	(
-		assert_float(ItemRig.slow_streak(track, arrived))
-		. override_failure_message("%s: slow for too long before arriving, it is stuck" % label)
-		. is_less_equal(ItemRig.SLOW_LIMIT_S)
-	)
-	var nearest: float = INF
-	for point: Vector3 in track.pos:
-		nearest = minf(nearest, Vector2(point.x - target.x, point.z - target.z).length())
-	(
-		assert_float(nearest)
-		. override_failure_message("%s: never got within %.3f m of the target" % [label, arrival])
-		. is_less_equal(arrival)
-	)
-
-
 func _derived(step: float) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		var member: Rig.Member = Rig.member_of(id, Rig.uids(1)[0])
 		if member == null:
 			(
@@ -241,10 +81,18 @@ func _derived(step: float) -> void:
 		if need <= 0.0:
 			return
 		var tag: String = "%s at 1/%d" % [id, roundi(1.0 / step)]
-		_expect_turn_back(
-			_channel(id, need * NARROW, step, TURN_BACK_S), need * NARROW, "0.8 x need, " + tag
+		Catalog.expect_turn_back(
+			self,
+			Catalog.channel_run(self, id, need * NARROW, step, TURN_BACK_S),
+			need * NARROW,
+			"0.8 x need, " + tag
 		)
-		_expect_pass(_channel(id, need * WIDE, step), need * WIDE, "1.25 x need, " + tag)
+		Catalog.expect_pass(
+			self,
+			Catalog.channel_run(self, id, need * WIDE, step),
+			need * WIDE,
+			"1.25 x need, " + tag
+		)
 
 
 func test_168_a_gap_under_the_need_turns_back_and_a_wider_one_passes_at_1_60() -> void:
@@ -260,7 +108,7 @@ func test_168_a_gap_under_the_need_turns_back_and_a_wider_one_passes_at_1_144() 
 
 
 func test_168_the_need_is_two_horizontal_radii_of_the_adult_length_per_species() -> void:
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		var member: Rig.Member = Rig.member_of(id, Rig.uids(1)[0])
 		if member == null:
 			(
@@ -284,93 +132,35 @@ func test_168_the_need_is_two_horizontal_radii_of_the_adult_length_per_species()
 
 func test_168_at_the_default_ratios_the_gaps_of_1_5_2_5_5_and_9_cm_let_the_right_species_through(
 ) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	for row: Array in TABLE:
 		var gap: float = float(row[0]) / 100.0
-		for id: StringName in FishApi.IDS:
+		for id: StringName in ItemRig.REFERENCE_IDS:
 			var passes: bool = bool(row[COLUMN[id]])
-			var run: Dictionary = _channel(id, gap, Rig.STEP, RUN_S if passes else TURN_BACK_S)
+			var run: Dictionary = Catalog.channel_run(
+				self, id, gap, Rig.STEP, RUN_S if passes else TURN_BACK_S
+			)
 			var label: String = "%s, gap %.1f cm" % [id, float(row[0])]
 			if passes:
-				_expect_pass(run, gap, label)
+				Catalog.expect_pass(self, run, gap, label)
 			else:
-				_expect_turn_back(run, gap, label)
-
-
-func _arrival_of(track: ItemRig.Track, target: Vector3, member: Rig.Member) -> int:
-	var arrival: float = ItemApi.tuning_number(Api.tuning(), "detour_radius_bl") * member.length_m
-	return ItemRig.arrival_index(track, target, arrival)
-
-
-func _free_ok(point: Vector3, boxes: Array[ItemRig.Box], member: Rig.Member) -> bool:
-	return ItemRig.free_distance(point, boxes) >= ItemRig.radius_h(member) * FREE_TOLERANCE
-
-
-func _expect_free_water(run: Dictionary, label: String) -> void:
-	var track: ItemRig.Track = run["track"]
-	var boxes: Array[ItemRig.Box] = run["boxes"]
-	var member: Rig.Member = run["member"]
-	var at_ten: Vector3 = track.pos[roundi(FREE_S / track.step)]
-	(
-		assert_bool(_free_ok(at_ten, boxes, member))
-		. override_failure_message("%s: not in free water at 10 s, at %s" % [label, at_ten])
-		. is_true()
-	)
-	(
-		assert_bool(_free_ok(track.last(), boxes, member))
-		. override_failure_message(
-			"%s: not in free water at the end, at %s" % [label, track.last()]
-		)
-		. is_true()
-	)
-	(
-		assert_float(ItemRig.slow_streak(track))
-		. override_failure_message("%s: slow for more than 6 s" % label)
-		. is_less_equal(ItemRig.SLOW_LIMIT_S)
-	)
+				Catalog.expect_turn_back(self, run, gap, label)
 
 
 func test_168_walk_in_a_fish_sent_into_a_gap_of_0_8_x_the_need_ends_in_free_water_within_10_s(
 ) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
-	for id: StringName in FishApi.IDS:
-		var probe: Rig.Setup = ItemRig.open_one(id, 0.0, 0.0)
-		if probe == null:
-			(
-				assert_bool(false)
-				. override_failure_message("the steering classes are missing")
-				. is_true()
-			)
-			return
-		var member: Rig.Member = probe.members[0]
-		var gap: float = ItemRig.need(member) * NARROW
-		var ends: Vector2 = _ends(probe)
-		var setup: Rig.Setup = ItemRig.open_one(id, ends.x, 0.0)
-		var boxes: Array[ItemRig.Box] = ItemRig.channel(gap, setup.water_line)
-		var problem: String = _gap_problem(setup, boxes, gap)
-		assert_str(problem).override_failure_message("fixture: " + problem).is_empty()
-		ItemRig.apply(setup, boxes)
-		var middle: Vector3 = Vector3(0.0, ItemRig.height_in_band(setup, member, 0.0, 0.0), 0.0)
-		var track: ItemRig.Track = ItemRig.follow(setup, middle, WALK_IN_S)
-		var run: Dictionary = {
-			"track": track, "boxes": boxes, "member": member, "far": _half_length()
-		}
-		_check_common(run, "walk-in " + str(id))
-		_expect_free_water(run, "walk-in " + str(id))
-		(
-			assert_bool(ItemRig.entered_gap(track, -_half_length(), _half_length(), gap / 2.0))
-			. override_failure_message("walk-in %s: the centre was in the gap" % id)
-			. is_false()
-		)
+	for id: StringName in ItemRig.REFERENCE_IDS:
+		Catalog.walk_in(self, id)
 
 
 func test_168_placed_on_a_hovering_fish_with_a_second_item_beside_it_ends_in_free_water_within_10_s(
 ) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		var setup: Rig.Setup = ItemRig.open_one(id, 0.0, 0.0, 0.5, Rig.LARGE, 0.0)
 		if setup == null:
 			(
@@ -382,7 +172,7 @@ func test_168_placed_on_a_hovering_fish_with_a_second_item_beside_it_ends_in_fre
 		var member: Rig.Member = setup.members[0]
 		var gap: float = ItemRig.need(member) * NARROW
 		var boxes: Array[ItemRig.Box] = ItemRig.channel(gap, setup.water_line)
-		var problem: String = _gap_problem(setup, boxes, gap)
+		var problem: String = Catalog.gap_problem(setup, boxes, gap)
 		assert_str(problem).override_failure_message("fixture: " + problem).is_empty()
 		var first: Array[ItemRig.Box] = [boxes[0]]
 		ItemRig.apply(setup, first)
@@ -396,14 +186,14 @@ func test_168_placed_on_a_hovering_fish_with_a_second_item_beside_it_ends_in_fre
 		)
 		var track: ItemRig.Track = ItemRig.record(setup, WALK_IN_S)
 		var run: Dictionary = {
-			"track": track, "boxes": boxes, "member": member, "far": _half_length()
+			"track": track, "boxes": boxes, "member": member, "far": Catalog.branch_half_length()
 		}
-		_check_common(run, "placed-on " + str(id))
-		_expect_free_water(run, "placed-on " + str(id))
+		Catalog.channel_check(self, run, "placed-on " + str(id))
+		Catalog.expect_free_water(self, run, "placed-on " + str(id))
 
 
 func test_168_a_paused_fish_next_to_an_item_never_triggers_the_stuck_rule() -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	var setup: Rig.Setup = ItemRig.open_one(FishApi.CORY, -0.1, 0.0)
 	if setup == null:
@@ -424,7 +214,7 @@ func test_168_a_paused_fish_next_to_an_item_never_triggers_the_stuck_rule() -> v
 
 
 func test_168_a_pinned_fish_next_to_an_item_never_triggers_the_stuck_rule() -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	var uid: String = Rig.uids(1)[0]
 	var setup: Rig.Setup = Rig.open(Rig.SMALL, [Rig.pinned_entry(uid)])
@@ -448,7 +238,7 @@ func test_168_a_pinned_fish_next_to_an_item_never_triggers_the_stuck_rule() -> v
 
 func test_168_a_wall_of_touching_boxes_on_the_glass_is_one_shape_and_the_fish_swim_round_it(
 ) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	for id: StringName in [FishApi.NEON, FishApi.CORY]:
 		var probe: Rig.Setup = ItemRig.open_one(id, 0.0, 0.0)
@@ -467,7 +257,7 @@ func test_168_a_wall_of_touching_boxes_on_the_glass_is_one_shape_and_the_fish_sw
 			ItemRig.slab("b6000002", Vector2(-0.02, -0.14), Vector2(0.02, -0.08), water),
 			ItemRig.slab("b6000003", Vector2(-0.02, -0.08), Vector2(0.02, -0.02), water),
 		]
-		var problem: String = _fixture_problem(setup, wall)
+		var problem: String = Catalog.fixture_problem(setup, wall)
 		assert_str(problem).override_failure_message("fixture: " + problem).is_empty()
 		ItemRig.apply(setup, wall)
 		var member: Rig.Member = setup.members[0]
@@ -488,14 +278,14 @@ func test_168_a_wall_of_touching_boxes_on_the_glass_is_one_shape_and_the_fish_sw
 		)
 		assert_int(track.smooth.total()).override_failure_message(track.smooth.report()).is_equal(0)
 		(
-			assert_float(ItemRig.slow_streak(track, _arrival_of(track, target, member)))
+			assert_float(ItemRig.slow_streak(track, Catalog.arrival_of(track, target, member)))
 			. override_failure_message(label + ": slow for too long before arriving")
 			. is_less_equal(ItemRig.SLOW_LIMIT_S)
 		)
 
 
 func test_168_corydoras_in_a_u_shaped_pocket_of_touching_boxes_are_never_trapped() -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	var uids: Array[String] = Rig.uids(3)
 	var probe: Rig.Setup = ItemRig.open_one(FishApi.CORY, 0.0, 0.0)
@@ -573,9 +363,9 @@ func test_168_corydoras_in_a_u_shaped_pocket_of_touching_boxes_are_never_trapped
 
 
 func test_168_a_gap_of_0_95_x_the_need_still_turns_the_fish_back_and_it_goes_round() -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		var member: Rig.Member = Rig.member_of(id, Rig.uids(1)[0])
 		if member == null:
 			(
@@ -588,7 +378,12 @@ func test_168_a_gap_of_0_95_x_the_need_still_turns_the_fish_back_and_it_goes_rou
 		assert_float(gap).override_failure_message("the item radius ratio is missing").is_greater(
 			0.0
 		)
-		_expect_turn_back(_channel(id, gap, Rig.STEP, TURN_BACK_S), gap, "0.95 x need, %s" % id)
+		Catalog.expect_turn_back(
+			self,
+			Catalog.channel_run(self, id, gap, Rig.STEP, TURN_BACK_S),
+			gap,
+			"0.95 x need, %s" % id
+		)
 
 
 ## Two catalog clay amphoras (9 x 8 cm, 14 cm high, scale 1) side by side along z with `gap` between
@@ -599,7 +394,7 @@ func _amphora_run(gap: float, seconds: float, tall: bool = false) -> Dictionary:
 	if probe == null:
 		assert_bool(false).override_failure_message("the steering classes are missing").is_true()
 		return {}
-	var ends: Vector2 = _ends(probe, AMPHORA_HALF_LENGTH_M)
+	var ends: Vector2 = Catalog.channel_ends(probe, AMPHORA_HALF_LENGTH_M)
 	var setup: Rig.Setup = ItemRig.open_one(FishApi.ANGEL, ends.x, 0.0)
 	var member: Rig.Member = setup.members[0]
 	var definition: ItemDefinition = ItemRig.catalog().get_definition(ItemRig.AMPHORA)
@@ -650,7 +445,7 @@ func _angel_gap(factor: float) -> float:
 ## never sits inside an amphora, never swims over one, does not circle and is not stalled.
 func test_168_an_angelfish_at_two_amphoras_with_a_gap_under_its_need_has_no_route_and_stays_out(
 ) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	var gap: float = _angel_gap(NARROW)
 	if gap <= 0.0:
@@ -667,8 +462,8 @@ func test_168_an_angelfish_at_two_amphoras_with_a_gap_under_its_need_has_no_rout
 		. is_not_empty()
 	)
 	var label: String = "angelfish, amphoras, 0.8 x need, no route"
-	_check_common(run, label)
-	_expect_never_over(run, label)
+	Catalog.channel_check(self, run, label)
+	Catalog.expect_never_over(self, run, label)
 	var track: ItemRig.Track = run["track"]
 	var far: float = float(run["far"])
 	(
@@ -696,12 +491,12 @@ func test_168_an_angelfish_at_two_amphoras_with_a_gap_under_its_need_has_no_rout
 func _expect_reach(run: Dictionary, label: String) -> void:
 	if run.is_empty():
 		return
-	_check_common(run, label)
-	_expect_never_over(run, label)
+	Catalog.channel_check(self, run, label)
+	Catalog.expect_never_over(self, run, label)
 	var track: ItemRig.Track = run["track"]
 	var member: Rig.Member = run["member"]
 	var target: Vector3 = run["target"]
-	var arrived: int = _arrival_of(track, target, member)
+	var arrived: int = Catalog.arrival_of(track, target, member)
 	(
 		assert_int(arrived)
 		. override_failure_message(label + ": never reached the target")
@@ -721,7 +516,7 @@ func _expect_reach(run: Dictionary, label: String) -> void:
 
 func test_168_an_angelfish_reaches_its_target_past_two_amphoras_with_a_gap_of_1_1_x_its_need(
 ) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	var gap: float = _angel_gap(1.1)
 	if gap > 0.0:
@@ -733,7 +528,7 @@ func test_168_an_angelfish_reaches_its_target_past_two_amphoras_with_a_gap_of_1_
 ## only the safe behaviour is asserted (never in the gap, never inside, calm, not stalled).
 func test_168_an_angelfish_at_two_water_line_amphoras_with_no_route_stays_out_calm_and_moving(
 ) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	var gap: float = _angel_gap(NARROW)
 	if gap <= 0.0:
@@ -751,7 +546,7 @@ func test_168_an_angelfish_at_two_water_line_amphoras_with_no_route_stays_out_ca
 		)
 		. is_not_empty()
 	)
-	_check_common(run, "angelfish, tall, no route")
+	Catalog.channel_check(self, run, "angelfish, tall, no route")
 	var track: ItemRig.Track = run["track"]
 	(
 		assert_bool(
@@ -774,11 +569,13 @@ func test_168_an_angelfish_at_two_water_line_amphoras_with_no_route_stays_out_ca
 
 func test_168_an_angelfish_swims_through_two_water_line_amphoras_with_a_gap_of_1_1_x_its_need(
 ) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	var gap: float = _angel_gap(1.1)
 	if gap > 0.0:
-		_expect_pass(_amphora_run(gap, RUN_S, true), gap, "angelfish, tall, 1.1 x need")
+		Catalog.expect_pass(
+			self, _amphora_run(gap, RUN_S, true), gap, "angelfish, tall, 1.1 x need"
+		)
 
 
 ## The owner's report of #172 as a cruising fish (BA decision, code review round 4): in the medium
@@ -869,7 +666,7 @@ func _expect_cruise(run: Dictionary, label: String) -> void:
 
 func test_168_control_a_cruising_angelfish_in_the_medium_tank_visits_both_halves_without_items(
 ) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	_expect_cruise(_cruise(0.0, false), "control, no items")
 
@@ -879,12 +676,12 @@ func test_168_control_a_cruising_angelfish_in_the_medium_tank_visits_both_halves
 ## never inside an amphora, stays calm and is never stalled for more than 6 s. It may go round.
 func test_168_a_cruising_angelfish_with_two_amphoras_and_a_gap_of_0_8_x_its_need_stays_out_calm(
 ) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	var run: Dictionary = _cruise(NARROW, true)
 	if run.is_empty():
 		return
-	_expect_never_over(run, "cruising angelfish, closed gap")
+	Catalog.expect_never_over(self, run, "cruising angelfish, closed gap")
 	var track: ItemRig.Track = run["track"]
 	var boxes: Array[ItemRig.Box] = run["boxes"]
 	var gap: float = _angel_gap(NARROW)
@@ -920,7 +717,7 @@ func test_168_a_cruising_angelfish_with_two_amphoras_and_a_gap_of_0_8_x_its_need
 ## which are not below its band) and visits both halves of the tank.
 func test_168_a_cruising_angelfish_passes_through_the_gap_of_two_amphoras_of_1_25_x_its_need(
 ) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	var run: Dictionary = _cruise(WIDE, true)
 	_expect_cruise(run, "cruising angelfish, amphoras 1.25 x need")
@@ -954,7 +751,7 @@ func test_168_a_cruising_angelfish_passes_through_the_gap_of_two_amphoras_of_1_2
 ## (or go round) and visit both halves, so a pass-over cannot hide a defect of the open gap.
 func test_168_a_cruising_angelfish_passes_two_water_line_amphoras_with_a_gap_of_1_25_x_its_need(
 ) -> void:
-	if not _available():
+	if not Catalog.available(self):
 		return
 	var run: Dictionary = _cruise(WIDE, true, true)
 	if run.is_empty():

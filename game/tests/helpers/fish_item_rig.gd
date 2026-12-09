@@ -28,6 +28,11 @@ const SLAB_DEPTH_M: float = 0.01
 const CLEARANCE_FRACTION: float = 0.9
 const SEATING_M: float = 0.01
 
+## The three species of the pre-merge FishApi.IDS, in that order: the long, crossing, route and
+## reference cases of #168 stay on them (ADR 0016 Amendment 5). Every other catalog species gets the
+## catalog-wide cases of test_fish_items_catalog.gd.
+const REFERENCE_IDS: Array[StringName] = [FishApi.NEON, FishApi.ANGEL, FishApi.CORY]
+
 ## The catalog footprints (plain numbers). The shipped ItemCatalog is never kept in a static: its
 ## cached definitions would then outlive their suite and leak a mutation of one UI suite into the
 ## next (found with test_item_actions).

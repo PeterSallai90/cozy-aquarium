@@ -85,7 +85,7 @@ func _channel_fixture(id: StringName, factor: float) -> RouteRig.Fixture:
 
 
 func test_168_a_goal_in_sight_gives_an_empty_route() -> void:
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		# A box beside the line, further away than the grown footprint.
 		var probe: RouteRig.Fixture = RouteRig.fixture(id, [])
 		if not _ready_for(probe):
@@ -98,7 +98,7 @@ func test_168_a_goal_in_sight_gives_an_empty_route() -> void:
 
 
 func test_168_an_empty_obstacle_set_gives_no_waypoints() -> void:
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		var fix: RouteRig.Fixture = RouteRig.fixture(id, [])
 		if not _ready_for(fix):
 			return
@@ -161,13 +161,13 @@ func _one_box(id: StringName, side: float) -> void:
 
 
 func test_168_one_box_in_the_way_gives_two_corners_on_the_shorter_side() -> void:
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		_one_box(id, 1.0)
 		_one_box(id, -1.0)
 
 
 func test_168_two_boxes_with_a_gap_of_0_8_x_the_need_are_never_crossed() -> void:
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		var fix: RouteRig.Fixture = _channel_fixture(id, NARROW)
 		if not _ready_for(fix):
 			return
@@ -183,7 +183,7 @@ func test_168_two_boxes_with_a_gap_of_0_8_x_the_need_are_never_crossed() -> void
 
 
 func test_168_two_boxes_with_a_gap_of_1_25_x_the_need_give_a_straight_route() -> void:
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		var fix: RouteRig.Fixture = _channel_fixture(id, WIDE)
 		if not _ready_for(fix):
 			return
@@ -222,13 +222,13 @@ func _glass_case(id: StringName, side: float) -> void:
 
 
 func test_168_an_item_touching_the_glass_gives_no_route_on_the_glass_side() -> void:
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		_glass_case(id, 1.0)
 		_glass_case(id, -1.0)
 
 
 func test_168_a_wall_of_items_from_glass_to_glass_gives_no_route() -> void:
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		var probe: RouteRig.Fixture = RouteRig.fixture(id, [])
 		if not _ready_for(probe):
 			return
@@ -256,7 +256,7 @@ func _pocket(fix_setup: Rig.Setup) -> Array[ItemRig.Box]:
 
 
 func test_168_a_sealed_pocket_gives_no_route_in_either_direction() -> void:
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		var probe: RouteRig.Fixture = RouteRig.fixture(id, [])
 		if not _ready_for(probe):
 			return
@@ -332,12 +332,12 @@ func _long_way(id: StringName) -> void:
 
 
 func test_168_a_route_longer_than_the_maximum_ratio_is_not_taken() -> void:
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		_long_way(id)
 
 
 func test_168_the_same_route_comes_out_for_the_obstacles_in_reverse_order() -> void:
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		var probe: RouteRig.Fixture = _channel_fixture(id, NARROW)
 		if not _ready_for(probe):
 			return

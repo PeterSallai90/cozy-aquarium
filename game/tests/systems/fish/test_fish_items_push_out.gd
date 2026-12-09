@@ -149,5 +149,5 @@ func _mask_case(id: StringName) -> void:
 
 
 func test_168_an_item_is_passable_only_below_the_whole_reachable_band_for_every_species() -> void:
-	for id: StringName in FishApi.IDS:
+	for id: StringName in ItemRig.REFERENCE_IDS:
 		_mask_case(id)

@@ -282,9 +282,10 @@ class Prep:
 
 ## The setup of a run of `id`. With items: no fish yet, the layout of LAYOUT_SEED placed and pushed,
 ## then the fish added at the chosen starts. Without: the fish at their rest poses, no item.
-static func prepare(id: StringName, with_items: bool) -> Prep:
+## `count` is the number of fish; 0 (the default) is GROUP_SIZE[id] of the reference species.
+static func prepare(id: StringName, with_items: bool, count: int = 0) -> Prep:
 	var prep: Prep = Prep.new()
-	var specs: Array = Rig.crowd(id, GROUP_SIZE[id])
+	var specs: Array = Rig.crowd(id, count if count > 0 else GROUP_SIZE[id])
 	if not with_items:
 		prep.setup = Rig.open(Rig.LARGE, specs)
 		if prep.setup == null or not ItemApi.available():
@@ -546,3 +547,66 @@ static func _run(id: StringName, seconds: float, step: float, with_items: bool) 
 		)
 	)
 	return result
+
+
+## The static run of the catalog-wide cases (ADR 0016 Amendment 5): the seed 4242 layout of
+## `prepare` (per-species free space, connected-start preconditions and start choice, all
+## unchanged), `count` fish of `id`, no change script, `seconds` simulated in all, the settling
+## time included. Light checker set: the #35 smoothness caps and the longest continuous time per
+## fish with the centre inside an item box while not in the recovery ease, at every step including
+## the settling. With no change script there is no changed item, so the exemption of `_run` (it
+## only ever spares a box changed in the step) is empty and is left out. Cached under its own key.
+static func static_run(id: StringName, seconds: float, step: float, count: int) -> Dictionary:
+	var key: String = "static/%s/%d/%d/%d" % [id, roundi(seconds), roundi(1.0 / step), count]
+	if not _cache.has(key):
+		_cache[key] = _static(id, seconds, step, count)
+	return _cache[key]
+
+
+static func _static(id: StringName, seconds: float, step: float, count: int) -> Dictionary:
+	var started: int = Time.get_ticks_msec()
+	var prep: Prep = prepare(id, true, count)
+	if not prep.ok():
+		return {"ok": false, "fixture": prep.message}
+	var setup: Rig.Setup = prep.setup
+	var boxes: Array[ItemRig.Box] = prep.layout.boxes
+	var fish_count: int = setup.members.size()
+	var obs: Rig.Observer = Rig.Observer.new(setup)
+	var smooth: Rig.Smooth = Rig.Smooth.new(setup.members)
+	var run_s: PackedFloat64Array = PackedFloat64Array()
+	var longest: PackedFloat64Array = PackedFloat64Array()
+	run_s.resize(fish_count)
+	longest.resize(fish_count)
+	for index: int in roundi(seconds / step):
+		setup.sim.call("step", step)
+		obs.read()
+		smooth.check(obs, (index + 1) * step, step)
+		for fish: int in fish_count:
+			var hit: bool = false
+			if obs.recovering[fish] == 0:
+				var at: Vector3 = obs.position[fish]
+				for box: ItemRig.Box in boxes:
+					if box.inside(at):
+						hit = true
+						break
+			if hit:
+				run_s[fish] += step
+				longest[fish] = maxf(longest[fish], run_s[fish])
+			else:
+				run_s[fish] = 0.0
+	var wall_ms: int = Time.get_ticks_msec() - started
+	print(
+		(
+			"FishItemRuns static %s %d fish %d s at 1/%d s: %d ms, %d starts moved"
+			% [id, fish_count, roundi(seconds), roundi(1.0 / step), wall_ms, prep.moved]
+		)
+	)
+	return {
+		"ok": true,
+		"id": id,
+		"count": fish_count,
+		"items": prep.layout.model.get_item_count(),
+		"longest_inside": longest,
+		"smooth": smooth,
+		"wall_ms": wall_ms,
+	}

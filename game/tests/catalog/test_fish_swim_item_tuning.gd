@@ -12,6 +12,7 @@ const Api := preload("res://tests/helpers/fish_swim_api.gd")
 const ItemApi := preload("res://tests/helpers/fish_item_api.gd")
 const FishApi := preload("res://tests/helpers/fish_api.gd")
 const ItemRig := preload("res://tests/helpers/fish_item_rig.gd")
+const Catalog := preload("res://tests/helpers/fish_item_catalog.gd")
 const Rig := preload("res://tests/helpers/fish_swim_rig.gd")
 
 ## The values fixed by the BA decisions of #168, by ADR 0016 Amendment 1 and the open-gap numbers
@@ -35,6 +36,7 @@ const FIXED: PackedStringArray = [
 	"item_route_reach_bl",
 	"item_route_max_ratio",
 	"item_route_max_nodes",
+	"idle_pitch_flat_floor",
 ]
 
 
@@ -114,7 +116,9 @@ func test_168_the_radii_are_the_ratios_times_the_adult_length_without_a_new_spec
 
 
 func test_168_the_steering_params_carry_the_two_radii_of_the_species() -> void:
-	for id: StringName in FishApi.IDS:
+	var problem: String = Catalog.enumeration_problem()
+	assert_str(problem).override_failure_message(problem).is_empty()
+	for id: StringName in Catalog.species_ids():
 		var member: Rig.Member = Rig.member_of(id, Rig.uids(1)[0])
 		if member == null:
 			(
@@ -169,3 +173,132 @@ func test_168_the_climb_and_crossing_tuning_properties_are_absent() -> void:
 			. override_failure_message("%s must be gone (ADR 0016 Amendments 2 and 3)" % field)
 			. is_equal(ItemApi.MISSING_NUMBER)
 		)
+
+
+## The two maps of the tuning resource by name; an empty dictionary when one is missing (a failure
+## is asserted).
+func _map(tuning: Resource, field: String) -> Dictionary:
+	var value: Variant = tuning.get(field)
+	(
+		assert_bool(value is Dictionary)
+		. override_failure_message("%s is missing or not a dictionary" % field)
+		. is_true()
+	)
+	return value as Dictionary if value is Dictionary else {}
+
+
+## Catalog-wide (owner decision 2026-12-09): every catalog species has an explicit entry in both
+## ratio maps, read with has() and not through horizontal_ratio(), which falls back to the default
+## ratio. A missing entry fails with the species id and the map.
+func _every_species_has_an_entry(field: String) -> void:
+	var tuning: Resource = _tuning()
+	if tuning == null:
+		return
+	var problem: String = Catalog.enumeration_problem()
+	assert_str(problem).override_failure_message(problem).is_empty()
+	var map: Dictionary = _map(tuning, field)
+	for id: StringName in Catalog.species_ids():
+		(
+			assert_bool(map.has(id))
+			. override_failure_message("%s has no explicit entry in %s" % [id, field])
+			. is_true()
+		)
+
+
+func test_168_every_catalog_species_has_an_explicit_horizontal_ratio_entry() -> void:
+	_every_species_has_an_entry("item_horizontal_radius_ratio_by_species")
+
+
+func test_168_every_catalog_species_has_an_explicit_vertical_ratio_entry() -> void:
+	_every_species_has_an_entry("item_vertical_radius_ratio_by_species")
+
+
+## The ratios are read from the resource, never repeated here: each is above 0 and at most 1.0.
+func _every_ratio_is_in_range(field: String) -> void:
+	var tuning: Resource = _tuning()
+	if tuning == null:
+		return
+	var map: Dictionary = _map(tuning, field)
+	for id: StringName in Catalog.species_ids():
+		if not map.has(id):
+			continue
+		var ratio: float = float(map[id])
+		(
+			assert_float(ratio)
+			. override_failure_message("%s in %s is %s, not above 0" % [id, field, ratio])
+			. is_greater(0.0)
+		)
+		(
+			assert_float(ratio)
+			. override_failure_message("%s in %s is %s, above 1.0" % [id, field, ratio])
+			. is_less_equal(1.0)
+		)
+
+
+func test_168_every_horizontal_ratio_is_above_0_and_at_most_1() -> void:
+	_every_ratio_is_in_range("item_horizontal_radius_ratio_by_species")
+
+
+func test_168_every_vertical_ratio_is_above_0_and_at_most_1() -> void:
+	_every_ratio_is_in_range("item_vertical_radius_ratio_by_species")
+
+
+## No stale entries: every key of both maps is a catalog species, so an entry lands in the same
+## pull request as its species file.
+func _no_stale_entry(field: String) -> void:
+	var tuning: Resource = _tuning()
+	if tuning == null:
+		return
+	var problem: String = Catalog.enumeration_problem()
+	assert_str(problem).override_failure_message(problem).is_empty()
+	var ids: Array[StringName] = Catalog.species_ids()
+	var map: Dictionary = _map(tuning, field)
+	for key: Variant in map:
+		(
+			assert_bool(StringName(str(key)) in ids)
+			. override_failure_message(
+				"%s has an entry for %s, which is not a catalog species" % [field, key]
+			)
+			. is_true()
+		)
+
+
+func test_168_the_horizontal_ratio_map_has_no_entry_for_an_id_outside_the_catalog() -> void:
+	_no_stale_entry("item_horizontal_radius_ratio_by_species")
+
+
+func test_168_the_vertical_ratio_map_has_no_entry_for_an_id_outside_the_catalog() -> void:
+	_no_stale_entry("item_vertical_radius_ratio_by_species")
+
+
+func test_168_the_three_reference_species_keep_their_values_as_explicit_entries() -> void:
+	var tuning: Resource = _tuning()
+	if tuning == null:
+		return
+	var horizontal: Dictionary = _map(tuning, "item_horizontal_radius_ratio_by_species")
+	var vertical: Dictionary = _map(tuning, "item_vertical_radius_ratio_by_species")
+	var expected: Dictionary[StringName, Vector2] = {
+		FishApi.NEON: Vector2(0.25, 0.3),
+		FishApi.CORY: Vector2(0.25, 0.3),
+		FishApi.ANGEL: Vector2(0.18, 0.5),
+	}
+	for id: StringName in expected:
+		(
+			assert_bool(horizontal.has(id) and vertical.has(id))
+			. override_failure_message(
+				"%s: the reference values must be explicit entries in both maps" % id
+			)
+			. is_true()
+		)
+		if horizontal.has(id):
+			(
+				assert_float(float(horizontal[id]))
+				. override_failure_message("%s horizontal" % id)
+				. is_equal_approx(expected[id].x, 1e-9)
+			)
+		if vertical.has(id):
+			(
+				assert_float(float(vertical[id]))
+				. override_failure_message("%s vertical" % id)
+				. is_equal_approx(expected[id].y, 1e-9)
+			)

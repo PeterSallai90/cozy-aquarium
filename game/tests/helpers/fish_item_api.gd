@@ -50,6 +50,7 @@ const TUNING_DEFAULTS: Dictionary[String, float] = {
 	"item_route_reach_bl": 0.5,
 	"item_route_max_ratio": 3.0,
 	"item_route_max_nodes": 64.0,
+	"idle_pitch_flat_floor": 0.25,
 }
 ## The properties that must not exist (ADR 0016 Amendments 2 and 3: no climbing term, no crossing
 ## height, no commitment).
