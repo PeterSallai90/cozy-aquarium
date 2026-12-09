@@ -1,4 +1,6 @@
 extends GdUnitTestSuite
+## #181 AC 6: the snapshot also holds the 12 colours of the platy, honey gourami, otocinclus and
+## goldfish (the issue table), appended; the colours of the 11 earlier species are unchanged.
 ## #180 AC 6: the snapshot also holds the 12 colours of the zebra danio, harlequin rasbora, rummy-
 ## nose tetra and cherry barb; none equals a colour of another species and none repeats in a
 ## species.
@@ -66,6 +68,10 @@ func test_ac04_the_snapshot_counts_match_the_issue_variants() -> void:
 		"harlequin_rasbora": 3,
 		"rummy_nose_tetra": 3,
 		"cherry_barb": 3,
+		"platy": 3,
+		"honey_gourami": 3,
+		"otocinclus": 3,
+		"goldfish": 3,
 	}
 	assert_str(Table.guard_failures(expected.keys())).is_empty()
 	for id: String in expected:
@@ -105,6 +111,10 @@ func test_ac06_the_snapshot_holds_the_earlier_colours_and_the_twelve_colours_of_
 		"harlequin_rasbora": ["#d4824a", "#e59a98", "#e0a83c"],
 		"rummy_nose_tetra": ["#b9b98a", "#aec3d6", "#8e9498"],
 		"cherry_barb": ["#d9444a", "#d9a55a", "#962232"],
+		"platy": ["#e2693a", "#f0d050", "#5f7fa8"],
+		"honey_gourami": ["#cfa05a", "#d9542e", "#f0ce6a"],
+		"otocinclus": ["#b7a47a", "#c9a55c", "#8c8360"],
+		"goldfish": ["#f28a1f", "#d2382a", "#f3d36b"],
 	}
 	for id: String in wanted:
 		var found: Array = snapshot.get(id, [])
@@ -130,7 +140,7 @@ func test_ac06_the_snapshot_holds_the_earlier_colours_and_the_twelve_colours_of_
 	assert_str(str(Table.row(&"betta")["variant0"]).to_lower()).is_equal("#b3262e")
 	assert_str(str(Table.row(&"discus")["variant0"]).to_lower()).is_equal("#b07a45")
 	assert_str(str(Table.row(&"kuhli_loach")["variant0"]).to_lower()).is_equal("#d9916f")
-	for id: StringName in Table.BATCH2:
+	for id: StringName in Table.BATCH2 + Table.BATCH3:
 		assert_str(str(Table.row(id)["variant0"]).to_lower()).is_equal(wanted[str(id)][0])
 
 
@@ -227,7 +237,7 @@ func test_180_ac06_no_new_colour_equals_a_colour_of_another_species_or_repeats()
 
 func test_180_ac06_the_shipped_new_colours_are_opaque_and_equal_to_the_snapshot() -> void:
 	var snapshot: Dictionary = Snapshot.load_snapshot()
-	for id: StringName in Table.BATCH2:
+	for id: StringName in Table.BATCH2 + Table.BATCH3:
 		var variants: Array = Api.field(id, "colour_variants", [])
 		var frozen: Array = snapshot.get(str(id), [])
 		assert_int(variants.size()).override_failure_message("%s: variants" % id).is_equal(3)

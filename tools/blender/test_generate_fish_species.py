@@ -37,14 +37,17 @@ ASSET_DIR = ROOT / "game" / "assets" / "fish"
 THREE = ("neon_tetra", "angelfish", "bronze_corydoras")
 BATCH1 = ("guppy", "betta", "discus", "kuhli_loach")
 BATCH2 = ("zebra_danio", "harlequin_rasbora", "rummy_nose_tetra", "cherry_barb")
-# The seven species of earlier batches (#34 and B29a): byte for byte as on develop (#180 AC 25).
-EARLIER = (*THREE, *BATCH1)
-SPECIES = (*EARLIER, *BATCH2)
-# Slots 4 to 7 of the atlas (ADR 0013 rule 13): the slot k sub-cells sit at x = 16 + 2 * (4 * (k % 2)
-# + column), y = 48 + 2 * (k // 2); the four #180 species fill them, nothing else may change.
-BATCH2_SLOTS = (4, 5, 6, 7)
-# SHA-256 of the RGBA8 atlas of develop 67c1115 with the 16 sub-cells of slots 4 to 7 cleared.
-DEVELOP_REST_HASH = "0fc6ab2ce3ab2b4818b90f27fe906cc63996ac791ed38b1ddf217d97adc6dfad"
+BATCH3 = ("platy", "honey_gourami", "otocinclus", "goldfish")
+# The eleven species of earlier batches (#34, B29a and B29b): masks byte for byte and .glb equal as
+# on develop 2cfba5f (#181 AC 27).
+EARLIER = (*THREE, *BATCH1, *BATCH2)
+SPECIES = (*EARLIER, *BATCH3)
+# Slots 8 to 11 of the atlas (ADR 0013 rule 13): the slot k sub-cells sit at x = 16 + 2 * (4 * (k % 2)
+# + column), y = 48 + 2 * (k // 2); the four #181 species fill them, nothing else may change.
+BATCH3_SLOTS = (8, 9, 10, 11)
+# SHA-256 of the RGBA8 atlas of develop 2cfba5f with the 16 sub-cells of slots 8 to 11 cleared
+# (the value the GdUnit test test_fish_atlas_layout.gd pins; generated, not typed by hand).
+DEVELOP_REST_HASH = "a29c4dbf4016f93eba1ac9a3f586517eac83d21121eb2da92a3d1d6f032a6ecb"
 ATLAS = "fish_palette_atlas.png"
 PREFIX = "generate_fish: error:"
 TIMEOUT_SECONDS = 600
@@ -177,7 +180,7 @@ class SpeciesModeTest(unittest.TestCase):
         return self._run("--species", species, "--out", str(folder / f"{species}.glb"))
 
     def test_criterion_11_two_runs_for_each_species_give_identical_files(self) -> None:
-        self.assertEqual(len(SPECIES), 11)
+        self.assertEqual(len(SPECIES), 15)
         for species in SPECIES:
             first = self.temp / f"{species}_a"
             second = self.temp / f"{species}_b"
@@ -256,7 +259,7 @@ class SpeciesModeTest(unittest.TestCase):
                 self.assertIn(name, first, f"--all did not write {name}")
         self.assertEqual(first, second, "two --all runs differ")
 
-    def test_180_ac15_all_writes_one_glb_and_one_mask_for_each_of_the_eleven_species(self) -> None:
+    def test_181_ac15_all_writes_one_glb_and_one_mask_for_each_of_the_15_species(self) -> None:
         out = self.temp / "all"
         result = self._run("--all", "--out-dir", str(out))
         self.assertEqual(result.returncode, 0, result.stderr[-2000:])
@@ -270,14 +273,14 @@ class SpeciesModeTest(unittest.TestCase):
             sorted(f"{species}_mask.png" for species in SPECIES),
         )
 
-    def test_180_ac15_each_new_species_has_its_parameter_file(self) -> None:
-        for species in BATCH2:
+    def test_181_ac15_each_new_species_has_its_parameter_file(self) -> None:
+        for species in BATCH3:
             self.assertTrue((PARAMS_DIR / f"{species}.json").is_file(), f"{species}: no params")
 
-    def test_180_ac15_an_unknown_key_in_a_new_params_file_fails_names_it_and_changes_nothing(
+    def test_181_ac15_an_unknown_key_in_a_new_params_file_fails_names_it_and_changes_nothing(
         self,
     ) -> None:
-        for species in BATCH2:
+        for species in BATCH3:
             before = self._committed()
             source = PARAMS_DIR / f"{species}.json"
             self.assertTrue(source.is_file(), f"{source} is missing")
@@ -309,7 +312,7 @@ class SpeciesModeTest(unittest.TestCase):
             self.assertIn(extra[0], result.stderr, f"{extra[0]} not named in the conflict")
         self.assertEqual(self._committed(), before)
 
-    def test_179_ac31_all_reproduces_the_earlier_species_files(self) -> None:
+    def test_181_ac27_all_reproduces_the_eleven_earlier_species_files(self) -> None:
         out = self.temp / "all"
         result = self._run("--all", "--out-dir", str(out))
         self.assertEqual(result.returncode, 0, result.stderr[-2000:])
@@ -326,8 +329,8 @@ class SpeciesModeTest(unittest.TestCase):
             ok, why = glb_compare.same(out / name, ASSET_DIR / name)
             self.assertTrue(ok, f"{species}: {name} differs from the committed file: {why}")
 
-    def test_180_ac25_all_leaves_the_earlier_atlas_pixels_as_on_develop(self) -> None:
-        """Only the 16 sub-cells of slots 4 to 7 may differ from develop 67c1115 (AC 25).
+    def test_181_ac27_all_leaves_the_earlier_atlas_pixels_as_on_develop(self) -> None:
+        """Only the 16 sub-cells of slots 8 to 11 may differ from develop 2cfba5f (AC 27).
 
         The develop atlas is pinned by the SHA-256 of its RGBA8 data with those sub-cells cleared
         to transparent black (the same value the GdUnit test test_fish_atlas_layout.gd pins).
@@ -338,7 +341,7 @@ class SpeciesModeTest(unittest.TestCase):
         self.assertTrue((out / ATLAS).is_file(), f"--all did not write {ATLAS}")
         width, height, built = _png_pixels((out / ATLAS).read_bytes())
         self.assertEqual((width, height), (64, 64), "the atlas size changed")
-        free = _slot_pixels(BATCH2_SLOTS)
+        free = _slot_pixels(BATCH3_SLOTS)
         rest = bytearray(built)
         for x, y in free:
             index = (y * width + x) * 4
@@ -346,7 +349,7 @@ class SpeciesModeTest(unittest.TestCase):
         self.assertEqual(
             hashlib.sha256(bytes(rest)).hexdigest(),
             DEVELOP_REST_HASH,
-            "an atlas pixel outside the slots 4 to 7 differs from develop",
+            "an atlas pixel outside the slots 8 to 11 differs from develop",
         )
         placeholder = bytes((128, 128, 128, 255))
         for x, y in sorted(free):
@@ -354,6 +357,38 @@ class SpeciesModeTest(unittest.TestCase):
             self.assertNotEqual(
                 built[index : index + 4], placeholder, f"slot pixel ({x}, {y}) is still the placeholder"
             )
+
+    def test_181_ac15_each_new_species_alone_twice_is_identical_and_writes_its_files(self) -> None:
+        for species in BATCH3:
+            first = self.temp / f"{species}_one"
+            second = self.temp / f"{species}_two"
+            for folder in (first, second):
+                result = self._generate(species, folder)
+                self.assertEqual(result.returncode, 0, f"{species}: {result.stderr[-2000:]}")
+            for name in (f"{species}.glb", f"{species}_mask.png", ATLAS):
+                self.assertTrue((first / name).is_file(), f"{species}: {name} not written")
+                self.assertEqual((first / name).read_bytes(), (second / name).read_bytes(), name)
+
+    def test_181_ac15_a_missing_params_file_of_a_new_species_fails_and_names_it(self) -> None:
+        before = self._committed()
+        for species in BATCH3:
+            missing = self.temp / f"{species}_missing.json"
+            out = self.temp / f"{species}_out"
+            out.mkdir()
+            result = self._run(
+                "--species", species, "--params", str(missing), "--out", str(out / f"{species}.glb")
+            )
+            self.assertNotEqual(result.returncode, 0, species)
+            self.assertIn(PREFIX, result.stderr)
+            self.assertIn(f"{species}_missing.json", result.stderr)
+            self.assertEqual(_digest(out), {})
+        self.assertEqual(self._committed(), before)
+
+    def test_181_ac27_all_leaves_the_earlier_files_of_the_asset_folder_alone(self) -> None:
+        before = self._committed()
+        result = self._run("--all", "--out-dir", str(self.temp / "all"))
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        self.assertEqual(self._committed(), before)
 
     def test_179_ac22_a_bad_kind_exits_non_zero_names_the_key_and_changes_nothing(self) -> None:
         before = self._committed()

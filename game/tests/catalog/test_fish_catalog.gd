@@ -1,9 +1,14 @@
 # gdlint: disable=max-public-methods
 extends GdUnitTestSuite
-## #179 and #180 AC 1, 3, 4 and 23 (owner: developer): the catalog holds exactly eleven species,
-## the eight new ones with their Mode 1 values and the domain BA Mode 2 data of the issue tables,
-## and the earlier species keep every pinned value of develop except the two appends of #180
-## (angelfish [neon_tetra, guppy, zebra_danio] and betta [guppy, zebra_danio], AC 4). The value
+## #181 AC 1, 2, 3, 22 and 28 (owner: developer): the catalog holds exactly fifteen species, the
+## twelve new ones with their Mode 1 values and the domain BA Mode 2 data of the issue tables (the
+## otocinclus Latin name is the one placeholder constant Table.OTO_LATIN of the species table), and
+## the goldfish is the coldwater species of AC 28 (16 to 22 C, 150 L, bioload 4.5, incompatible
+## with the neon tetra, guppy and otocinclus). The earlier species keep every value of develop
+## except the four appends of #181: that is test_fish_earlier_species_pinned.gd (the develop pins
+## of the earlier fields that lived here moved into its snapshot).
+## #179 and #180 AC 1, 3, 4 and 23 (owner: developer): the catalog holds exactly the species of the
+## table with their Mode 1 values and the domain BA Mode 2 data of the issue tables. The value
 ## tables below are keyed by id; the
 ## guard test fails when their key set differs from the one species table (AC 24). The symmetry
 ## rule of AC 30 is in test_fish_incompatible_symmetry.gd.
@@ -65,11 +70,16 @@ const MODE_1: Dictionary[StringName, Array] = {
 	&"harlequin_rasbora": [ZONE_MIDDLE, true, 1.0],
 	&"rummy_nose_tetra": [ZONE_MIDDLE, true, 1.2],
 	&"cherry_barb": [ZONE_MIDDLE, false, 0.9],
+	&"platy": [ZONE_MIDDLE, false, 0.9],
+	&"honey_gourami": [ZONE_TOP, false, 0.7],
+	&"otocinclus": [ZONE_BOTTOM, true, 1.05],
+	&"goldfish": [ZONE_MIDDLE, false, 0.65],
 }
 ## Species id to [temp_min, temp_max, ph_min, ph_max, group, litres, bioload, temperament, light,
 ## hiding places, incompatible_with].
 const MODE_2: Dictionary[StringName, Array] = {
-	&"neon_tetra": [20.0, 26.0, 5.5, 7.5, 6, 40, 0.2, PEACEFUL, LIGHT_LOW, false, [&"angelfish"]],
+	&"neon_tetra":
+	[20.0, 26.0, 5.5, 7.5, 6, 40, 0.2, PEACEFUL, LIGHT_LOW, false, [&"angelfish", &"goldfish"]],
 	&"angelfish":
 	[
 		24.0,
@@ -82,11 +92,23 @@ const MODE_2: Dictionary[StringName, Array] = {
 		SEMI_AGGRESSIVE,
 		LIGHT_MODERATE,
 		true,
-		[&"neon_tetra", &"guppy", &"zebra_danio"]
+		[&"neon_tetra", &"guppy", &"zebra_danio", &"otocinclus"]
 	],
 	&"bronze_corydoras": [22.0, 26.0, 6.0, 8.0, 6, 72, 1.0, PEACEFUL, LIGHT_MODERATE, true, []],
 	&"guppy":
-	[22.0, 28.0, 7.0, 8.0, 3, 40, 0.3, PEACEFUL, LIGHT_MODERATE, false, [&"angelfish", &"betta"]],
+	[
+		22.0,
+		28.0,
+		7.0,
+		8.0,
+		3,
+		40,
+		0.3,
+		PEACEFUL,
+		LIGHT_MODERATE,
+		false,
+		[&"angelfish", &"betta", &"goldfish"]
+	],
 	&"betta":
 	[
 		24.0,
@@ -104,10 +126,41 @@ const MODE_2: Dictionary[StringName, Array] = {
 	&"discus": [26.0, 30.0, 5.0, 7.0, 5, 250, 4.0, PEACEFUL, LIGHT_LOW, true, []],
 	&"kuhli_loach": [24.0, 28.0, 5.5, 7.0, 5, 60, 0.5, PEACEFUL, LIGHT_LOW, true, []],
 	&"zebra_danio":
-	[18.0, 25.0, 6.0, 8.0, 6, 54, 0.4, PEACEFUL, LIGHT_MODERATE, false, [&"angelfish", &"betta"]],
+	[
+		18.0,
+		25.0,
+		6.0,
+		8.0,
+		6,
+		54,
+		0.4,
+		PEACEFUL,
+		LIGHT_MODERATE,
+		false,
+		[&"angelfish", &"betta", &"honey_gourami"]
+	],
 	&"harlequin_rasbora": [22.0, 27.0, 5.5, 7.0, 8, 54, 0.5, PEACEFUL, LIGHT_LOW, false, []],
 	&"rummy_nose_tetra": [24.0, 28.0, 5.5, 7.0, 8, 60, 0.4, PEACEFUL, LIGHT_LOW, false, []],
 	&"cherry_barb": [23.0, 27.0, 6.0, 7.5, 6, 54, 0.3, PEACEFUL, LIGHT_LOW, true, []],
+	&"platy": [20.0, 26.0, 7.0, 8.0, 3, 54, 0.5, PEACEFUL, LIGHT_MODERATE, false, []],
+	&"honey_gourami":
+	[22.0, 28.0, 6.0, 7.5, 2, 54, 0.6, PEACEFUL, LIGHT_LOW, true, [&"zebra_danio"]],
+	&"otocinclus":
+	[21.0, 26.0, 6.0, 7.5, 6, 54, 0.2, PEACEFUL, LIGHT_MODERATE, true, [&"angelfish", &"goldfish"]],
+	&"goldfish":
+	[
+		16.0,
+		22.0,
+		6.5,
+		7.5,
+		2,
+		150,
+		4.5,
+		PEACEFUL,
+		LIGHT_MODERATE,
+		false,
+		[&"neon_tetra", &"guppy", &"otocinclus"]
+	],
 }
 const DIETS: Dictionary[StringName, Array] = {
 	&"neon_tetra": [&"flakes", &"pellets", &"live"],
@@ -121,6 +174,10 @@ const DIETS: Dictionary[StringName, Array] = {
 	&"harlequin_rasbora": [&"flakes", &"pellets", &"live", &"frozen"],
 	&"rummy_nose_tetra": [&"flakes", &"pellets", &"live", &"frozen"],
 	&"cherry_barb": [&"flakes", &"pellets", &"live", &"frozen", &"vegetable"],
+	&"platy": [&"flakes", &"pellets", &"live", &"frozen", &"vegetable"],
+	&"honey_gourami": [&"flakes", &"live", &"frozen"],
+	&"otocinclus": [&"algae", &"vegetable", &"sinking_pellets"],
+	&"goldfish": [&"flakes", &"pellets", &"sinking_pellets", &"frozen", &"vegetable"],
 }
 ## AC 33 and #179 AC 1: the variant count per species (the order is the saved index).
 const VARIANT_COUNTS: Dictionary[StringName, int] = {
@@ -135,6 +192,10 @@ const VARIANT_COUNTS: Dictionary[StringName, int] = {
 	&"harlequin_rasbora": 3,
 	&"rummy_nose_tetra": 3,
 	&"cherry_barb": 3,
+	&"platy": 3,
+	&"honey_gourami": 3,
+	&"otocinclus": 3,
+	&"goldfish": 3,
 }
 
 ## The develop (67c1115) incompatible_with of the two earlier species that #180 appends to.
@@ -198,7 +259,7 @@ func test_ac01_the_value_tables_have_exactly_the_rows_of_the_species_table() -> 
 		assert_str(Table.guard_failures(keys)).is_empty()
 
 
-func test_ac01_catalog_has_exactly_the_eleven_species() -> void:
+func test_ac01_catalog_has_exactly_the_fifteen_species() -> void:
 	if not _have_catalog():
 		return
 	var ids: Array = Api.shipped().call("get_ids")
@@ -215,10 +276,14 @@ func test_ac01_catalog_has_exactly_the_eleven_species() -> void:
 				"bronze_corydoras",
 				"cherry_barb",
 				"discus",
+				"goldfish",
 				"guppy",
 				"harlequin_rasbora",
+				"honey_gourami",
 				"kuhli_loach",
 				"neon_tetra",
+				"otocinclus",
+				"platy",
 				"rummy_nose_tetra",
 				"zebra_danio",
 			]
@@ -380,30 +445,6 @@ func test_ac01_edge_a_duplicate_id_is_skipped_and_reported_by_name() -> void:
 		var skipped: Array = catalog.call("get_skipped")
 		assert_int(skipped.size()).is_equal(1)
 		assert_str(str(skipped[0])).contains("discus")
-
-
-func test_ac04_the_earlier_species_keep_their_develop_values_except_the_appends() -> void:
-	if not _have_catalog():
-		return
-	var develop: Dictionary[StringName, Array] = {
-		&"neon_tetra": [&"angelfish"],
-		&"angelfish": [&"neon_tetra", &"guppy", &"zebra_danio"],
-		&"bronze_corydoras": [],
-	}
-	for id: StringName in Table.EARLIER:
-		var species: Resource = _species_or_fail(id)
-		if species == null:
-			continue
-		assert_array(Array(species.get("incompatible_with"))).is_equal(develop[id])
-		var values: Array = MODE_2[id]
-		assert_float(species.get("temp_min_c")).is_equal_approx(values[0], 1e-6)
-		assert_int(species.get("min_tank_litres")).is_equal(values[5])
-		var expected: Array = MODE_1[id]
-		assert_int(species.get("preferred_zone")).is_equal(expected[0])
-		assert_float(species.get("swim_speed")).is_equal_approx(expected[2], 1e-6)
-		assert_int((species.get("colour_variants") as Array).size()).is_equal(VARIANT_COUNTS[id])
-		assert_str(species.get("name_key")).is_equal("fish.%s.name" % id)
-		assert_str(species.get("description_key")).is_equal("fish.%s.description" % id)
 
 
 # --- AC 33 ---
@@ -577,17 +618,6 @@ func _append_failure(id: StringName, develop: Array, appended: Array) -> String:
 	return ""
 
 
-func test_180_ac04_betta_and_angelfish_get_only_the_zebra_danio_appended_at_the_end() -> void:
-	if not _have_catalog():
-		return
-	var betta: Array = Array(Api.field(&"betta", "incompatible_with", []))
-	var angel: Array = Array(Api.field(&"angelfish", "incompatible_with", []))
-	assert_array(betta).is_equal([&"guppy", &"zebra_danio"])
-	assert_array(angel).is_equal([&"neon_tetra", &"guppy", &"zebra_danio"])
-	assert_str(_append_failure(&"betta", DEVELOP_BETTA, betta)).is_empty()
-	assert_str(_append_failure(&"angelfish", DEVELOP_ANGEL, angel)).is_empty()
-
-
 func test_180_ac04_edge_a_bad_list_fails_and_names_the_file() -> void:
 	var removed: String = _append_failure(&"betta", DEVELOP_BETTA, [])
 	assert_str(removed).contains("betta.tres").contains("incompatible_with")
@@ -639,3 +669,177 @@ func test_180_ac23_edge_a_shoaler_with_min_group_size_1_fails() -> void:
 	for size: int in [1, 3, 5]:
 		assert_bool(size >= minimum).is_false()
 	assert_bool(6 >= minimum).is_true()
+
+
+# --- #181 AC 22: exactly 15 species ---
+
+
+## "" when the catalog holds exactly the 15 species of the issue, else a message.
+func _fifteen_failure(catalog: RefCounted) -> String:
+	var found: Array[String] = []
+	for id: Variant in catalog.call("get_ids"):
+		found.append(String(id))
+	found.sort()
+	var wanted: Array[String] = []
+	for id: StringName in Api.IDS:
+		wanted.append(String(id))
+	wanted.sort()
+	if found.size() != 15:
+		return "the catalog holds %d species, not 15" % found.size()
+	if found != wanted:
+		return "the catalog ids differ from the 15 of the issue: %s" % [found]
+	return ""
+
+
+func test_181_ac22_the_catalog_holds_the_15_ids_of_the_issue_once_each() -> void:
+	if not _have_catalog():
+		return
+	assert_int(Api.IDS.size()).is_equal(15)
+	assert_str(_fifteen_failure(Api.shipped())).is_empty()
+	var expected: Array[StringName] = [
+		&"neon_tetra",
+		&"angelfish",
+		&"bronze_corydoras",
+		&"guppy",
+		&"betta",
+		&"discus",
+		&"kuhli_loach",
+		&"zebra_danio",
+		&"harlequin_rasbora",
+		&"rummy_nose_tetra",
+		&"cherry_barb",
+		&"platy",
+		&"honey_gourami",
+		&"otocinclus",
+		&"goldfish",
+	]
+	assert_array(Api.IDS).is_equal(expected)
+
+
+func test_181_ac22_edge_a_catalog_of_14_or_16_species_fails() -> void:
+	if not _have_catalog():
+		return
+	var all: Array = []
+	for id: StringName in Api.IDS:
+		all.append(Api.species(id))
+	var fourteen: Array = all.duplicate()
+	fourteen.pop_back()
+	var short_catalog: RefCounted = Api.catalog_from(fourteen)
+	assert_object(short_catalog).is_not_null()
+	if short_catalog != null:
+		assert_str(_fifteen_failure(short_catalog)).contains("14")
+	var sixteen: Array = all.duplicate()
+	sixteen.append(Api.variant_of(&"goldfish", {"id": &"extra_fish"}))
+	var long_catalog: RefCounted = Api.catalog_from(sixteen)
+	assert_object(long_catalog).is_not_null()
+	if long_catalog != null:
+		assert_str(_fifteen_failure(long_catalog)).contains("16")
+
+
+func test_181_ac01_the_four_new_species_have_their_issue_keys_and_scenes() -> void:
+	if not _have_catalog():
+		return
+	for id: StringName in Table.BATCH3:
+		var species: Resource = _species_or_fail(id)
+		if species == null:
+			continue
+		assert_str(species.get("name_key")).is_equal("fish.%s.name" % id)
+		assert_str(species.get("description_key")).is_equal("fish.%s.description" % id)
+		assert_int(species.get("preferred_zone")).is_not_equal(0)
+		assert_int(species.get("group_style")).is_not_equal(0)
+		(
+			assert_bool(species.get("scene") != null)
+			. override_failure_message("%s: scene is null" % id)
+			. is_true()
+		)
+
+
+func test_181_ac01_the_ids_of_all_earlier_species_are_unchanged() -> void:
+	if not _have_catalog():
+		return
+	for id: StringName in Table.EARLIER + Table.BATCH1 + Table.BATCH2:
+		assert_object(Api.species(id)).override_failure_message("%s is gone" % id).is_not_null()
+
+
+func test_181_ac01_the_otocinclus_latin_name_is_the_one_constant_of_the_table() -> void:
+	if not _have_catalog():
+		return
+	assert_str(Table.latin(Api.OTO)).is_equal(Table.OTO_LATIN)
+	assert_str(Api.field(Api.OTO, "scientific_name", "")).is_equal(Table.OTO_LATIN)
+
+
+# --- #181 AC 28: the goldfish is the coldwater species, Mode 2 data only ---
+
+
+func test_181_ac28_the_goldfish_mode_2_values_are_the_decided_ones() -> void:
+	if not _have_catalog():
+		return
+	assert_float(Api.field(Api.GOLDFISH, "temp_min_c", -1.0)).is_equal(16.0)
+	assert_float(Api.field(Api.GOLDFISH, "temp_max_c", -1.0)).is_equal(22.0)
+	assert_int(Api.field(Api.GOLDFISH, "min_tank_litres", -1)).is_equal(150)
+	assert_float(Api.field(Api.GOLDFISH, "bioload", -1.0)).is_equal(4.5)
+	assert_array(Array(Api.field(Api.GOLDFISH, "incompatible_with", []))).is_equal(
+		[&"neon_tetra", &"guppy", &"otocinclus"]
+	)
+
+
+func test_181_ac28_the_goldfish_has_the_lowest_temp_min_and_a_max_below_the_warm_species() -> void:
+	if not _have_catalog():
+		return
+	var minimum: float = Api.field(Api.GOLDFISH, "temp_min_c", 99.0)
+	for id: StringName in Api.IDS:
+		if id == Api.GOLDFISH:
+			continue
+		(
+			assert_float(Api.field(id, "temp_min_c", -99.0))
+			. override_failure_message("%s: temp_min_c is not above the goldfish" % id)
+			. is_greater(minimum)
+		)
+	var maximum: float = Api.field(Api.GOLDFISH, "temp_max_c", 99.0)
+	for id: StringName in [Api.DISCUS, Api.BETTA, Api.ANGEL]:
+		(
+			assert_float(maximum)
+			. override_failure_message("goldfish temp_max_c is not below the temp_min_c of %s" % id)
+			. is_less(float(Api.field(id, "temp_min_c", -99.0)))
+		)
+
+
+func test_181_ac28_the_goldfish_has_the_highest_bioload_of_the_catalog() -> void:
+	if not _have_catalog():
+		return
+	var goldfish: float = Api.field(Api.GOLDFISH, "bioload", -1.0)
+	for id: StringName in Api.IDS:
+		if id != Api.GOLDFISH:
+			assert_float(Api.field(id, "bioload", 99.0)).is_less(goldfish)
+
+
+## "" when a goldfish definition is the coldwater one of AC 28, else a message that names it.
+func _coldwater_failure(definition: Resource) -> String:
+	var id: String = str(definition.get("id"))
+	if id != "goldfish":
+		return ""
+	var minimum: float = float(definition.get("temp_min_c"))
+	if minimum > 20.0:
+		return "%s: temp_min_c %s is a tropical value, not 16" % [id, minimum]
+	if (
+		not is_equal_approx(minimum, 16.0)
+		or not is_equal_approx(float(definition.get("temp_max_c")), 22.0)
+	):
+		return "%s: the temperature range is not 16 to 22" % id
+	return ""
+
+
+func test_181_ac28_edge_a_goldfish_with_a_tropical_temp_min_fails_and_names_the_species() -> void:
+	if not _have_catalog():
+		return
+	var tropical: Resource = Api.variant_of(Api.GOLDFISH, {"temp_min_c": 24.0, "temp_max_c": 28.0})
+	assert_object(tropical).is_not_null()
+	if tropical == null:
+		return
+	var catalog: RefCounted = Api.catalog_from([tropical])
+	assert_object(catalog).is_not_null()
+	if catalog == null:
+		return
+	var definition: Resource = catalog.call("get_definition", Api.GOLDFISH)
+	assert_str(_coldwater_failure(definition)).contains("goldfish")
+	assert_str(_coldwater_failure(Api.species(Api.GOLDFISH))).is_empty()

@@ -8,6 +8,7 @@ extends GdUnitTestSuite
 const Fp := preload("res://tests/helpers/fish_panel_rig.gd")
 const Ui := preload("res://tests/helpers/tank_ui_rig.gd")
 const Factory := preload("res://tests/helpers/factory.gd")
+const Table := preload("res://tests/helpers/fish_species_table.gd")
 
 const LONG := "Sir Bubbles the Third of the Great Barrier Reef and all its friendly neighbours"
 const MULTI := "first line\nsecond line\r\nthird fourth"
@@ -263,3 +264,34 @@ func test_180_ac22_the_names_and_latin_names_of_the_four_new_species_fit_the_car
 			_inside_panel("%s %s species row" % [locale, id], row_button)
 			_inside_panel("%s %s Add" % [locale, id], Fp.add_button(_panel))
 			_inside_panel("%s %s Close" % [locale, id], Fp.close_button(_panel))
+
+
+func test_181_ac23_the_names_and_latin_names_of_the_four_batch_3_species_fit_the_card() -> void:
+	if not await _open():
+		return
+	var latin: Dictionary[StringName, String] = {
+		&"platy": "Xiphophorus maculatus",
+		&"honey_gourami": "Trichogaster chuna",
+		&"otocinclus": Table.OTO_LATIN,
+		&"goldfish": "Carassius auratus",
+	}
+	for locale: String in ["en", "hu"]:
+		await Ui.set_language(self, locale)
+		for id: StringName in latin:
+			await Fp.select_species(self, _panel, id)
+			await Fp.frames(self, 4)
+			var row_button: Button = Fp.species_button(_panel, id)
+			assert_object(row_button).override_failure_message("no row for %s" % id).is_not_null()
+			if row_button == null:
+				continue
+			var latin_label: Label = Fp.label(_panel, "LatinLabel")
+			assert_str(Fp.shown(latin_label)).is_equal(latin[id])
+			var common: Label = Fp.label(_panel, "CommonNameLabel")
+			assert_str(Fp.shown(common)).is_equal(tr("fish.%s.name" % id))
+			(
+				assert_bool(_wraps_or_trims(latin_label) and _wraps_or_trims(common))
+				. override_failure_message(
+					"%s %s: a card label neither wraps nor trims" % [locale, id]
+				)
+				. is_true()
+			)

@@ -25,6 +25,20 @@ extends RefCounted
 ## R10 centroid = mean of f(row) over the set texels of rows 97 to 250 with f(row) = ((row + 0.5) /
 ## 256 - 0.38) / 0.6, span = max f minus min f; R11 every G texel of the whole mask lies in PNG rows
 ## 95 to 142 (rows 95 and 96, the dilation in front of the snout, count as inside).
+##
+## #181 (issue "three new definitions" and the plan refinements of section 1): R13 base vertices of
+## a mid-plane fin (anal: the R2 component; dorsal: the non-caudal mid-plane component with the
+## highest y) = its vertices with z from -0.5 to +0.5 whose distance to the body surface in their
+## own slice (floor(z / 0.05), the nearest slice that has body vertices when the slice has none,
+## eye vertices left out) is at most 0.02 (anal: the vertex is at most 0.02 below the lowest body
+## y; dorsal: at most 0.02 above the highest body y); the base length is the z extent of those
+## vertices, so a swept-back free tip does not count. R14 pelvic filament = per side (centroid x
+## above 0 and below 0) the paired component (abs centroid x above 0.01, not the caudal) with the
+## lowest centroid y; its length = the largest 3D distance between two of its vertices, its tip =
+## the vertex with the lowest z. R15 is a property of the mesh (separate components), read through
+## fin_components. Mask formulas of #181: platy centroid = mean of (row - 97 + 0.5) / 154 over the
+## R texels of rows 97 to 250, all columns; otocinclus span = (highest row - lowest row + 1) / 154
+## over the R texels of rows 97 to 250, columns 0 to 127.
 
 const Checks := preload("res://tests/helpers/fish_species_checks.gd")
 const Proof := preload("res://tests/helpers/proof_fish_checks.gd")
@@ -46,6 +60,8 @@ const CHANNEL_R := 0
 const CHANNEL_G := 1
 const G_ROW_FIRST := 95
 const G_ROW_LAST := 142
+const BASE_DISTANCE := 0.02
+const BODY_ROWS := 154
 ## Species whose "mask_r_coverage" is the share of body texels (R8); the guppy and the rummy-nose
 ## tetra count over the whole mask (R9).
 const BODY_COVERAGE_SPECIES: PackedStringArray = ["zebra_danio", "harlequin_rasbora"]
@@ -394,6 +410,163 @@ static func g_row_failure(check_name: String, mask: Image) -> String:
 	)
 
 
+# --- #181: R13 fin bases and R14 pelvic filaments ---
+
+
+## The index of the non-caudal mid-plane fin component with the lowest y (anal) or the highest y
+## (dorsal); -1 when there is none.
+static func _mid_plane_index(geo: Geo, dorsal: bool) -> int:
+	var caudal: int = _caudal_index(geo)
+	var chosen: int = -1
+	var best: float = -INF if dorsal else INF
+	for index: int in geo.fins.size():
+		if index == caudal:
+			continue
+		if absf(Checks.centroid(geo.fins[index]).x) >= MID_PLANE:
+			continue
+		var extent: Vector2 = Checks.extent(geo.fins[index], 1)
+		if dorsal and extent.y > best:
+			best = extent.y
+			chosen = index
+		elif not dorsal and extent.x < best:
+			best = extent.x
+			chosen = index
+	return chosen
+
+
+## The body y extreme (lowest or highest, eye vertices left out) of every 0.05 z-slice.
+static func _body_y_by_slice(geo: Geo, highest: bool) -> Dictionary:
+	var result: Dictionary = {}
+	for index: int in geo.body.size():
+		if geo.eye[index] != 0:
+			continue
+		var point: Vector3 = geo.body[index]
+		var key: int = _slice_of(point.z)
+		if highest:
+			result[key] = maxf(float(result.get(key, -INF)), point.y)
+		else:
+			result[key] = minf(float(result.get(key, INF)), point.y)
+	return result
+
+
+## R13: the base vertices of the anal (`dorsal` false) or the dorsal fin.
+static func fin_base_vertices(geo: Geo, dorsal: bool) -> PackedVector3Array:
+	var result: PackedVector3Array = PackedVector3Array()
+	var chosen: int = _mid_plane_index(geo, dorsal)
+	if chosen < 0:
+		return result
+	var surface: Dictionary = _body_y_by_slice(geo, dorsal)
+	if surface.is_empty():
+		return result
+	for point: Vector3 in geo.fins[chosen]:
+		if point.z < -0.5 - EPS or point.z > 0.5 + EPS:
+			continue
+		var edge: float = _lowest_body_y(surface, _slice_of(point.z))
+		var distance: float = (point.y - edge) if dorsal else (edge - point.y)
+		if distance <= BASE_DISTANCE + EPS:
+			result.append(point)
+	return result
+
+
+## R13: the z extent of the base vertices; 0 when there are none.
+static func fin_base_length(geo: Geo, dorsal: bool) -> float:
+	var base: PackedVector3Array = fin_base_vertices(geo, dorsal)
+	return 0.0 if base.is_empty() else Checks.span(base, 2)
+
+
+## R13: the highest z of the anal base vertices; -INF when there are none.
+static func anal_base_top_z(geo: Geo) -> float:
+	var base: PackedVector3Array = fin_base_vertices(geo, false)
+	return -INF if base.is_empty() else Checks.extent(base, 2).y
+
+
+## R14: the pelvic filament of each side (the paired component with the lowest centroid y among
+## those with centroid x above 0, and the same below 0); fewer than two when a side has none.
+static func pelvic_filaments(geo: Geo) -> Array[PackedVector3Array]:
+	var caudal: int = _caudal_index(geo)
+	var result: Array[PackedVector3Array] = []
+	for side: float in [1.0, -1.0]:
+		var chosen: int = -1
+		var lowest: float = INF
+		for index: int in geo.fins.size():
+			if index == caudal:
+				continue
+			var middle: Vector3 = Checks.centroid(geo.fins[index])
+			if absf(middle.x) <= MID_PLANE or middle.x * side <= 0.0:
+				continue
+			if middle.y < lowest:
+				lowest = middle.y
+				chosen = index
+		if chosen >= 0:
+			result.append(geo.fins[chosen])
+	return result
+
+
+## R14: the largest 3D distance between two vertices of a component.
+static func filament_length(part: PackedVector3Array) -> float:
+	var longest: float = 0.0
+	for first: int in part.size():
+		for second: int in range(first + 1, part.size()):
+			longest = maxf(longest, part[first].distance_to(part[second]))
+	return longest
+
+
+## R14: the lowest z of a component.
+static func tip_z(part: PackedVector3Array) -> float:
+	return Checks.extent(part, 2).x
+
+
+## The lengths, tip z values or tip z values minus the anal base top z of the two pelvic
+## filaments ("length", "tip", "tip_vs_anal"); empty unless there are exactly two.
+static func pelvic_values(geo: Geo, what: String) -> Array[float]:
+	var result: Array[float] = []
+	var pair: Array[PackedVector3Array] = pelvic_filaments(geo)
+	if pair.size() != 2:
+		return result
+	for part: PackedVector3Array in pair:
+		match what:
+			"length":
+				result.append(filament_length(part))
+			"tip":
+				result.append(tip_z(part))
+			"tip_vs_anal":
+				result.append(tip_z(part) - anal_base_top_z(geo))
+	return result
+
+
+# --- #181 mask measures ---
+
+
+## The platy spot position of a PNG row: (row - 97 + 0.5) / 154.
+static func spot_fraction(row: int) -> float:
+	return (float(row - COUNT_ROW_FIRST) + 0.5) / float(BODY_ROWS)
+
+
+## The mean spot position of the R texels of the body rows (all columns); -1 when R is empty.
+static func spot_centroid(mask: Image) -> float:
+	var total: float = 0.0
+	var count: int = 0
+	for y: int in range(COUNT_ROW_FIRST, COUNT_ROW_LAST + 1):
+		for x: int in mask.get_width():
+			if _lit_channel(mask, x, y, CHANNEL_R):
+				total += spot_fraction(y)
+				count += 1
+	return -1.0 if count == 0 else total / float(count)
+
+
+## (highest row - lowest row + 1) / 154 over the R texels of the body rows in the columns 0 to 127;
+## 0 when there are none.
+static func stripe_span(mask: Image) -> float:
+	var low: int = 1 << 30
+	var high: int = -1
+	for y: int in range(COUNT_ROW_FIRST, COUNT_ROW_LAST + 1):
+		for x: int in range(0, STRIPE_COLUMN_LAST + 1):
+			if _lit_channel(mask, x, y, CHANNEL_R):
+				low = mini(low, y)
+				high = maxi(high, y)
+	return 0.0 if high < low else float(high - low + 1) / float(BODY_ROWS)
+
+
 # --- the named checks ---
 
 
@@ -440,6 +613,26 @@ static func values(geo: Geo, mask: Image, check_name: String) -> Array[float]:
 			result.append(centroid(mask, CHANNEL_R))
 		"mask_r_length":
 			result.append(span_of(mask, CHANNEL_R))
+		"body_width_vs_depth":
+			result.append(body_width(geo) / maxf(body_depth(geo), 1e-9))
+		"pelvic_filament_length":
+			result = pelvic_values(geo, "length")
+		"pelvic_tip_z":
+			result = pelvic_values(geo, "tip")
+		"pelvic_tip_z_vs_anal_top":
+			result = pelvic_values(geo, "tip_vs_anal")
+		"anal_base_length":
+			result.append(fin_base_length(geo, false))
+		"dorsal_base_length":
+			result.append(fin_base_length(geo, true))
+		"mask_r_spot_coverage":
+			result.append(body_coverage(mask, CHANNEL_R))
+		"mask_r_spot_centroid":
+			result.append(spot_centroid(mask))
+		"mask_r_stripe_runs":
+			result.append(float(row_run_count(mask)))
+		"mask_r_stripe_span":
+			result.append(stripe_span(mask))
 	return result
 
 
