@@ -95,8 +95,10 @@ func _find_escape(world: FishSwimWorld, f: FishSwimMember, deepest: FishSwimObst
 	var p: FishSwimParams = f.params
 	var t: FishSwimTuning = _tuning
 	var pos: Vector3 = f.position
+	# A fish that has stopped (held by a box between it and a stale goal) looks again from where it is.
 	if (
 		f.escape_from.is_finite()
+		and f.speed >= p.stuck_speed_m_s
 		and pos.distance_to(f.escape_from) < p.item_radius_m * t.item_escape_refresh_ratio
 	):
 		return
