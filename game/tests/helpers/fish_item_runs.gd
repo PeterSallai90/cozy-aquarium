@@ -555,7 +555,8 @@ static func _run(id: StringName, seconds: float, step: float, with_items: bool) 
 ## time included. Light checker set: the #35 smoothness caps and the longest continuous time per
 ## fish with the centre inside an item box while not in the recovery ease, at every step including
 ## the settling. With no change script there is no changed item, so the exemption of `_run` (it
-## only ever spares a box changed in the step) is empty and is left out. Cached under its own key.
+## only ever spares a box changed in the step) is empty; the inside check still skips the recovery
+## ease, as in `_run`. Cached under its own key.
 static func static_run(id: StringName, seconds: float, step: float, count: int) -> Dictionary:
 	var key: String = "static/%s/%d/%d/%d" % [id, roundi(seconds), roundi(1.0 / step), count]
 	if not _cache.has(key):

@@ -277,12 +277,17 @@ func test_168_the_three_reference_species_keep_their_values_as_explicit_entries(
 		return
 	var horizontal: Dictionary = _map(tuning, "item_horizontal_radius_ratio_by_species")
 	var vertical: Dictionary = _map(tuning, "item_vertical_radius_ratio_by_species")
-	var expected: Dictionary[StringName, Vector2] = {
-		FishApi.NEON: Vector2(0.25, 0.3),
-		FishApi.CORY: Vector2(0.25, 0.3),
-		FishApi.ANGEL: Vector2(0.18, 0.5),
+	var expected_horizontal: Dictionary[StringName, float] = {
+		FishApi.NEON: 0.25,
+		FishApi.CORY: 0.25,
+		FishApi.ANGEL: 0.18,
 	}
-	for id: StringName in expected:
+	var expected_vertical: Dictionary[StringName, float] = {
+		FishApi.NEON: 0.3,
+		FishApi.CORY: 0.3,
+		FishApi.ANGEL: 0.5,
+	}
+	for id: StringName in expected_horizontal:
 		(
 			assert_bool(horizontal.has(id) and vertical.has(id))
 			. override_failure_message(
@@ -294,11 +299,11 @@ func test_168_the_three_reference_species_keep_their_values_as_explicit_entries(
 			(
 				assert_float(float(horizontal[id]))
 				. override_failure_message("%s horizontal" % id)
-				. is_equal_approx(expected[id].x, 1e-9)
+				. is_equal_approx(expected_horizontal[id], 1e-9)
 			)
 		if vertical.has(id):
 			(
 				assert_float(float(vertical[id]))
 				. override_failure_message("%s vertical" % id)
-				. is_equal_approx(expected[id].y, 1e-9)
+				. is_equal_approx(expected_vertical[id], 1e-9)
 			)
