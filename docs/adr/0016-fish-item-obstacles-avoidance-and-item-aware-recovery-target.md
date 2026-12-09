@@ -1117,3 +1117,63 @@ of about 0.02 to 0.03, so a bound near the expected value passes or fails on cha
 - **`FishSwimLimits.fade_at_glass`:** keep (a pure helper with the same arithmetic).
 - **Merged `_unstick` branches:** keep. The dart case resumes its mode and then picks with `avoid`
   as before. The override path is unchanged.
+
+## Amendment 5: every catalog species, the merge with develop and the lost fixes (#168)
+
+Date: 2026-12-09. Owner decision of 2026-12-09 on #168 ("make sure the new species does not break
+the tests ... the tests cannot be weakened"), the BA decisions of the same day and the issue
+sections "Catalog-wide avoidance" and "Merge with develop and the existing tests". No decided row
+changes. No steering rule changes.
+
+### Why
+
+- develop gained 8 species (#179, #180). After the merge, the test table `FishApi.IDS`
+  (`tests/helpers/fish_species_table.gd`) lists 11 species, and #181 adds 4 more.
+- The #168 behaviour tests loop over `FishApi.IDS` in 30 places in 8 files. For the new ids, some
+  loops would fail on a missing key (`COLUMN` of the fixed gap table, `FishItemRuns.GROUP_SIZE`).
+  The others would run every reference case for every species and multiply the slow suites.
+- The developer's fixes after the review of 9906d9d (the second change list above) were lost with
+  the owner's disk. The code on the branch is 9906d9d. fd48ef6 changed only this file.
+
+### Decision
+
+1. **Explicit ratios for every catalog species.** `fish_swim_tuning.tres` holds an entry for each
+   catalog species id in both `item_horizontal_radius_ratio_by_species` and
+   `item_vertical_radius_ratio_by_species`. Entries equal to the defaults are written too, so a
+   later change of a default does not move a species silently. The values come from the domain-BA
+   table as amended on 2026-12-09.
+   - `FishSwimTuning.horizontal_ratio_of` and `vertical_ratio_of` keep their fallback to
+     `item_radius_ratio` and `item_vertical_radius_ratio`, so a species without an entry still
+     swims. No shipped species relies on the fallback.
+   - The script defaults in `fish_swim_tuning.gd` stay as they are. The resource is the data.
+2. **The two rules are tests, not runtime checks.** Both live in
+   `tests/catalog/test_fish_swim_item_tuning.gd`, against the `FishCatalog` loader:
+   - every catalog id has an entry in both maps;
+   - every key of both maps is a catalog id (no stale entry).
+   A species and its two entries land in the same pull request. #181 adds its own four.
+3. **Reference species and catalog-wide cases are separate.**
+   - The behaviour tests written for the three reference species name them:
+     `FishItemRig.REFERENCE_IDS`, in the order of the old `FishApi.IDS` (neon tetra, angelfish,
+     bronze corydoras). They do not use the growing test table.
+   - The catalog-wide cases enumerate the `FishCatalog` loader (`res://catalog/fish`), never
+     `FishApi.IDS`, so a species added to the catalog is covered with no test edit.
+   - Both kinds of case reuse one implementation of each check (the same rig primitives, constants
+     and definitions). The catalog-wide set is lighter on purpose (issue body).
+4. **The second change list stands as written** (items 1 to 4 above), with one addition. Item 4
+   (the idle pitch floor) is the only change that also acts with no items. After the merge, the
+   #35 suites of develop run every catalog species, so they are the check for item 4 on all 11
+   species. If one of them fails because of item 4, that is an architect question, not a
+   threshold change.
+5. **Angelfish cruise bound.** The bound of the 10-item run follows the owner decision of
+   2026-12-03 and the BA decision on it: angelfish mean 0.15 to 0.72, each fish 0.12 to 0.86;
+   neon tetra and bronze corydoras unchanged. It is measured on the one test seed, as now. The
+   bound's margin (about 28 percent under the lowest measured value) was set for one seed.
+
+### Consequences
+
+- The merge forces only species-list changes in the existing #168 tests, plus the angelfish bound
+  from the owner decision. No other threshold, seed, tolerance or time limit changes.
+- The catalog-wide cases add about 75 s on the CI runner (estimate from CI timings, plan
+  addendum on #168). The 90 s budget of the issue stays.
+- #181 and any later species batch: add the species file and its two entries. No #168 test is
+  edited.
