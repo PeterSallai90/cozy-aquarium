@@ -35,10 +35,9 @@ const GOURAMI: StringName = &"honey_gourami"
 const OTO: StringName = &"otocinclus"
 const GOLDFISH: StringName = &"goldfish"
 
-## The one place of the otocinclus Latin name. It is a placeholder of #181 (the name of the issue
-## table) until the owner decides the open needs:decision question (Macrotocinclus affinis or
-## Otocinclus affinis or another). The row below, the catalog tests that read it from here and
-## nothing else change with the decision; the catalog .tres carries the same value.
+## The one place of the otocinclus Latin name. The name is "Otocinclus affinis" by owner decision
+## of 2026-12-09 (#181 comment 7563686271), not an open question. The row below and the catalog
+## tests read it from here; the catalog .tres carries the same value.
 const OTO_LATIN := "Otocinclus affinis"
 
 ## The three #34 species.
