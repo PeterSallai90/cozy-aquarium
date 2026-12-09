@@ -140,6 +140,24 @@ static func glass_brake(
 	return Vector3(best, dx, dz)
 
 
+## The glass-avoid terms of a wish: within `avoid` of a soft glass limit nothing pulls the fish into
+## it and it steers away (weight `weight`).
+static func steer_from_glass(
+	want: Vector3, pos: Vector3, half: Vector2, avoid: float, weight: float
+) -> Vector3:
+	var near_x: float = pos.x - half.x + avoid
+	var near_z: float = pos.z - half.y + avoid
+	if near_x > 0.0:
+		want.x = minf(want.x, 0.0) - minf(near_x / avoid, 1.5) * weight
+	elif pos.x + half.x - avoid < 0.0:
+		want.x = maxf(want.x, 0.0) + minf((avoid - half.x - pos.x) / avoid, 1.5) * weight
+	if near_z > 0.0:
+		want.z = minf(want.z, 0.0) - minf(near_z / avoid, 1.5) * weight
+	elif pos.z + half.y - avoid < 0.0:
+		want.z = maxf(want.z, 0.0) + minf((avoid - half.y - pos.z) / avoid, 1.5) * weight
+	return want
+
+
 ## The distance along a horizontal direction to the glass limits (`half` is the soft box).
 static func free_along(from: Vector3, dx: float, dz: float, half: Vector2, slack: float) -> float:
 	var best: float = INF

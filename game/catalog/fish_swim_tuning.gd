@@ -223,6 +223,10 @@ var item_vertical_radius_ratio_by_species: Dictionary[StringName, float] = {&"an
 ## A fish deeper than this share of its avoidance radius inside the grown footprint of an item
 ## swims out to free water; shallower it is only held back.
 @export var item_escape_depth_ratio: float = 0.05
+## While a fish is idle, the flat length behind its pitch wish gets this share of wander_weight
+## added, so the wish does not swing between flat and the pitch limit when the social push comes
+## and goes.
+@export var idle_pitch_flat_floor: float = 0.25
 ## How far the recovery target search looks (metres; the 1.0 m bound of the #35 ease).
 @export var recovery_search_m: float = 1.0
 ## Targets drawn before the stuck rule falls back to a point away from the blocking items.

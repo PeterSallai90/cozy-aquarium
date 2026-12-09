@@ -64,7 +64,7 @@ func refresh(world: FishSwimWorld, f: FishSwimMember) -> void:
 	var tolerance: float = p.item_radius_m * t.item_escape_depth_ratio
 	var mask: PackedByteArray = passable_mask(world, p)
 	var deepest: FishSwimObstacle = null
-	var deepest_depth: float = tolerance
+	var deepest_depth: float = tolerance + t.item_tight_margin_m
 	for index: int in obstacles.size():
 		var item: FishSwimObstacle = obstacles.get_at(index)
 		if item.plan_distance(plan) > reach:
@@ -395,6 +395,54 @@ func _is_deep(f: FishSwimMember, item: FishSwimObstacle, plan: Vector2, can_pass
 	return item.grown_depth(plan, gate) > tolerance + _tuning.item_tight_margin_m
 
 
+## The travel direction of a fish on a stop line (second change list, item 2). Near an item it
+## cannot pass over, a fish on one face of the stop rectangle (inside it, or within
+## `item_tight_margin_m` outside across one face while inside the slab of the other axis) whose
+## heading points into that face by at most `glass_glide_sin` loses the part into the face and keeps
+## its length. Steeper headings, corners, fish deep in or over an item are left to the brake.
+## Returns (dx, dz).
+func glide(world: FishSwimWorld, f: FishSwimMember, pos: Vector3, dx: float, dz: float) -> Vector2:
+	var dir: Vector2 = Vector2(dx, dz)
+	var length: float = dir.length()
+	if length < 1.0e-9:
+		return dir
+	var p: FishSwimParams = f.params
+	var t: FishSwimTuning = _tuning
+	var stop: float = (
+		p.item_radius_m * t.item_gate_ratio - p.item_radius_m * t.item_escape_depth_ratio
+	)
+	var plan: Vector2 = Vector2(pos.x, pos.z)
+	for k: int in f.items.size():
+		var item: FishSwimObstacle = world.obstacles.get_at(f.items[k])
+		var can_pass: bool = f.item_pass[k] == 1
+		if not is_obstacle(world, f, k, pos.y):
+			continue
+		if _is_deep(f, item, plan, can_pass) or _is_over(f, item, plan, can_pass):
+			continue
+		var local: Vector2 = item.to_local(plan)
+		var reach: Vector2 = item.half_size + Vector2.ONE * maxf(stop, 0.0)
+		var gaps: Vector2 = Vector2(reach.x - absf(local.x), reach.y - absf(local.y))
+		var axis: int = -1
+		if gaps.x > 0.0 and gaps.y > 0.0:
+			axis = 0 if gaps.x < gaps.y else 1
+		elif gaps.x <= 0.0 and gaps.x >= -t.item_tight_margin_m and gaps.y > 0.0:
+			axis = 0
+		elif gaps.y <= 0.0 and gaps.y >= -t.item_tight_margin_m and gaps.x > 0.0:
+			axis = 1
+		if axis < 0:
+			continue
+		var heading: Vector2 = item.turn_back(dir)
+		var into: float = -heading[axis] * (1.0 if local[axis] >= 0.0 else -1.0)
+		if into <= 0.0 or into > t.glass_glide_sin:
+			continue
+		heading[axis] = 0.0
+		var rest: float = heading.length()
+		if rest < 1.0e-9:
+			continue
+		dir = item.turn(heading * (length / rest))
+	return dir
+
+
 ## Adds the item terms to the wish: repulsion inside the clearance, the part of the wish that points
 ## into an item ahead removed and the go-around side. Vertically it changes nothing.
 func forces(
@@ -604,7 +652,7 @@ func speed_cap(
 		return INF
 	var p: FishSwimParams = f.params
 	var braking: float = sqrt(
-		2.0 * p.accel_max * maxf(free_ahead(world, f, pos, dir_x, dir_z), 0.0)
+		2.0 * p.accel_max * maxf(free_ahead(world, f, pos, dir_x, dir_z, f.gap_marks), 0.0)
 	)
 	return minf(braking * _tuning.brake_safety, creep_cap(world, f, pos))
 

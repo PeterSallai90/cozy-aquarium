@@ -365,19 +365,8 @@ func _update(f: FishSwimMember, h: float) -> void:
 		)
 	# Glass ahead (within a turning radius): nothing may pull the fish into it, and it steers away.
 	# An override fish is sent to a goal at the glass: braking and the slide zone below keep it off.
-	var avoid: float = p.avoid_m
-	var weight: float = t.wall_avoid_weight
 	if not overriding:
-		var near_x: float = pos.x - half.x + avoid
-		var near_z: float = pos.z - half.y + avoid
-		if near_x > 0.0:
-			want.x = minf(want.x, 0.0) - minf(near_x / avoid, 1.5) * weight
-		elif pos.x + half.x - avoid < 0.0:
-			want.x = maxf(want.x, 0.0) + minf((avoid - half.x - pos.x) / avoid, 1.5) * weight
-		if near_z > 0.0:
-			want.z = minf(want.z, 0.0) - minf(near_z / avoid, 1.5) * weight
-		elif pos.z + half.y - avoid < 0.0:
-			want.z = maxf(want.z, 0.0) + minf((avoid - half.y - pos.z) / avoid, 1.5) * weight
+		want = FishSwimLimits.steer_from_glass(want, pos, half, p.avoid_m, t.wall_avoid_weight)
 	var pre: Vector3 = want
 	if not f.items.is_empty():
 		want = _items.forces(_world, f, pos, goal, want)
@@ -403,6 +392,8 @@ func _update(f: FishSwimMember, h: float) -> void:
 		)
 		rate_wanted = clampf(err / t.yaw_response_s, -p.turn_rate_max, p.turn_rate_max)
 	_apply_yaw_rate(f, p, rate_wanted, h)
+	if mode == FishSwimState.Mode.IDLE:
+		flat_pre += t.idle_pitch_flat_floor * t.wander_weight
 	var pitch_want: float = clampf(atan2(want.y, flat_pre), -p.pitch_limit, p.pitch_limit)
 	var room_low: float = f.vert.hard_low if overriding else f.ahead_low
 	if not f.landed_under.is_empty():
@@ -418,6 +409,10 @@ func _update(f: FishSwimMember, h: float) -> void:
 	var cos_pitch: float = cos(f.travel_pitch)
 	var dir_x: float = sin(f.yaw) * cos_pitch
 	var dir_z: float = cos(f.yaw) * cos_pitch
+	if not f.items.is_empty():
+		var along: Vector2 = _items.glide(_world, f, pos, dir_x, dir_z)
+		dir_x = along.x
+		dir_z = along.y
 	var glass: Vector3 = FishSwimLimits.glass_brake(
 		pos, dir_x, dir_z, f.brake, t.brake_slack_m, t.glass_glide_sin
 	)

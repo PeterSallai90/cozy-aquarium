@@ -36,11 +36,31 @@ cruise_speed_fraction = 0.6
 dart_speed_fraction = 0.9
 item_radius_ratio = 0.25
 item_horizontal_radius_ratio_by_species = Dictionary[StringName, float]({
-&"angelfish": 0.18
+&"angelfish": 0.18,
+&"betta": 0.25,
+&"bronze_corydoras": 0.25,
+&"cherry_barb": 0.25,
+&"discus": 0.22,
+&"guppy": 0.25,
+&"harlequin_rasbora": 0.25,
+&"kuhli_loach": 0.12,
+&"neon_tetra": 0.25,
+&"rummy_nose_tetra": 0.25,
+&"zebra_danio": 0.25
 })
 item_vertical_radius_ratio = 0.3
 item_vertical_radius_ratio_by_species = Dictionary[StringName, float]({
-&"angelfish": 0.5
+&"angelfish": 0.5,
+&"betta": 0.35,
+&"bronze_corydoras": 0.3,
+&"cherry_barb": 0.3,
+&"discus": 0.5,
+&"guppy": 0.3,
+&"harlequin_rasbora": 0.3,
+&"kuhli_loach": 0.3,
+&"neon_tetra": 0.3,
+&"rummy_nose_tetra": 0.3,
+&"zebra_danio": 0.3
 })
 item_gate_ratio = 1.05
 item_creep_fraction = 0.25
@@ -61,6 +81,7 @@ item_around_weight = 1.0
 item_around_hold_s = 1.0
 item_tight_margin_m = 0.001
 item_escape_depth_ratio = 0.05
+idle_pitch_flat_floor = 0.25
 recovery_search_m = 1.0
 unstick_target_tries = 8
 group_styles = Array[ExtResource("2_style")]([SubResource("Resource_unset"), SubResource("Resource_solitary"), SubResource("Resource_tight"), SubResource("Resource_loose"), SubResource("Resource_foraging")])
