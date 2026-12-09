@@ -39,7 +39,7 @@ const GOLDFISH: StringName = &"goldfish"
 ## table) until the owner decides the open needs:decision question (Macrotocinclus affinis or
 ## Otocinclus affinis or another). The row below, the catalog tests that read it from here and
 ## nothing else change with the decision; the catalog .tres carries the same value.
-const OTO_LATIN := "Macrotocinclus affinis"
+const OTO_LATIN := "Otocinclus affinis"
 
 ## The three #34 species.
 const EARLIER: Array[StringName] = [NEON, ANGEL, CORY]
