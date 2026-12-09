@@ -12,10 +12,24 @@ const _MERGE_M: float = 1.0e-6
 const _EDGE_EPS_M: float = 1.0e-6
 
 
+## The corners and the corner-to-corner leg results of earlier plans, for a caller that plans often
+## over the same items (FishSwimItems). The caller clears it when the items or the world change.
+## A plan with no cache gives the same result, just slower.
+class Cache:
+	extends RefCounted
+
+	## Entries kept before the cache starts again (a bound for big tanks).
+	const MAX_ENTRIES: int = 64
+	## Key (species, sight mask, near items) -> [corners: PackedVector2Array, legs: PackedByteArray],
+	## legs holding one slot per directed corner pair: 0 unknown, 1 clear, 2 blocked.
+	var entries: Dictionary = {}
+
+
 ## Plans a route from `from` to `to` (plan positions) round the items `mask` marks 0. On success
 ## `out` holds the waypoints without `from` and with `to` last (just `to` when the goal is in
 ## sight). False when there is no route within item_route_max_nodes expansions, or the route is
 ## longer than item_route_max_ratio times the straight distance. `out` is left empty on failure.
+## With a `cache` the corners and the corner-to-corner legs are remembered; the result is the same.
 static func plan(
 	world: FishSwimWorld,
 	params: FishSwimParams,
@@ -23,7 +37,8 @@ static func plan(
 	mask: PackedByteArray,
 	from: Vector2,
 	to: Vector2,
-	out: PackedVector2Array
+	out: PackedVector2Array,
+	cache: Cache = null
 ) -> bool:
 	out.clear()
 	var obstacles: FishSwimObstacles = world.obstacles
@@ -33,7 +48,24 @@ static func plan(
 		out.append(to)
 		return true
 	var straight: float = from.distance_to(to)
-	var corners: PackedVector2Array = vertices(world, params, tuning, mask, from, to)
+	var near: PackedInt32Array = near_items(world, params, tuning, mask, from, to)
+	var corners: PackedVector2Array = PackedVector2Array()
+	var legs: PackedByteArray = PackedByteArray()
+	if cache == null:
+		corners = _corners(world, params, tuning, near)
+	else:
+		var key: String = "%s|%s|%s" % [params.species_key, mask.hex_encode(), near]
+		if cache.entries.has(key):
+			var entry: Array = cache.entries[key]
+			corners = entry[0]
+			legs = entry[1]
+		else:
+			corners = _corners(world, params, tuning, near)
+			legs.resize(corners.size() * corners.size())
+			if cache.entries.size() >= Cache.MAX_ENTRIES:
+				cache.entries.clear()
+			cache.entries[key] = [corners, legs]
+	var vertex_count: int = corners.size()
 	# Nodes: 0 is the start, 1 the goal, then the vertices.
 	var points: PackedVector2Array = PackedVector2Array([from, to])
 	points.append_array(corners)
@@ -76,7 +108,20 @@ static func plan(
 			if step >= cost[other] - 1.0e-12:
 				continue
 			var ends: bool = best < 2 or other < 2
-			if _clear(obstacles, points[best], points[other], gate, tolerance, mask, ends):
+			var clear: bool = false
+			if cache == null or ends:
+				clear = _clear(obstacles, points[best], points[other], gate, tolerance, mask, ends)
+			else:
+				# Directed slot of the corner pair; the cached packed array is shared, so the
+				# stored result is visible to the next plan.
+				var slot: int = (best - 2) * vertex_count + (other - 2)
+				if legs[slot] == 0:
+					var result: bool = _clear(
+						obstacles, points[best], points[other], gate, tolerance, mask, false
+					)
+					legs[slot] = 1 if result else 2
+				clear = legs[slot] == 1
+			if clear:
 				cost[other] = step
 				parent[other] = best
 	if not found or cost[1] > tuning.item_route_max_ratio * straight:
@@ -122,17 +167,39 @@ static func vertices(
 	from: Vector2,
 	to: Vector2
 ) -> PackedVector2Array:
+	return _corners(world, params, tuning, near_items(world, params, tuning, mask, from, to))
+
+
+## The items whose corners `vertices` takes: those the fish may not pass over (`mask` 0) within
+## reach of the middle of the way from `from` to `to`.
+static func near_items(
+	world: FishSwimWorld,
+	params: FishSwimParams,
+	tuning: FishSwimTuning,
+	mask: PackedByteArray,
+	from: Vector2,
+	to: Vector2
+) -> PackedInt32Array:
+	var grow: float = (
+		params.item_radius_m * tuning.item_gate_ratio * (1.0 + tuning.item_route_margin_ratio)
+	)
+	var near: PackedInt32Array = PackedInt32Array()
+	var middle: Vector2 = (from + to) * 0.5
+	var reach: float = from.distance_to(to) * 0.5 + tuning.recovery_search_m + grow
+	for index: int in world.obstacles.near(middle, reach):
+		if index >= mask.size() or mask[index] == 0:
+			near.append(index)
+	return near
+
+
+static func _corners(
+	world: FishSwimWorld, params: FishSwimParams, tuning: FishSwimTuning, near: PackedInt32Array
+) -> PackedVector2Array:
 	var obstacles: FishSwimObstacles = world.obstacles
 	var grow: float = (
 		params.item_radius_m * tuning.item_gate_ratio * (1.0 + tuning.item_route_margin_ratio)
 	)
 	var hard: Vector2 = _soft_limits(world, params, tuning)
-	var near: PackedInt32Array = PackedInt32Array()
-	var middle: Vector2 = (from + to) * 0.5
-	var reach: float = from.distance_to(to) * 0.5 + tuning.recovery_search_m + grow
-	for index: int in obstacles.near(middle, reach):
-		if index >= mask.size() or mask[index] == 0:
-			near.append(index)
 	var edges: Array[Array] = FishSwimFree.edge_list(obstacles, near, grow)
 	var rim: Array[Array] = FishSwimFree.rim_list(hard)
 	var raw: Array[Vector2] = []

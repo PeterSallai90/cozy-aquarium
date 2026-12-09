@@ -28,6 +28,9 @@ var _tuning: FishSwimTuning = null
 var _gap_push: Vector2 = Vector2.ZERO
 var _scratch: FishSwimLimits.Vertical = FishSwimLimits.Vertical.new()
 var _masks: Dictionary[StringName, PackedByteArray] = {}
+## Per species key: the open-gap geometry of item pairs (see `_pair_geometry`), filled lazily.
+var _pairs: Dictionary[StringName, Dictionary] = {}
+var _route_cache: FishSwimRoute.Cache = FishSwimRoute.Cache.new()
 var _zeros: PackedByteArray = PackedByteArray()
 var _mask_world: FishSwimWorld = null
 var _mask_obstacles: FishSwimObstacles = null
@@ -155,8 +158,9 @@ func _refresh_route(world: FishSwimWorld, f: FishSwimMember, aim: Vector3) -> vo
 	f.route_goal = aim
 	f.route_index = 0
 	var out: PackedVector2Array = PackedVector2Array()
+	_sync(world)
 	var found: bool = FishSwimRoute.plan(
-		world, f.params, _tuning, sight, plan, Vector2(aim.x, aim.z), out
+		world, f.params, _tuning, sight, plan, Vector2(aim.x, aim.z), out, _route_cache
 	)
 	f.route = out if found else PackedVector2Array()
 	route_lost = (
@@ -213,7 +217,8 @@ func route_rest(f: FishSwimMember) -> float:
 
 
 ## True when the leg from the fish to `next` crosses the open segment of a pair `_open_gaps` would
-## mark from the fish's position (same predicate: `_open_pair` and `_passes_through`).
+## mark from the fish's position (same predicate: `_near_flags`, `_pair_geometry`,
+## `_passes_through`).
 func _threads_gap(world: FishSwimWorld, f: FishSwimMember, plan: Vector2, next: Vector2) -> bool:
 	var leg: Vector2 = next - plan
 	var length: float = leg.length()
@@ -221,13 +226,14 @@ func _threads_gap(world: FishSwimWorld, f: FishSwimMember, plan: Vector2, next: 
 		return false
 	var way: Vector2 = leg / length
 	var reach: float = f.params.item_radius_m + _tuning.item_avoid_reach_bl * f.params.body_length_m
+	var near: PackedByteArray = _near_flags(world, f, plan, f.position.y, reach)
 	for a: int in f.items.size():
-		if not is_obstacle(world, f, a, f.position.y):
+		if near[a] == 0:
 			continue
 		for b: int in range(a + 1, f.items.size()):
-			if not is_obstacle(world, f, b, f.position.y):
+			if near[b] == 0:
 				continue
-			var pair: PackedVector2Array = _open_pair(world, f, a, b, plan, reach)
+			var pair: PackedVector2Array = _pair_geometry(world, f, f.items[a], f.items[b])
 			if pair.is_empty():
 				continue
 			var span: Vector2 = pair[1] - pair[0]
@@ -237,23 +243,50 @@ func _threads_gap(world: FishSwimWorld, f: FishSwimMember, plan: Vector2, next: 
 	return false
 
 
-## The nearest points of two near items (first, then second) when they form an open gap seen from
-## `plan`: farther apart than twice the radius and both within `reach`; empty otherwise.
-func _open_pair(
-	world: FishSwimWorld, f: FishSwimMember, a: int, b: int, plan: Vector2, reach: float
+## One flag per near item of the fish: 1 when the item is an obstacle at height `y` and within
+## `reach` of `plan`, the conditions `_open_gaps` and `_threads_gap` need of both items of a pair.
+func _near_flags(
+	world: FishSwimWorld, f: FishSwimMember, plan: Vector2, y: float, reach: float
+) -> PackedByteArray:
+	var flags: PackedByteArray = PackedByteArray()
+	flags.resize(f.items.size())
+	for k: int in f.items.size():
+		if (
+			is_obstacle(world, f, k, y)
+			and world.obstacles.get_at(f.items[k]).plan_distance(plan) <= reach
+		):
+			flags[k] = 1
+	return flags
+
+
+## The nearest points of two items (obstacle indices `index_a` < `index_b`; first, then second) when
+## they form an open gap: farther apart than twice the radius and grown apart; empty otherwise.
+## Depends on the pair and the species radius only, so it is kept per species until the world or
+## its obstacle set changes. The reach of the fish is tested by the caller (`_near_flags`).
+func _pair_geometry(
+	world: FishSwimWorld, f: FishSwimMember, index_a: int, index_b: int
 ) -> PackedVector2Array:
-	var first: FishSwimObstacle = world.obstacles.get_at(f.items[a])
-	var second: FishSwimObstacle = world.obstacles.get_at(f.items[b])
+	_sync(world)
+	var table: Dictionary = _pairs.get(f.params.species_key, {})
+	if table.is_empty():
+		_pairs[f.params.species_key] = table
+	var key: int = index_a * 65536 + index_b
+	if table.has(key):
+		return table[key]
+	var first: FishSwimObstacle = world.obstacles.get_at(index_a)
+	var second: FishSwimObstacle = world.obstacles.get_at(index_b)
 	var near_a: Vector2 = first.closest_point(second.centre)
 	var near_b: Vector2 = second.closest_point(near_a)
 	near_a = first.closest_point(near_b)
-	if near_a.distance_to(near_b) <= 2.0 * f.params.item_radius_m + _WIDTH_TOLERANCE_M:
-		return PackedVector2Array()
-	if not first.grown_apart(second, f.params.item_radius_m):
-		return PackedVector2Array()
-	if first.plan_distance(plan) > reach or second.plan_distance(plan) > reach:
-		return PackedVector2Array()
-	return PackedVector2Array([near_a, near_b])
+	var pair: PackedVector2Array = PackedVector2Array()
+	var radius: float = f.params.item_radius_m
+	if (
+		near_a.distance_to(near_b) > 2.0 * radius + _WIDTH_TOLERANCE_M
+		and first.grown_apart(second, radius)
+	):
+		pair = PackedVector2Array([near_a, near_b])
+	table[key] = pair
+	return pair
 
 
 ## Forgets the landed-under items whose grown footprint the fish has left (or that are gone).
@@ -274,10 +307,7 @@ func _drop_left(obstacles: FishSwimObstacles, f: FishSwimMember) -> void:
 ## grown corners). Computed once per species for a world and its obstacle set (a new world or set
 ## starts again).
 func passable_mask(world: FishSwimWorld, p: FishSwimParams) -> PackedByteArray:
-	if world != _mask_world or world.obstacles != _mask_obstacles:
-		_masks.clear()
-		_mask_world = world
-		_mask_obstacles = world.obstacles
+	_sync(world)
 	if _masks.has(p.species_key):
 		return _masks[p.species_key]
 	var mask: PackedByteArray = PackedByteArray()
@@ -288,6 +318,18 @@ func passable_mask(world: FishSwimWorld, p: FishSwimParams) -> PackedByteArray:
 		mask.append(1 if bottom - _tuning.band_margin_m >= need else 0)
 	_masks[p.species_key] = mask
 	return mask
+
+
+## Drops what is cached per world and obstacle set (masks, pair geometry, routes) when either is
+## new.
+func _sync(world: FishSwimWorld) -> void:
+	if world == _mask_world and world.obstacles == _mask_obstacles:
+		return
+	_masks.clear()
+	_pairs.clear()
+	_route_cache.entries.clear()
+	_mask_world = world
+	_mask_obstacles = world.obstacles
 
 
 ## The mask for the line of sight of a fish: an overriding fish ignores its band (ADR 0015 rule 7),
@@ -554,13 +596,14 @@ func _open_gaps(
 	var goal_way: Vector2 = Vector2.ZERO
 	if to_goal.length_squared() > 1.0e-12:
 		goal_way = to_goal.normalized()
+	var near: PackedByteArray = _near_flags(world, f, plan, y, reach)
 	for a: int in count:
-		if not is_obstacle(world, f, a, y):
+		if near[a] == 0:
 			continue
 		for b: int in range(a + 1, count):
-			if not is_obstacle(world, f, b, y):
+			if near[b] == 0:
 				continue
-			var pair: PackedVector2Array = _open_pair(world, f, a, b, plan, reach)
+			var pair: PackedVector2Array = _pair_geometry(world, f, f.items[a], f.items[b])
 			if pair.is_empty():
 				continue
 			var near_a: Vector2 = pair[0]
@@ -725,7 +768,8 @@ func target_ok(
 	var out: PackedVector2Array = PackedVector2Array()
 	if obstacles.segment_blocked(f.position, target, gate, tolerance, mask):
 		var plan: Vector2 = Vector2(f.position.x, f.position.z)
-		if not FishSwimRoute.plan(world, p, _tuning, mask, plan, spot, out):
+		_sync(world)
+		if not FishSwimRoute.plan(world, p, _tuning, mask, plan, spot, out, _route_cache):
 			return false
 		f.route = out
 	else:
