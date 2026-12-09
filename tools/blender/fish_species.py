@@ -5,9 +5,9 @@ generate_fish.py imports this module only for ``--species <id>`` and ``--all``; 
 #21 never touches it, so the proof outputs stay byte-identical. The geometry and pattern kinds of
 #179 (``disc`` and ``eel`` bodies, ``fan`` and ``flowing`` caudal fins, ``flowing`` median fins,
 the ``bands`` pattern), of #180 (the ``lateral_stripes``, ``wedge_patch`` and ``nose_tail_bars``
-patterns) and of #181 (the ``tail_spot`` pattern) live in ``fish_kinds.py`` and are reached by
-dispatch; the #34
-builders here keep their numeric path, so the earlier species stay byte-identical.
+patterns) and of #181 (the ``tail_spot`` and ``plain`` patterns) live in ``fish_kinds.py`` and
+are reached by dispatch; the #34 builders here keep their numeric path, so the earlier species
+stay byte-identical.
 
 Conventions are those of generate_fish.py and docs/art-style.md ("Generator conventions"): glTF
 frame (+X left of the fish, +Y up, +Z front), unit standard length, origin at the centre of the
@@ -544,6 +544,9 @@ KIND_SCHEMAS: dict[str, dict[str, dict[str, Spec]]] = {
             "spot_share": ("float", 0.0, 1.0),  # centre, share of the local depth
             "spot_half_share": ("float", 0.05, 0.6),  # half its height, share of the local depth
         },
+        # honey gourami, goldfish (#181): no pattern region (no R, no G); the colour is the atlas
+        # slot and the variant tint, the recognisable features are geometry
+        "plain": {},
     },
 }
 # Key order of a parameter file; the groups with a kind are body, caudal, median and pattern.

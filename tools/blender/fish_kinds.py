@@ -30,6 +30,9 @@ dispatch on the ``kind`` of a parameter group; the #34 kinds (``loft`` body, ``f
 - ``tail_spot`` pattern (#181: platy): one dark spot (mask R) on both flanks near the tail base,
   an ellipse in the distance from the snout and the share of the local body depth (the maths of
   the head patch of ``flank_patch``).
+- ``plain`` pattern (#181: honey gourami, goldfish): no keys and no pattern region; the mask holds
+  only the eye bands (B) and the tintable body (A), so the colour comes from the atlas and the
+  variant tint alone.
 
 Every body kind uses the #34 body UV layout (``u = j / segments`` around the ring,
 ``v = 0.02 + 0.6 * s`` along the body) through ``fish_species.build_body``. Fins are separate
@@ -481,6 +484,17 @@ def tail_spot_region(built: fs.Built) -> Callable[[str, Vec], tuple[float, float
     return spot
 
 
+def plain_region(built: fs.Built) -> Callable[[str, Vec], tuple[float, float]]:
+    """(R, G) of the ``plain`` pattern: neither region anywhere (the species is tint only)."""
+    del built  # the kind has no keys, so the region does not depend on the build
+
+    def nothing(part: str, point: Vec) -> tuple[float, float]:
+        del part, point
+        return 0.0, 0.0
+
+    return nothing
+
+
 def with_tail_pattern(
     built: fs.Built, region: Callable[[str, Vec], tuple[float, float]]
 ) -> Callable[[str, Vec], tuple[float, float]]:
@@ -518,4 +532,5 @@ REGION_FUNCTIONS: dict[str, Callable[[fs.Built], Callable[[str, Vec], tuple[floa
     "wedge_patch": wedge_patch_region,
     "nose_tail_bars": nose_tail_bars_region,
     "tail_spot": tail_spot_region,
+    "plain": plain_region,
 }
