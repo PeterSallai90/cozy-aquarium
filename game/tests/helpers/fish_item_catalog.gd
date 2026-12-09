@@ -81,9 +81,9 @@ static func bottom_ids() -> Array[StringName]:
 	return found
 
 
-static func available(suite: GdUnitTestSuite) -> bool:
+static func available(_suite: GdUnitTestSuite) -> bool:
 	(
-		suite
+		GdUnitTestSuite
 		. assert_bool(ItemApi.available())
 		. override_failure_message(ItemApi.missing_message())
 		. is_true()
@@ -130,7 +130,7 @@ static func channel_run(
 	var probe: Rig.Setup = ItemRig.open_one(id, 0.0, 0.0)
 	if probe == null:
 		(
-			suite
+			GdUnitTestSuite
 			. assert_bool(false)
 			. override_failure_message("the steering classes are missing")
 			. is_true()
@@ -208,7 +208,7 @@ static func expect_pass(suite: GdUnitTestSuite, run: Dictionary, gap: float, lab
 		. is_greater_equal(0.0)
 	)
 	(
-		suite
+		GdUnitTestSuite
 		. assert_bool(
 			ItemRig.entered_gap(track, -far, far, gap / 2.0, float(run.get("gap_top", INF)))
 		)
@@ -231,7 +231,7 @@ static func expect_turn_back(
 	var member: Rig.Member = run["member"]
 	var target: Vector3 = run["target"]
 	(
-		suite
+		GdUnitTestSuite
 		. assert_bool(
 			ItemRig.entered_gap(track, -far, far, gap / 2.0, float(run.get("gap_top", INF)))
 		)
@@ -285,13 +285,13 @@ static func expect_free_water(suite: GdUnitTestSuite, run: Dictionary, label: St
 	var member: Rig.Member = run["member"]
 	var at_ten: Vector3 = track.pos[roundi(FREE_S / track.step)]
 	(
-		suite
+		GdUnitTestSuite
 		. assert_bool(free_ok(at_ten, boxes, member))
 		. override_failure_message("%s: not in free water at 10 s, at %s" % [label, at_ten])
 		. is_true()
 	)
 	(
-		suite
+		GdUnitTestSuite
 		. assert_bool(free_ok(track.last(), boxes, member))
 		. override_failure_message(
 			"%s: not in free water at the end, at %s" % [label, track.last()]
@@ -325,7 +325,7 @@ static func tall_round(
 	var setup: Rig.Setup = ItemRig.open_one(id, START_X, 0.0)
 	if setup == null:
 		(
-			suite
+			GdUnitTestSuite
 			. assert_bool(false)
 			. override_failure_message("the steering classes are missing")
 			. is_true()
@@ -422,7 +422,7 @@ static func ease_case(
 	var setup: Rig.Setup = ItemRig.open_one(id, at.x, at.y, 0.5, Rig.LARGE, 0.5)
 	if setup == null:
 		(
-			suite
+			GdUnitTestSuite
 			. assert_bool(false)
 			. override_failure_message("the steering classes are missing")
 			. is_true()
@@ -449,7 +449,7 @@ static func ease_case(
 	ItemApi.set_obstacles(setup.sim, ItemRig.obstacle_set(after_boxes))
 	var state: Object = Rig.state_of(setup, member.uid)
 	(
-		suite
+		GdUnitTestSuite
 		. assert_bool(Api.flag(state, "recovering"))
 		. override_failure_message(label + ": the ease did not start in the step of the change")
 		. is_true()
@@ -533,7 +533,7 @@ static func placed(suite: GdUnitTestSuite, id: StringName, step: float) -> Dicti
 	var probe: Rig.Setup = ItemRig.open_one(id, FISH_X, 0.02)
 	if probe == null:
 		(
-			suite
+			GdUnitTestSuite
 			. assert_bool(false)
 			. override_failure_message("the steering classes are missing")
 			. is_true()
@@ -563,7 +563,7 @@ static func walk_in(suite: GdUnitTestSuite, id: StringName) -> void:
 	var probe: Rig.Setup = ItemRig.open_one(id, 0.0, 0.0)
 	if probe == null:
 		(
-			suite
+			GdUnitTestSuite
 			. assert_bool(false)
 			. override_failure_message("the steering classes are missing")
 			. is_true()
@@ -585,7 +585,7 @@ static func walk_in(suite: GdUnitTestSuite, id: StringName) -> void:
 	channel_check(suite, run, "walk-in " + str(id))
 	expect_free_water(suite, run, "walk-in " + str(id))
 	(
-		suite
+		GdUnitTestSuite
 		. assert_bool(
 			ItemRig.entered_gap(track, -branch_half_length(), branch_half_length(), gap / 2.0)
 		)
@@ -599,7 +599,7 @@ static func tall_one(suite: GdUnitTestSuite, id: StringName, step: float) -> voi
 	var probe: Rig.Setup = ItemRig.open_one(id, START_X, 0.0)
 	if probe == null:
 		(
-			suite
+			GdUnitTestSuite
 			. assert_bool(false)
 			. override_failure_message("the steering classes are missing")
 			. is_true()
