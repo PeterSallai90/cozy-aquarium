@@ -170,6 +170,12 @@ msgstr ""
 msgid "fish.discus.name"
 msgstr ""
 
+msgid "fish.goldfish.description"
+msgstr ""
+
+msgid "fish.goldfish.name"
+msgstr ""
+
 msgid "fish.guppy.description"
 msgstr ""
 
@@ -182,6 +188,12 @@ msgstr ""
 msgid "fish.harlequin_rasbora.name"
 msgstr ""
 
+msgid "fish.honey_gourami.description"
+msgstr ""
+
+msgid "fish.honey_gourami.name"
+msgstr ""
+
 msgid "fish.kuhli_loach.description"
 msgstr ""
 
@@ -192,6 +204,18 @@ msgid "fish.neon_tetra.description"
 msgstr ""
 
 msgid "fish.neon_tetra.name"
+msgstr ""
+
+msgid "fish.otocinclus.description"
+msgstr ""
+
+msgid "fish.otocinclus.name"
+msgstr ""
+
+msgid "fish.platy.description"
+msgstr ""
+
+msgid "fish.platy.name"
 msgstr ""
 
 msgid "fish.rummy_nose_tetra.description"

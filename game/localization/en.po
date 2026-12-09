@@ -171,6 +171,12 @@ msgstr "A round, calm fish shaped like a disc, with soft bands of colour. It gli
 msgid "fish.discus.name"
 msgstr "Discus"
 
+msgid "fish.goldfish.description"
+msgstr "The classic round, gentle fish with a long, forked tail. It cruises the middle water at a steady pace, always on the lookout for a snack."
+
+msgid "fish.goldfish.name"
+msgstr "Goldfish"
+
 msgid "fish.guppy.description"
 msgstr "A lively little fish with a fanned tail. It cruises the upper water in a loose, cheerful group and never sits still for long."
 
@@ -183,6 +189,12 @@ msgstr "A deep-bodied, calm fish with a bold black triangle on its rear half. It
 msgid "fish.harlequin_rasbora.name"
 msgstr "Harlequin rasbora"
 
+msgid "fish.honey_gourami.description"
+msgstr "A gentle, shy fish with a tall oval body and two long, thread-like fins that feel the way. It hovers near the surface among tall plants."
+
+msgid "fish.honey_gourami.name"
+msgstr "Honey gourami"
+
 msgid "fish.kuhli_loach.description"
 msgstr "A shy, eel-like loach with dark bands along its body. It wriggles along the bottom in a small group."
 
@@ -194,6 +206,18 @@ msgstr "A tiny, glowing tetra that darts about in a tight shoal. Its blue-green 
 
 msgid "fish.neon_tetra.name"
 msgstr "Neon tetra"
+
+msgid "fish.otocinclus.description"
+msgstr "A tiny, shy algae grazer with a thin stripe along its side. It clings to the glass and leaves with its sucker mouth, nose down, in a small group."
+
+msgid "fish.otocinclus.name"
+msgstr "Otocinclus"
+
+msgid "fish.platy.description"
+msgstr "A cheerful, easygoing little fish with a small spot at the base of its tail. It wanders the middle water in a loose group, nibbling at the plants."
+
+msgid "fish.platy.name"
+msgstr "Platy"
 
 msgid "fish.rummy_nose_tetra.description"
 msgstr "A fish with a red nose and a black-and-white barred tail. It swims in a very tight school that turns as one, like in dark Amazon waters."
@@ -294,11 +318,11 @@ msgstr "Show fish names"
 msgid "settings.language.label"
 msgstr "Language"
 
-msgid "settings.section.fish"
-msgstr "Fish"
-
 msgid "settings.open_button"
 msgstr "Settings"
+
+msgid "settings.section.fish"
+msgstr "Fish"
 
 msgid "settings.section.language"
 msgstr "Language"

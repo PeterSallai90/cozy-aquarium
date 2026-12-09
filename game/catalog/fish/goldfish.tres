@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="FishSpecies" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://catalog/fish_species.gd" id="1_species"]
+[ext_resource type="PackedScene" path="res://assets/fish/scenes/goldfish.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_species")
+id = &"goldfish"
+name_key = "fish.goldfish.name"
+description_key = "fish.goldfish.description"
+scientific_name = "Carassius auratus"
+scene = ExtResource("2_scene")
+colour_variants = Array[Color]([Color(0.94901961, 0.54117647, 0.12156863, 1), Color(0.82352941, 0.21960784, 0.16470588, 1), Color(0.95294118, 0.82745098, 0.41960784, 1)])
+adult_length_cm = 13.0
+preferred_zone = 2
+schooling = false
+swim_speed = 0.65
+group_style = 3
+idle_share = 0.22
+dart_interval_min_s = 30.0
+dart_interval_max_s = 55.0
+dart_duration_min_s = 0.6
+dart_duration_max_s = 1.2
+turn_rate_max_deg_s = 110.0
+pitch_limit_deg = 20.0
+nose_down_bias_deg = 0.0
+temp_min_c = 16.0
+temp_max_c = 22.0
+ph_min = 6.5
+ph_max = 7.5
+min_group_size = 2
+min_tank_litres = 150
+bioload = 4.5
+temperament = 1
+diet = Array[StringName]([&"flakes", &"pellets", &"sinking_pellets", &"frozen", &"vegetable"])
+light_preference = 2
+needs_hiding_places = false
+incompatible_with = Array[StringName]([&"neon_tetra", &"guppy", &"otocinclus"])

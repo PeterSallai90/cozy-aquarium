@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="FishSpecies" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://catalog/fish_species.gd" id="1_species"]
+[ext_resource type="PackedScene" path="res://assets/fish/scenes/otocinclus.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_species")
+id = &"otocinclus"
+name_key = "fish.otocinclus.name"
+description_key = "fish.otocinclus.description"
+scientific_name = "Macrotocinclus affinis"
+scene = ExtResource("2_scene")
+colour_variants = Array[Color]([Color(0.71764706, 0.64313725, 0.47843137, 1), Color(0.78823529, 0.64705882, 0.36078431, 1), Color(0.54901961, 0.51372549, 0.37647059, 1)])
+adult_length_cm = 3.2
+preferred_zone = 3
+schooling = true
+swim_speed = 1.05
+group_style = 4
+idle_share = 0.4
+dart_interval_min_s = 25.0
+dart_interval_max_s = 50.0
+dart_duration_min_s = 0.5
+dart_duration_max_s = 1.0
+turn_rate_max_deg_s = 140.0
+pitch_limit_deg = 30.0
+nose_down_bias_deg = 10.0
+temp_min_c = 21.0
+temp_max_c = 26.0
+ph_min = 6.0
+ph_max = 7.5
+min_group_size = 6
+min_tank_litres = 54
+bioload = 0.2
+temperament = 1
+diet = Array[StringName]([&"algae", &"vegetable", &"sinking_pellets"])
+light_preference = 2
+needs_hiding_places = true
+incompatible_with = Array[StringName]([&"angelfish", &"goldfish"])

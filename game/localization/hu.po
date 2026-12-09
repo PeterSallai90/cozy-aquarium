@@ -171,6 +171,12 @@ msgstr "Kerek, nyugodt, korong alakú hal lágy színsávokkal. Lassan siklik a 
 msgid "fish.discus.name"
 msgstr "Diszkoszhal"
 
+msgid "fish.goldfish.description"
+msgstr "A klasszikus, kerek, szelíd hal hosszú, villás farokkal. Egyenletes tempóban úszkál a víz közepén, és mindig talál valami nassolnivalót."
+
+msgid "fish.goldfish.name"
+msgstr "Aranyhal"
+
 msgid "fish.guppy.description"
 msgstr "Eleven kis hal legyezőszerű farokkal. Laza, vidám csapatban úszkál a víz felső részén, és sosem marad sokáig egy helyben."
 
@@ -183,6 +189,12 @@ msgstr "Magas testű, nyugodt hal, hátsó felén határozott fekete háromszög
 msgid "fish.harlequin_rasbora.name"
 msgstr "Ékfoltos razbóra"
 
+msgid "fish.honey_gourami.description"
+msgstr "Szelíd, félénk hal magas, ovális testtel és két hosszú, fonalszerű úszóval, amelyekkel tapogatózik. A felszín közelében lebeg, magas növények között."
+
+msgid "fish.honey_gourami.name"
+msgstr "Mézgurámi"
+
 msgid "fish.kuhli_loach.description"
 msgstr "Félénk, angolnaszerű csík sötét sávokkal a testén. Kis csoportban tekereg a fenéken."
 
@@ -194,6 +206,18 @@ msgstr "Apró, csillogó hal, amely szoros rajban cikázik a vízben. Kékeszöl
 
 msgid "fish.neon_tetra.name"
 msgstr "Neonhal"
+
+msgid "fish.otocinclus.description"
+msgstr "Apró, félénk algaevő vékony csíkkal az oldalán. Szívókorongos szájával az üvegre és a levelekre tapad, kis csoportban legelészik, orral lefelé."
+
+msgid "fish.otocinclus.name"
+msgstr "Törpe szívóharcsa"
+
+msgid "fish.platy.description"
+msgstr "Vidám, könnyed kis hal, a faroktövénél egy apró folttal. Laza csoportban úszkál a víz közepén, és egész nap a növényeket csipegeti."
+
+msgid "fish.platy.name"
+msgstr "Platti"
 
 msgid "fish.rummy_nose_tetra.description"
 msgstr "Vörös orrú hal fekete-fehér csíkos farokkal. Nagyon szoros rajban úszik, amely egyszerre fordul, mint az Amazonas sötét vizeiben."
@@ -294,11 +318,11 @@ msgstr "Halak nevének megjelenítése"
 msgid "settings.language.label"
 msgstr "Nyelv"
 
-msgid "settings.section.fish"
-msgstr "Halak"
-
 msgid "settings.open_button"
 msgstr "Beállítások"
+
+msgid "settings.section.fish"
+msgstr "Halak"
 
 msgid "settings.section.language"
 msgstr "Nyelv"
