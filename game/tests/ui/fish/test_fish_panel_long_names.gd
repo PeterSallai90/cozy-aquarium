@@ -126,6 +126,17 @@ func test_36_the_row_stays_inside_the_panel_for_a_very_long_name() -> void:
 	# --- #179 AC 25: the longest Latin and English names of the seven species ---
 
 
+func _inside_scroll(label: String, part: Control) -> void:
+	var view: Rect2 = (Fp.control(_panel, "SpeciesScroll") as Control).get_global_rect()
+	(
+		assert_bool(view.grow(1.0).encloses(part.get_global_rect()))
+		. override_failure_message(
+			"%s %s lies outside the visible species list %s" % [label, part.get_global_rect(), view]
+		)
+		. is_true()
+	)
+
+
 func _inside_panel(label: String, part: Control) -> void:
 	var panel: Rect2 = Fp.panel_of(_panel).get_global_rect()
 	assert_bool(part.is_visible_in_tree()).override_failure_message(label + " is hidden").is_true()
@@ -248,6 +259,8 @@ func test_180_ac22_the_names_and_latin_names_of_the_four_new_species_fit_the_car
 			assert_object(row_button).override_failure_message("no row for %s" % id).is_not_null()
 			if row_button == null:
 				continue
+			row_button.grab_focus()
+			await Fp.frames(self, 4)
 			var latin_label: Label = Fp.label(_panel, "LatinLabel")
 			assert_str(Fp.shown(latin_label)).is_equal(latin[id])
 			var common: Label = Fp.label(_panel, "CommonNameLabel")
@@ -262,6 +275,7 @@ func test_180_ac22_the_names_and_latin_names_of_the_four_new_species_fit_the_car
 			_inside_panel("%s %s LatinLabel" % [locale, id], latin_label)
 			_inside_panel("%s %s CommonNameLabel" % [locale, id], common)
 			_inside_panel("%s %s species row" % [locale, id], row_button)
+			_inside_scroll("%s %s species row" % [locale, id], row_button)
 			_inside_panel("%s %s Add" % [locale, id], Fp.add_button(_panel))
 			_inside_panel("%s %s Close" % [locale, id], Fp.close_button(_panel))
 
@@ -284,6 +298,8 @@ func test_181_ac23_the_names_and_latin_names_of_the_four_batch_3_species_fit_the
 			assert_object(row_button).override_failure_message("no row for %s" % id).is_not_null()
 			if row_button == null:
 				continue
+			row_button.grab_focus()
+			await Fp.frames(self, 4)
 			var latin_label: Label = Fp.label(_panel, "LatinLabel")
 			assert_str(Fp.shown(latin_label)).is_equal(latin[id])
 			var common: Label = Fp.label(_panel, "CommonNameLabel")
@@ -295,3 +311,5 @@ func test_181_ac23_the_names_and_latin_names_of_the_four_batch_3_species_fit_the
 				)
 				. is_true()
 			)
+			_inside_panel("%s %s species row" % [locale, id], row_button)
+			_inside_scroll("%s %s species row" % [locale, id], row_button)

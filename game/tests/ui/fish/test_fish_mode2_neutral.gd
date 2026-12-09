@@ -90,10 +90,12 @@ func _dump(panel: Control) -> Array:
 	var result: Array = []
 	var nodes: Array[Node] = panel.find_children("*", "Control", true, false)
 	nodes.push_front(panel)
+	# Engine-named nodes carry an instance counter (@TextureRect@19833); keep them, drop the number.
+	var counter: RegEx = RegEx.create_from_string(r"@(\w+)@\d+")
 	for node: Node in nodes:
 		var control: Control = node as Control
 		var entry: Dictionary = {
-			"path": str(panel.get_path_to(control)),
+			"path": counter.sub(str(panel.get_path_to(control)), "@$1@", true),
 			"class": control.get_class(),
 			"visible": control.is_visible_in_tree(),
 			"tooltip": control.tooltip_text,
