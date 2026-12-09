@@ -1,4 +1,6 @@
 extends GdUnitTestSuite
+## #180 AC 5: the same rule for the eleven species; the four of B29b are Danio rerio, Trigonostigma
+## heteromorpha, Hemigrammus rhodostomus and Puntius titteya.
 ## #179 AC 5 (owner: developer): the same rule for the seven species of the one species table; the
 ## new Latin names are Poecilia reticulata, Betta splendens, Symphysodon aequifasciatus and Pangio
 ## semicincta (the kuhli loach is not Pangio kuhlii: owner decision of 2026-12-05).
@@ -23,6 +25,10 @@ const NAMES: Dictionary[StringName, String] = {
 	&"betta": "Betta splendens",
 	&"discus": "Symphysodon aequifasciatus",
 	&"kuhli_loach": "Pangio semicincta",
+	&"zebra_danio": "Danio rerio",
+	&"harlequin_rasbora": "Trigonostigma heteromorpha",
+	&"rummy_nose_tetra": "Hemigrammus rhodostomus",
+	&"cherry_barb": "Puntius titteya",
 }
 
 

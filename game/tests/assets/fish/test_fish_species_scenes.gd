@@ -1,5 +1,6 @@
 extends GdUnitTestSuite
-## #179 AC 14 (seven species, at most seven materials, one shader) and the rows of every species
+## #179 and #180 AC 14 (eleven species, at most eleven materials, one shader, at most two surfaces
+## per fish) and the rows of every species
 ## of the one table (AC 24). #34 AC 35 and the eye colours of AC 23 (owner: technical-artist):
 ## FishSpecies.scene is a wrapper scene game/assets/fish/scenes/<id>.tscn (root Node3D, identity
 ## transform, no script) that instances game/assets/fish/<id>.glb. The .glb import maps both glTF
@@ -257,8 +258,9 @@ func test_ac23_the_eye_values_are_material_parameters_and_never_catalog_fields()
 # --- the shared palette atlas ---
 
 
-## #179 AC 14: one ShaderMaterial per species, all on the one fish shader, so the seven species give
-## at most seven distinct materials (the atlas layout test of AC 23 is test_fish_atlas_layout.gd).
+## #179 and #180 AC 14: one ShaderMaterial per species, all on the one fish shader, so the eleven
+## species give at most eleven distinct materials (the atlas layout test of AC 23 is
+## test_fish_atlas_layout.gd).
 func test_ac14_every_species_has_its_own_material_and_all_share_the_one_fish_shader() -> void:
 	var materials: Dictionary = {}
 	var shaders: Dictionary = {}
@@ -276,7 +278,7 @@ func test_ac14_every_species_has_its_own_material_and_all_share_the_one_fish_sha
 	assert_int(materials.size()).override_failure_message("one material per species").is_equal(
 		Api.IDS.size()
 	)
-	assert_int(materials.size()).is_less_equal(7)
+	assert_int(materials.size()).is_less_equal(11)
 	assert_int(shaders.size()).override_failure_message("the materials share one Shader").is_equal(
 		1
 	)
@@ -308,3 +310,55 @@ func test_ac35_the_proof_atlas_is_not_the_fish_atlas() -> void:
 		. override_failure_message("%s is missing" % ATLAS)
 		. is_true()
 	)
+
+
+## #180 plan section 2.3: the fin translucency rows of the four new species and their region
+## colours.
+func test_180_ac14_the_new_materials_match_their_fin_translucency_rows() -> void:
+	var rows: Dictionary[StringName, Vector2] = {
+		Api.RUMMY: Vector2(0.30, 0.50),
+		Api.ZEBRA: Vector2(0.45, 0.65),
+		Api.RASBORA: Vector2(0.45, 0.65),
+		Api.CHERRY: Vector2(0.60, 0.85),
+	}
+	for id: StringName in rows:
+		var material: ShaderMaterial = _material(id)
+		if material == null:
+			continue
+		(
+			assert_float(_number(material, "fin_opacity"))
+			. override_failure_message("%s: fin_opacity is outside %s" % [id, rows[id]])
+			. is_between(rows[id].x, rows[id].y)
+		)
+		assert_float(_number(material, "variant_tint_keep")).is_between(0.2, 0.4)
+
+
+func test_180_ac14_the_stripes_triangle_and_tail_bars_are_dark_and_the_rummy_head_is_red() -> void:
+	for id: StringName in Api.Table.BATCH2:
+		var material: ShaderMaterial = _material(id)
+		if material == null:
+			continue
+		var dark: Variant = _parameter(material, "region_r_colour")
+		assert_bool(dark is Color).override_failure_message("%s: region_r_colour" % id).is_true()
+		if dark is Color:
+			(
+				assert_float((dark as Color).v)
+				. override_failure_message("%s: region_r_colour is not dark" % id)
+				. is_less_equal(0.35)
+			)
+	var rummy: ShaderMaterial = _material(Api.RUMMY)
+	if rummy == null:
+		return
+	var red: Variant = _parameter(rummy, "region_g_colour")
+	assert_bool(red is Color).override_failure_message("rummy region_g_colour").is_true()
+	if red is Color:
+		var colour: Color = red
+		var hue_degrees: float = colour.h * 360.0
+		(
+			assert_bool(hue_degrees <= 20.0 or hue_degrees >= 340.0)
+			. override_failure_message(
+				"the rummy-nose region_g_colour is not red (hue %.0f)" % hue_degrees
+			)
+			. is_true()
+		)
+		assert_float(colour.s).is_greater_equal(0.5)

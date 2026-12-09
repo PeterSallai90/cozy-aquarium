@@ -68,6 +68,12 @@ msgstr ""
 msgid "fish.card.zone"
 msgstr ""
 
+msgid "fish.cherry_barb.description"
+msgstr ""
+
+msgid "fish.cherry_barb.name"
+msgstr ""
+
 msgid "fish.default_name.01"
 msgstr ""
 
@@ -170,6 +176,12 @@ msgstr ""
 msgid "fish.guppy.name"
 msgstr ""
 
+msgid "fish.harlequin_rasbora.description"
+msgstr ""
+
+msgid "fish.harlequin_rasbora.name"
+msgstr ""
+
 msgid "fish.kuhli_loach.description"
 msgstr ""
 
@@ -180,6 +192,18 @@ msgid "fish.neon_tetra.description"
 msgstr ""
 
 msgid "fish.neon_tetra.name"
+msgstr ""
+
+msgid "fish.rummy_nose_tetra.description"
+msgstr ""
+
+msgid "fish.rummy_nose_tetra.name"
+msgstr ""
+
+msgid "fish.zebra_danio.description"
+msgstr ""
+
+msgid "fish.zebra_danio.name"
 msgstr ""
 
 msgid "fish.zone.bottom"

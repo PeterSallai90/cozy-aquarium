@@ -1,4 +1,4 @@
-"""Pure-Python tests of the fish parameter kinds and the atlas layout (#179 AC 22 and AC 23).
+"""Pure-Python tests of the fish parameter kinds and the atlas layout (#179 AC 22 and AC 23, #180).
 
 ``fish_species`` imports no ``bpy``, so these tests run without Blender, from the repository root:
 
@@ -14,6 +14,14 @@ every shipped file an unknown kind, an extra key, a removed key and an out-of-ra
 and the allowed kinds or keys. The atlas layout of ADR 0013 rule 13 is checked on the PNG that
 ``fish_species.atlas_png()`` writes: every pixel of the #34 grid stays as on develop except
 cell (1, 3), which holds 16 species slots of 4 flat 2 x 2 px sub-cells.
+
+#180 (plan section 2.2): the eleven species ids; the zebra danio, harlequin rasbora, rummy-nose
+tetra and cherry barb are loft bodies with forked caudal and swept median fins and the three new
+pattern kinds ``lateral_stripes`` (zebra danio, cherry barb), ``wedge_patch`` (harlequin rasbora)
+and ``nose_tail_bars`` (rummy-nose tetra), each used by a shipped file, with atlas rows 7 to 10.
+The slots 4 to 7 of the atlas hold their own colours, slots 0 to 3 stay as on develop, slots 8 to
+11 stay #808080. Only the ``nose_tail_bars`` kind carries ``tint_excludes_pattern_g`` (decision
+D3). The error cases of every kind run over all eleven shipped files.
 """
 
 from __future__ import annotations
@@ -42,14 +50,27 @@ EXPECTED_IDS = (
     "betta",
     "discus",
     "kuhli_loach",
+    "zebra_danio",
+    "harlequin_rasbora",
+    "rummy_nose_tetra",
+    "cherry_barb",
 )
+BATCH2 = EXPECTED_IDS[7:]
 ATLAS_ROWS = {name: index for index, name in enumerate(EXPECTED_IDS)}
 GROUPS = ("body", "caudal", "median", "pattern")
 ALLOWED_KINDS = {
     "body": {"loft", "disc", "eel"},
     "caudal": {"forked", "fan", "flowing"},
     "median": {"swept", "flowing"},
-    "pattern": {"neon_stripe", "vertical_bars", "flank_patch", "bands"},
+    "pattern": {
+        "neon_stripe",
+        "vertical_bars",
+        "flank_patch",
+        "bands",
+        "lateral_stripes",
+        "wedge_patch",
+        "nose_tail_bars",
+    },
 }
 NEW_KINDS = (
     ("body", "disc"),
@@ -58,6 +79,9 @@ NEW_KINDS = (
     ("caudal", "flowing"),
     ("median", "flowing"),
     ("pattern", "bands"),
+    ("pattern", "lateral_stripes"),
+    ("pattern", "wedge_patch"),
+    ("pattern", "nose_tail_bars"),
 )
 OUT_OF_RANGE = 1e9
 # The #34 cells on develop (sRGB hex), row by row; cell (1, 3) is the sub-grid now.
@@ -66,6 +90,13 @@ DEVELOP_CELLS = (
     (0xBDC1B8, 0xD0D6D4, 0xEDEEE8, 0xC8CFCF),
     (0x5C5233, 0x9A7A4B, 0xE4C8B2, 0xD2C3A3),
     (0x14161A, None, 0x8A929C, 0xF4F1EA),
+)
+# Slots 0 to 3 of the atlas on develop 67c1115 (the colours of the four B29a species).
+DEVELOP_SLOTS = (
+    (0x8F978B, 0xB5BCB0, 0xDDE1D8, 0xC3CBC6),
+    (0x8A1A22, 0xB3262E, 0xC4444A, 0xA8222C),
+    (0x895F36, 0xB07A45, 0xC8A27D, 0xA2703F),
+    (0xA97157, 0xD9916F, 0xE8BDA9, 0xE1A78C),
 )
 PLACEHOLDER = 0x808080
 SPARE = 0x3A3F47
@@ -171,7 +202,7 @@ class ParameterFiles(unittest.TestCase):
 
     # --- the files ---
 
-    def test_the_species_ids_are_the_seven_of_the_issue(self) -> None:
+    def test_the_species_ids_are_the_eleven_of_the_issue(self) -> None:
         self.assertEqual(tuple(fish_species.SPECIES_IDS), EXPECTED_IDS)
 
     def test_every_shipped_parameter_file_loads(self) -> None:
@@ -234,6 +265,50 @@ class ParameterFiles(unittest.TestCase):
                 data = self.shipped(species)
                 for group, kind in kinds.items():
                     self.assertEqual((data.get(group) or {}).get("kind"), kind)
+
+    def test_180_the_four_new_species_are_loft_bodies_with_the_neon_tetra_fin_kinds(self) -> None:
+        expected = {
+            "zebra_danio": "lateral_stripes",
+            "harlequin_rasbora": "wedge_patch",
+            "rummy_nose_tetra": "nose_tail_bars",
+            "cherry_barb": "lateral_stripes",
+        }
+        for species, pattern in expected.items():
+            with self.subTest(species=species):
+                data = self.shipped(species)
+                found = tuple((data.get(group) or {}).get("kind") for group in GROUPS)
+                self.assertEqual(found, ("loft", "forked", "swept", pattern))
+
+    def test_180_the_atlas_rows_of_the_four_new_species_are_7_to_10(self) -> None:
+        for row, species in zip(range(7, 11), BATCH2):
+            with self.subTest(species=species):
+                self.assertEqual(self.shipped(species).get("atlas_row"), row)
+
+    def test_180_the_earlier_seven_parameter_files_are_not_changed_to_the_new_kinds(self) -> None:
+        new_pattern_kinds = {"lateral_stripes", "wedge_patch", "nose_tail_bars"}
+        for species in EXPECTED_IDS[:7]:
+            with self.subTest(species=species):
+                data = self.shipped(species)
+                self.assertNotIn(data["pattern"]["kind"], new_pattern_kinds)
+                self.assertNotIn("tint_excludes_pattern_g", data["pattern"])
+
+    def test_180_only_the_nose_tail_bars_kind_carries_tint_excludes_pattern_g(self) -> None:
+        for species in EXPECTED_IDS:
+            with self.subTest(species=species):
+                pattern = self.shipped(species)["pattern"]
+                if pattern["kind"] == "nose_tail_bars":
+                    self.assertIs(pattern.get("tint_excludes_pattern_g"), True)
+                else:
+                    self.assertNotIn("tint_excludes_pattern_g", pattern)
+
+    def test_180_the_kind_schemas_list_the_three_new_pattern_kinds(self) -> None:
+        listed = set(fish_species.KIND_SCHEMAS["pattern"])
+        for kind in ("lateral_stripes", "wedge_patch", "nose_tail_bars"):
+            self.assertIn(kind, listed, f"KIND_SCHEMAS['pattern'] has no kind {kind}")
+
+    def test_180_the_zebra_danio_and_the_cherry_barb_share_the_stripe_kind(self) -> None:
+        kinds = {self.shipped(s)["pattern"]["kind"] for s in ("zebra_danio", "cherry_barb")}
+        self.assertEqual(kinds, {"lateral_stripes"})
 
     # --- AC 22: schema errors name the file, the key path and the allowed values ---
 
@@ -372,16 +447,49 @@ class AtlasLayout(unittest.TestCase):
                 with self.subTest(sub_cell=(sub_column, sub_row)):
                     self.assertEqual(len(self.cell(16 + 2 * sub_column, 48 + 2 * sub_row, 2)), 1)
 
+    def test_180_slots_0_to_3_keep_their_develop_colours(self) -> None:
+        for slot, colours in enumerate(DEVELOP_SLOTS):
+            for column, wanted in enumerate(colours):
+                x, y = slot_pixel(slot, column)
+                with self.subTest(slot=slot, column=column):
+                    self.assertEqual(self.cell(x, y, 2), {wanted})
+
+    def test_180_the_four_batch_2_slots_hold_their_own_colours_and_differ(self) -> None:
+        flanks = set()
+        for slot in range(4, 8):
+            for column in range(4):
+                x, y = slot_pixel(slot, column)
+                colours = self.cell(x, y, 2)
+                with self.subTest(slot=slot, column=column):
+                    self.assertEqual(len(colours), 1)
+                    self.assertTrue(colours.isdisjoint({PLACEHOLDER, SPARE}), f"{colours}")
+            flanks.add(hex_of(self.rows[slot_pixel(slot, 1)[1]][slot_pixel(slot, 1)[0]]))
+        self.assertEqual(len(flanks), 4, "the four flank colours must differ")
+
+    def test_180_the_flank_of_each_batch_2_slot_matches_variant_0_of_the_issue(self) -> None:
+        variant_0 = {4: 0xD6C58A, 5: 0xD4824A, 6: 0xB9B98A, 7: 0xD9444A}
+        for slot, wanted in variant_0.items():
+            best = 255
+            for column in range(3):
+                x, y = slot_pixel(slot, column)
+                (found,) = self.cell(x, y, 2)
+                distance = max(
+                    abs(((found >> shift) & 255) - ((wanted >> shift) & 255)) for shift in (16, 8, 0)
+                )
+                best = min(best, distance)
+            with self.subTest(slot=slot):
+                self.assertLessEqual(best, 15, f"no body cell within 15 of #{wanted:06X}")
+
     def test_later_slots_hold_the_placeholder_and_spare_slots_the_old_colour(self) -> None:
-        for slot in range(4, 16):
+        for slot in range(8, 16):
             wanted = PLACEHOLDER if slot < 12 else SPARE
             for column in range(4):
                 x, y = slot_pixel(slot, column)
                 with self.subTest(slot=slot, column=column):
                     self.assertEqual(self.cell(x, y, 2), {wanted})
 
-    def test_the_four_new_slots_are_species_colours(self) -> None:
-        for slot in range(4):
+    def test_the_eight_new_slots_are_species_colours(self) -> None:
+        for slot in range(8):
             for column in range(4):
                 x, y = slot_pixel(slot, column)
                 colours = self.cell(x, y, 2)

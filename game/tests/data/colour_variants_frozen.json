@@ -31,5 +31,25 @@
     "#d9916f",
     "#5a3f2e",
     "#e3c27a"
+  ],
+  "zebra_danio": [
+    "#d6c58a",
+    "#e8b93a",
+    "#a9bcd0"
+  ],
+  "harlequin_rasbora": [
+    "#d4824a",
+    "#e59a98",
+    "#e0a83c"
+  ],
+  "rummy_nose_tetra": [
+    "#b9b98a",
+    "#aec3d6",
+    "#8e9498"
+  ],
+  "cherry_barb": [
+    "#d9444a",
+    "#d9a55a",
+    "#962232"
   ]
 }

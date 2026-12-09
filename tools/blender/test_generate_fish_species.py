@@ -19,10 +19,12 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import struct
 import subprocess
 import tempfile
 import sys
 import unittest
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,8 +34,17 @@ import glb_compare  # noqa: E402
 SCRIPT = ROOT / "tools" / "blender" / "generate_fish.py"
 PARAMS_DIR = ROOT / "tools" / "blender" / "params"
 ASSET_DIR = ROOT / "game" / "assets" / "fish"
-EARLIER = ("neon_tetra", "angelfish", "bronze_corydoras")
-SPECIES = (*EARLIER, "guppy", "betta", "discus", "kuhli_loach")
+THREE = ("neon_tetra", "angelfish", "bronze_corydoras")
+BATCH1 = ("guppy", "betta", "discus", "kuhli_loach")
+BATCH2 = ("zebra_danio", "harlequin_rasbora", "rummy_nose_tetra", "cherry_barb")
+# The seven species of earlier batches (#34 and B29a): byte for byte as on develop (#180 AC 25).
+EARLIER = (*THREE, *BATCH1)
+SPECIES = (*EARLIER, *BATCH2)
+# Slots 4 to 7 of the atlas (ADR 0013 rule 13): the slot k sub-cells sit at x = 16 + 2 * (4 * (k % 2)
+# + column), y = 48 + 2 * (k // 2); the four #180 species fill them, nothing else may change.
+BATCH2_SLOTS = (4, 5, 6, 7)
+# SHA-256 of the RGBA8 atlas of develop 67c1115 with the 16 sub-cells of slots 4 to 7 cleared.
+DEVELOP_REST_HASH = "0fc6ab2ce3ab2b4818b90f27fe906cc63996ac791ed38b1ddf217d97adc6dfad"
 ATLAS = "fish_palette_atlas.png"
 PREFIX = "generate_fish: error:"
 TIMEOUT_SECONDS = 600
@@ -47,6 +58,78 @@ def _blender() -> str | None:
     if found:
         return found
     return str(WINDOWS_BLENDER) if WINDOWS_BLENDER.is_file() else None
+
+
+def _png_pixels(data: bytes) -> tuple[int, int, bytes]:
+    """Width, height and RGBA bytes of an 8-bit RGBA or RGB non-interlaced PNG (no PIL needed)."""
+    assert data[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG"
+    position = 8
+    header = b""
+    compressed = b""
+    while position < len(data):
+        length, kind = struct.unpack(">I4s", data[position : position + 8])
+        chunk = data[position + 8 : position + 8 + length]
+        if kind == b"IHDR":
+            header = chunk
+        elif kind == b"IDAT":
+            compressed += chunk
+        position += 12 + length
+    width, height, depth, colour, _compression, _filter, interlace = struct.unpack(
+        ">IIBBBBB", header
+    )
+    assert depth == 8 and interlace == 0 and colour in (2, 6), "unsupported PNG format"
+    channels = 4 if colour == 6 else 3
+    stride = width * channels
+    raw = zlib.decompress(compressed)
+    previous = bytearray(stride)
+    pixels = bytearray()
+    offset = 0
+    for _row in range(height):
+        method = raw[offset]
+        line = bytearray(raw[offset + 1 : offset + 1 + stride])
+        offset += 1 + stride
+        for index in range(stride):
+            left = line[index - channels] if index >= channels else 0
+            up = previous[index]
+            corner = previous[index - channels] if index >= channels else 0
+            if method == 1:
+                line[index] = (line[index] + left) & 255
+            elif method == 2:
+                line[index] = (line[index] + up) & 255
+            elif method == 3:
+                line[index] = (line[index] + ((left + up) >> 1)) & 255
+            elif method == 4:
+                estimate = left + up - corner
+                near_left, near_up, near_corner = (
+                    abs(estimate - left),
+                    abs(estimate - up),
+                    abs(estimate - corner),
+                )
+                if near_left <= near_up and near_left <= near_corner:
+                    predictor = left
+                elif near_up <= near_corner:
+                    predictor = up
+                else:
+                    predictor = corner
+                line[index] = (line[index] + predictor) & 255
+        previous = line
+        if channels == 4:
+            pixels += line
+        else:
+            for column in range(width):
+                pixels += line[column * 3 : column * 3 + 3] + b"\xff"
+    return width, height, bytes(pixels)
+
+
+def _slot_pixels(slots: tuple[int, ...]) -> set[tuple[int, int]]:
+    """Atlas pixel coordinates of every sub-cell of the given slots."""
+    covered: set[tuple[int, int]] = set()
+    for slot in slots:
+        for column in range(4):
+            x = 16 + 2 * (4 * (slot % 2) + column)
+            y = 48 + 2 * (slot // 2)
+            covered |= {(x + dx, y + dy) for dx in range(2) for dy in range(2)}
+    return covered
 
 
 def _digest(folder: Path) -> dict[str, str]:
@@ -94,6 +177,7 @@ class SpeciesModeTest(unittest.TestCase):
         return self._run("--species", species, "--out", str(folder / f"{species}.glb"))
 
     def test_criterion_11_two_runs_for_each_species_give_identical_files(self) -> None:
+        self.assertEqual(len(SPECIES), 11)
         for species in SPECIES:
             first = self.temp / f"{species}_a"
             second = self.temp / f"{species}_b"
@@ -172,6 +256,46 @@ class SpeciesModeTest(unittest.TestCase):
                 self.assertIn(name, first, f"--all did not write {name}")
         self.assertEqual(first, second, "two --all runs differ")
 
+    def test_180_ac15_all_writes_one_glb_and_one_mask_for_each_of_the_eleven_species(self) -> None:
+        out = self.temp / "all"
+        result = self._run("--all", "--out-dir", str(out))
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        written = _digest(out)
+        self.assertEqual(
+            sorted(name for name in written if name.endswith(".glb")),
+            sorted(f"{species}.glb" for species in SPECIES),
+        )
+        self.assertEqual(
+            sorted(name for name in written if name.endswith("_mask.png")),
+            sorted(f"{species}_mask.png" for species in SPECIES),
+        )
+
+    def test_180_ac15_each_new_species_has_its_parameter_file(self) -> None:
+        for species in BATCH2:
+            self.assertTrue((PARAMS_DIR / f"{species}.json").is_file(), f"{species}: no params")
+
+    def test_180_ac15_an_unknown_key_in_a_new_params_file_fails_names_it_and_changes_nothing(
+        self,
+    ) -> None:
+        for species in BATCH2:
+            before = self._committed()
+            source = PARAMS_DIR / f"{species}.json"
+            self.assertTrue(source.is_file(), f"{source} is missing")
+            data = json.loads(source.read_text(encoding="utf-8"))
+            data["bogus_key_for_test"] = 1
+            broken = self.temp / f"{species}_broken.json"
+            broken.write_text(json.dumps(data), encoding="utf-8")
+            out = self.temp / f"{species}_out"
+            out.mkdir()
+            result = self._run(
+                "--species", species, "--params", str(broken), "--out", str(out / f"{species}.glb")
+            )
+            self.assertNotEqual(result.returncode, 0, species)
+            self.assertIn(PREFIX, result.stderr)
+            self.assertIn("bogus_key_for_test", result.stderr)
+            self.assertEqual(self._committed(), before)
+            self.assertEqual(_digest(out), {})
+
     def test_179_all_conflicts_with_species_params_and_out(self) -> None:
         before = self._committed()
         for extra in (
@@ -201,6 +325,35 @@ class SpeciesModeTest(unittest.TestCase):
             self.assertTrue((out / name).is_file(), f"{species}: {name} not written")
             ok, why = glb_compare.same(out / name, ASSET_DIR / name)
             self.assertTrue(ok, f"{species}: {name} differs from the committed file: {why}")
+
+    def test_180_ac25_all_leaves_the_earlier_atlas_pixels_as_on_develop(self) -> None:
+        """Only the 16 sub-cells of slots 4 to 7 may differ from develop 67c1115 (AC 25).
+
+        The develop atlas is pinned by the SHA-256 of its RGBA8 data with those sub-cells cleared
+        to transparent black (the same value the GdUnit test test_fish_atlas_layout.gd pins).
+        """
+        out = self.temp / "all"
+        result = self._run("--all", "--out-dir", str(out))
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        self.assertTrue((out / ATLAS).is_file(), f"--all did not write {ATLAS}")
+        width, height, built = _png_pixels((out / ATLAS).read_bytes())
+        self.assertEqual((width, height), (64, 64), "the atlas size changed")
+        free = _slot_pixels(BATCH2_SLOTS)
+        rest = bytearray(built)
+        for x, y in free:
+            index = (y * width + x) * 4
+            rest[index : index + 4] = bytes(4)
+        self.assertEqual(
+            hashlib.sha256(bytes(rest)).hexdigest(),
+            DEVELOP_REST_HASH,
+            "an atlas pixel outside the slots 4 to 7 differs from develop",
+        )
+        placeholder = bytes((128, 128, 128, 255))
+        for x, y in sorted(free):
+            index = (y * width + x) * 4
+            self.assertNotEqual(
+                built[index : index + 4], placeholder, f"slot pixel ({x}, {y}) is still the placeholder"
+            )
 
     def test_179_ac22_a_bad_kind_exits_non_zero_names_the_key_and_changes_nothing(self) -> None:
         before = self._committed()

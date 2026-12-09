@@ -4,8 +4,10 @@ extends GdUnitTestSuite
 ## every pixel of the #34 grid of 4 x 4 cells of 16 px is as on develop (branch A), except inside
 ## cell (1, 3), which is a sub-grid of 8 x 8 flat cells of 2 x 2 px holding 16 species slots (back,
 ## flank, belly, fin per slot). Slots 0 to 3 are the guppy, betta, discus and kuhli loach (their
-## base colour matches colour variant 0), slots 4 to 11 are the placeholder #808080 of the 8 later
-## species (BA decision Q5), slots 12 to 15 keep the old colour #3A3F47 of cell (1, 3).
+## base colour matches colour variant 0), slots 4 to 7 are the zebra danio, harlequin rasbora,
+## rummy-nose tetra and cherry barb of #180 (same rule), slots 8 to 11 are the placeholder #808080
+## of the 4 later species (BA decision Q5), slots 12 to 15 keep the old colour #3A3F47 of cell
+## (1, 3). #180 AC 25: slots 0 to 3 and every other pixel of the atlas are as on develop 67c1115.
 ## Test decisions: "matched to variant 0" means that the body cell (back, flank or belly) nearest
 ## to the variant 0 colour is within 15 of 255 per channel of it; the pixel colours of the earlier
 ## cells are the develop palette of fish_species.py (FISH_ATLAS_PALETTE) as written out below.
@@ -22,6 +24,17 @@ const DEVELOP_CELLS: Array[Array] = [
 	["#5C5233", "#9A7A4B", "#E4C8B2", "#D2C3A3"],
 	["#14161A", "", "#8A929C", "#F4F1EA"],
 ]
+
+## #180 AC 25: the sub-cells of slots 0 to 3 (the B29a species) are as on develop 67c1115.
+const DEVELOP_SLOTS: Array[Array] = [
+	["#8F978B", "#B5BCB0", "#DDE1D8", "#C3CBC6"],
+	["#8A1A22", "#B3262E", "#C4444A", "#A8222C"],
+	["#895F36", "#B07A45", "#C8A27D", "#A2703F"],
+	["#A97157", "#D9916F", "#E8BDA9", "#E1A78C"],
+]
+## SHA-256 of the RGBA8 data of the develop atlas with the 16 sub-cells of slots 4 to 7 cleared to
+## transparent black: every other pixel of the atlas (the #34 cells, slots 0 to 3, slots 8 to 15).
+const DEVELOP_REST_HASH := "0fc6ab2ce3ab2b4818b90f27fe906cc63996ac791ed38b1ddf217d97adc6dfad"
 
 
 func _atlas() -> Image:
@@ -104,7 +117,7 @@ func test_ac23_the_later_slots_hold_the_placeholder_and_the_spare_slots_the_old_
 	if image == null:
 		return
 	for slot: int in Table.SLOT_COUNT:
-		if slot < 4:
+		if slot < 8:
 			continue
 		var wanted: String = Table.PLACEHOLDER if slot < 12 else Table.SPARE
 		for column: int in Table.COLUMNS:
@@ -116,7 +129,7 @@ func test_ac23_the_later_slots_hold_the_placeholder_and_the_spare_slots_the_old_
 			)
 
 
-func test_ac23_the_slots_of_the_four_new_species_hold_their_own_colours() -> void:
+func test_ac23_the_slots_of_the_eight_new_species_hold_their_own_colours() -> void:
 	var image: Image = _atlas()
 	if image == null:
 		return
@@ -152,7 +165,7 @@ func test_ac23_the_slots_of_the_four_new_species_hold_their_own_colours() -> voi
 			)
 			. is_less_equal(MATCH_TOLERANCE)
 		)
-	assert_int(seen.size()).override_failure_message("the four flank colours differ").is_equal(4)
+	assert_int(seen.size()).override_failure_message("the eight flank colours differ").is_equal(8)
 
 
 func test_ac23_the_slot_to_pixel_mapping_of_rule_13() -> void:
@@ -200,3 +213,53 @@ func test_ac23_the_atlas_import_is_lossless_without_mipmaps() -> void:
 		. override_failure_message("the atlas .import file changed")
 		. is_equal("dd8c81037637233a39a8ce3e2fb18de0775eba331c0b87ef12162ed094c54cd5")
 	)
+
+
+func test_180_ac25_slots_0_to_3_keep_their_develop_colours() -> void:
+	var image: Image = _atlas()
+	if image == null:
+		return
+	for slot: int in 4:
+		for column: int in Table.COLUMNS:
+			var rect: Rect2i = Table.cell_rect(3 + slot, column)
+			(
+				assert_str(_hex(_colour(image, rect)))
+				. override_failure_message(
+					"slot %d column %d (an earlier species) changed colour" % [slot, column]
+				)
+				. is_equal(DEVELOP_SLOTS[slot][column])
+			)
+
+
+func test_180_ac25_every_pixel_outside_slots_4_to_7_is_as_on_develop() -> void:
+	var image: Image = _atlas()
+	if image == null:
+		return
+	for slot: int in range(4, 8):
+		for column: int in Table.COLUMNS:
+			image.fill_rect(Table.cell_rect(3 + slot, column), Color8(0, 0, 0, 0))
+	var context: HashingContext = HashingContext.new()
+	context.start(HashingContext.HASH_SHA256)
+	context.update(image.get_data())
+	(
+		assert_str(context.finish().hex_encode())
+		. override_failure_message(
+			"an atlas pixel outside the slots 4 to 7 differs from develop 67c1115"
+		)
+		. is_equal(DEVELOP_REST_HASH)
+	)
+
+
+func test_180_ac25_the_batch_2_slots_are_the_slots_4_to_7_of_rule_13() -> void:
+	var wanted: Dictionary[StringName, Vector2i] = {
+		Api.ZEBRA: Vector2i(16, 52),
+		Api.RASBORA: Vector2i(24, 52),
+		Api.RUMMY: Vector2i(16, 54),
+		Api.CHERRY: Vector2i(24, 54),
+	}
+	for id: StringName in wanted:
+		(
+			assert_vector(Table.cell_rect(Table.atlas_row(id), 0).position)
+			. override_failure_message("%s: back cell is not at %s" % [id, wanted[id]])
+			. is_equal(wanted[id])
+		)

@@ -16,6 +16,15 @@ extends RefCounted
 ## texel column x = 64 of rows 97 to 250, R above 128, a run of at least 2 set texels, touching
 ## runs count as one; R6 betta total height = y extent of all vertices with z at or above -0.5.
 ## Failure message of a check: "<species>.<check>: measured <value>, bounds <low>..<high>".
+##
+## #180 (plan section 3, BA decision on R7 to R12): R7 mask count line of the stripes = PNG row 174
+## (body fraction 0.503), columns 0 to 127 (the whole +X flank, dorsal to ventral midline), R above
+## 128, runs of at least 2 set texels, touching runs count as one; R8 coverage of body texels = set
+## texels of the channel in rows 97 to 250 (154 x 256 = 39,424) over 39,424; R9 the rummy-nose R
+## coverage is over the whole mask (65,536) like the guppy, so checks are dispatched by full name;
+## R10 centroid = mean of f(row) over the set texels of rows 97 to 250 with f(row) = ((row + 0.5) /
+## 256 - 0.38) / 0.6, span = max f minus min f; R11 every G texel of the whole mask lies in PNG rows
+## 95 to 142 (rows 95 and 96, the dilation in front of the snout, count as inside).
 
 const Checks := preload("res://tests/helpers/fish_species_checks.gd")
 const Proof := preload("res://tests/helpers/proof_fish_checks.gd")
@@ -30,6 +39,16 @@ const COUNT_ROW_LAST := 250
 const RUN_MIN := 2
 const MASK_THRESHOLD := 128
 const BOUND_EPS := 1e-6
+const STRIPE_ROW := 174
+const STRIPE_COLUMN_LAST := 127
+const BODY_TEXELS := (COUNT_ROW_LAST - COUNT_ROW_FIRST + 1) * 256
+const CHANNEL_R := 0
+const CHANNEL_G := 1
+const G_ROW_FIRST := 95
+const G_ROW_LAST := 142
+## Species whose "mask_r_coverage" is the share of body texels (R8); the guppy and the rummy-nose
+## tetra count over the whole mask (R9).
+const BODY_COVERAGE_SPECIES: PackedStringArray = ["zebra_danio", "harlequin_rasbora"]
 
 
 ## Plain data of one model: body points with an eye flag each, and the fin components.
@@ -272,6 +291,109 @@ static func red_coverage(mask: Image) -> float:
 	return float(set_count) / float(mask.get_width() * mask.get_height())
 
 
+# --- #180 mask measures (R7 to R11) ---
+
+
+static func _lit_channel(mask: Image, x: int, y: int, channel: int) -> bool:
+	var texel: Color = mask.get_pixel(x, y)
+	return (texel.r8 if channel == CHANNEL_R else texel.g8) > MASK_THRESHOLD
+
+
+## The body-length fraction from the snout of a PNG row (R10).
+static func body_fraction(row: int) -> float:
+	return ((float(row) + 0.5) / 256.0 - 0.38) / 0.6
+
+
+## R7: the runs of at least 2 set R texels along one texel row, columns `first` to `last`.
+static func row_run_count(
+	mask: Image, row: int = STRIPE_ROW, first: int = 0, last: int = STRIPE_COLUMN_LAST
+) -> int:
+	var runs: int = 0
+	var length: int = 0
+	for column: int in range(first, last + 1):
+		if _lit_channel(mask, column, row, CHANNEL_R):
+			length += 1
+		else:
+			if length >= RUN_MIN:
+				runs += 1
+			length = 0
+	if length >= RUN_MIN:
+		runs += 1
+	return runs
+
+
+## R8: the share of the body texels (rows 97 to 250, all columns) with the channel above 128.
+static func body_coverage(mask: Image, channel: int) -> float:
+	var set_count: int = 0
+	for y: int in range(COUNT_ROW_FIRST, COUNT_ROW_LAST + 1):
+		for x: int in mask.get_width():
+			if _lit_channel(mask, x, y, channel):
+				set_count += 1
+	return float(set_count) / float(BODY_TEXELS)
+
+
+## R10: the mean body fraction of the set texels of the body rows; -1 when the channel is empty.
+static func centroid(mask: Image, channel: int) -> float:
+	var total: float = 0.0
+	var count: int = 0
+	for y: int in range(COUNT_ROW_FIRST, COUNT_ROW_LAST + 1):
+		for x: int in mask.get_width():
+			if _lit_channel(mask, x, y, channel):
+				total += body_fraction(y)
+				count += 1
+	return -1.0 if count == 0 else total / float(count)
+
+
+## R10: the largest minus the smallest body fraction of the set texels of the body rows; 0 when the
+## channel is empty.
+static func span_of(mask: Image, channel: int) -> float:
+	var low: float = INF
+	var high: float = -INF
+	for y: int in range(COUNT_ROW_FIRST, COUNT_ROW_LAST + 1):
+		for x: int in mask.get_width():
+			if _lit_channel(mask, x, y, channel):
+				low = minf(low, body_fraction(y))
+				high = maxf(high, body_fraction(y))
+	return 0.0 if high < low else high - low
+
+
+## R11: the number of G texels of the whole mask above 128 outside the PNG rows 95 to 142.
+static func g_texels_outside_nose_rows(mask: Image) -> int:
+	var outside: int = 0
+	for y: int in mask.get_height():
+		if y >= G_ROW_FIRST and y <= G_ROW_LAST:
+			continue
+		for x: int in mask.get_width():
+			if _lit_channel(mask, x, y, CHANNEL_G):
+				outside += 1
+	return outside
+
+
+## "" when no G texel lies outside the nose rows, else the message of the check.
+static func g_row_failure(check_name: String, mask: Image) -> String:
+	var outside: int = g_texels_outside_nose_rows(mask)
+	if outside == 0:
+		return ""
+	var first_row: int = -1
+	var last_row: int = -1
+	for y: int in mask.get_height():
+		if y >= G_ROW_FIRST and y <= G_ROW_LAST:
+			continue
+		for x: int in mask.get_width():
+			if _lit_channel(mask, x, y, CHANNEL_G):
+				if first_row < 0:
+					first_row = y
+				last_row = y
+				break
+	return (
+		(
+			"%s: %d G texels lie outside the rows %d..%d (the first 0.30 of the body),"
+			+ " first offending row %d, last offending row %d"
+		)
+		% [check_name, outside, G_ROW_FIRST, G_ROW_LAST, first_row, last_row]
+	)
+
+
 # --- the named checks ---
 
 
@@ -304,9 +426,20 @@ static func values(geo: Geo, mask: Image, check_name: String) -> Array[float]:
 			if result.is_empty():
 				result.append(-1.0)
 		"mask_r_coverage":
-			result.append(red_coverage(mask))
+			if BODY_COVERAGE_SPECIES.has(check_name.get_slice(".", 0)):
+				result.append(body_coverage(mask, CHANNEL_R))
+			else:
+				result.append(red_coverage(mask))
 		"mask_r_bars", "mask_r_bands":
 			result.append(float(run_count(mask)))
+		"mask_r_stripes":
+			result.append(float(row_run_count(mask)))
+		"mask_g_nose":
+			result.append(body_coverage(mask, CHANNEL_G))
+		"mask_r_centroid":
+			result.append(centroid(mask, CHANNEL_R))
+		"mask_r_length":
+			result.append(span_of(mask, CHANNEL_R))
 	return result
 
 
@@ -344,4 +477,8 @@ static func species_failures(
 		)
 		if not message.is_empty():
 			failures.append(message)
+		if kind == Table.MASK and str(entry["name"]).ends_with(".mask_g_nose") and mask != null:
+			var rows_message: String = g_row_failure(str(entry["name"]), mask)
+			if not rows_message.is_empty():
+				failures.append(rows_message)
 	return failures
