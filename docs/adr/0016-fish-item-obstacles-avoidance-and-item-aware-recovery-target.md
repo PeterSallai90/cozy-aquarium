@@ -1177,3 +1177,47 @@ changes. No steering rule changes.
   addendum on #168). The 90 s budget of the issue stays.
 - #181 and any later species batch: add the species file and its two entries. No #168 test is
   edited.
+
+### Implementation note: the escape goal of a fish that has stopped (9810110)
+
+Date: 2026-12-09. Code review round 1 of the Amendment 5 work. This is a steering change. The
+decision above says "No steering rule changes", and item 4 says the second change list "stands as
+written", so this note records the one deviation.
+
+- **What.** `FishSwimItems._find_escape` keeps the stored escape goal only while the fish moves at
+  `stuck_speed_m_s` or faster and is still within `item_escape_refresh_ratio x item_radius_m` of the
+  point the goal was found from. Before 9810110 only the distance counted. A slower fish now finds
+  its escape goal again, from where it is, on every refresh while it is escaping. `refresh` runs
+  every `neighbour_period_s` (0.05 s), so the search runs at most 20 times a second per fish. It does
+  not run every step.
+- **Why.** The frozen-fish check caught an angelfish held 1 cm from an item for 10 s. Its escape
+  goal was stale and lay across a box: the box braked the fish to a stop short of the goal, and
+  because a stopped fish never left the refresh distance, the goal was never found again.
+- **No new value.** The speed test reuses `FishSwimParams.stuck_speed_m_s` (`stuck_speed_fraction`
+  x top speed), the threshold of the stuck rule. No tuning field is added. A fish that is not
+  escaping, and any fish in a tank with no items, is unchanged.
+- **Cost** (architect profile, 2026-12-09). The static 10-item run of the catalog suite was used:
+  4 fish, 150 s at 1/60 s, the committed run helper, and an instrumented subclass of
+  `FishSwimItems` injected into the sim in a scratch runner. No committed file was changed.
+
+  | Species | Escape searches | Of these added by 9810110 | Time per search | Added time per run |
+  | --- | --- | --- | --- | --- |
+  | Discus | 5964 | 5776 | about 0.16 ms | about 0.9 s of about 25 s |
+  | Kuhli loach | 180 | 96 | about 1.8 ms | about 0.2 s of about 21 s |
+  | Bronze corydoras | 110 | 52 | about 1.5 ms | under 0.1 s of about 16 s |
+  | Neon tetra | 0 | 0 | | 0 |
+
+  The rule does not make the runs slower overall. With the escape rule from before 9810110, the
+  same instrumented runs took about 30.6 s (discus), 21.4 s (kuhli loach) and 18.0 s (bronze
+  corydoras), against about 25.0 s, 21.1 s and 15.9 s with it. The trajectories differ, and with
+  stale goals the fish plan more routes. The slow catalog runs are slow because of the route
+  planner and the open-gap pair tests (technical plan on #168, 2026-12-09). The escape search is
+  not the cause.
+- **For #49.** In a 60-fish tank the bound is one search per escaping, slow fish per 0.05 s
+  refresh. A kuhli loach search costs up to about 1.8 ms. Keep this in mind when that issue
+  measures the frame time.
+- **Observation (not changed here).** In the static run, the discus is escaping in 55 percent of
+  its fish-steps. In 88 percent of those it moves slower than `stuck_speed_m_s`. Almost all of those
+  steps (17177 of 17327) are within a quarter body length of the escape goal. No centre enters a
+  box, and the catalog suite does not check the discus for frozen fish. The developer or the
+  tester should look at this when a discus check is added. It is not a finding of this review.
