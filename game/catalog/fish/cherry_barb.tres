@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="FishSpecies" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://catalog/fish_species.gd" id="1_species"]
+[ext_resource type="PackedScene" path="res://assets/fish/scenes/cherry_barb.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_species")
+id = &"cherry_barb"
+name_key = "fish.cherry_barb.name"
+description_key = "fish.cherry_barb.description"
+scientific_name = "Puntius titteya"
+scene = ExtResource("2_scene")
+colour_variants = Array[Color]([Color(0.85098039, 0.26666667, 0.29019608, 1), Color(0.85098039, 0.64705882, 0.35294118, 1), Color(0.58823529, 0.13333333, 0.19607843, 1)])
+adult_length_cm = 3.8
+preferred_zone = 2
+schooling = false
+swim_speed = 0.9
+group_style = 3
+idle_share = 0.28
+dart_interval_min_s = 30.0
+dart_interval_max_s = 55.0
+dart_duration_min_s = 0.6
+dart_duration_max_s = 1.2
+turn_rate_max_deg_s = 150.0
+pitch_limit_deg = 20.0
+nose_down_bias_deg = 0.0
+temp_min_c = 23.0
+temp_max_c = 27.0
+ph_min = 6.0
+ph_max = 7.5
+min_group_size = 6
+min_tank_litres = 54
+bioload = 0.3
+temperament = 1
+diet = Array[StringName]([&"flakes", &"pellets", &"live", &"frozen", &"vegetable"])
+light_preference = 1
+needs_hiding_places = true
+incompatible_with = Array[StringName]([])

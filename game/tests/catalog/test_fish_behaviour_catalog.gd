@@ -1,4 +1,12 @@
 extends GdUnitTestSuite
+## #179 and #180 AC 2 (owner: developer): the eight new species have a group_style (guppy
+## LOOSE_GROUP, betta SOLITARY, discus LOOSE_GROUP, kuhli loach FORAGING_GROUP, zebra danio
+## LOOSE_GROUP, harlequin rasbora and rummy-nose tetra TIGHT_SCHOOL, cherry barb LOOSE_GROUP; the
+## idle shares of the zebra danio 0.17 and the rummy-nose tetra 0.19 are the BA decision that
+## moved them off the #35 floor of 0.15), a schooling flag that follows it,
+## the swim values of the domain BA table inside the #35 bounds, and a zone that does not
+## contradict the style (FORAGING_GROUP only on the BOTTOM zone). The value tables below are keyed
+## by id; the guard test fails when their key set differs from the one species table (AC 24).
 ## #35 catalog part (owner: developer): FishSpecies.group_style (append-only enum, BA decisions Q1
 ## and Q2), the schooling consistency rule, the new Mode 1 behaviour fields on FishSpecies (Q3) and
 ## that no Mode 2 field is dropped (Q19). UNSET is rejected for every shipped species. The species
@@ -8,6 +16,7 @@ extends GdUnitTestSuite
 ## values, on copies of a shipped species; a forgotten (0) value is caught by the rule below.
 
 const Api := preload("res://tests/helpers/fish_api.gd")
+const Table := preload("res://tests/helpers/fish_species_table.gd")
 
 const MODE_2_FIELDS: PackedStringArray = [
 	"temp_min_c",
@@ -45,6 +54,29 @@ const GROUP_STYLE: Dictionary[StringName, int] = {
 	&"neon_tetra": STYLE_TIGHT,
 	&"angelfish": STYLE_LOOSE,
 	&"bronze_corydoras": STYLE_FORAGING,
+	&"guppy": STYLE_LOOSE,
+	&"betta": STYLE_SOLITARY,
+	&"discus": STYLE_LOOSE,
+	&"kuhli_loach": STYLE_FORAGING,
+	&"zebra_danio": STYLE_LOOSE,
+	&"harlequin_rasbora": STYLE_TIGHT,
+	&"rummy_nose_tetra": STYLE_TIGHT,
+	&"cherry_barb": STYLE_LOOSE,
+}
+const ZONE_BOTTOM := 3
+## Species id to the preferred_zone of the domain BA table (UNSET 0, TOP 1, MIDDLE 2, BOTTOM 3).
+const ZONE: Dictionary[StringName, int] = {
+	&"neon_tetra": 2,
+	&"angelfish": 2,
+	&"bronze_corydoras": 3,
+	&"guppy": 1,
+	&"betta": 2,
+	&"discus": 2,
+	&"kuhli_loach": 3,
+	&"zebra_danio": 1,
+	&"harlequin_rasbora": 2,
+	&"rummy_nose_tetra": 2,
+	&"cherry_barb": 2,
 }
 ## The rule of the BA decision Q2 as a table over all five enum values (synthetic).
 const SCHOOLING_OF_STYLE: Dictionary[int, bool] = {
@@ -81,12 +113,28 @@ const BEHAVIOUR: Dictionary[StringName, Array] = {
 	&"neon_tetra": [0.20, 20.0, 40.0, 0.5, 1.0, 180.0, 25.0, 0.0],
 	&"bronze_corydoras": [0.40, 25.0, 50.0, 0.5, 1.0, 140.0, 30.0, 10.0],
 	&"angelfish": [0.30, 40.0, 60.0, 0.8, 1.5, 90.0, 20.0, 0.0],
+	&"guppy": [0.18, 20.0, 40.0, 0.5, 1.0, 170.0, 25.0, 0.0],
+	&"betta": [0.35, 40.0, 60.0, 0.6, 1.2, 100.0, 20.0, 0.0],
+	&"discus": [0.30, 40.0, 60.0, 0.8, 1.5, 80.0, 15.0, 0.0],
+	&"kuhli_loach": [0.30, 25.0, 50.0, 0.5, 1.0, 150.0, 30.0, 8.0],
+	&"zebra_danio": [0.17, 20.0, 30.0, 0.5, 1.0, 200.0, 25.0, 0.0],
+	&"harlequin_rasbora": [0.22, 25.0, 45.0, 0.5, 1.0, 170.0, 20.0, 0.0],
+	&"rummy_nose_tetra": [0.19, 20.0, 40.0, 0.5, 1.0, 185.0, 20.0, 0.0],
+	&"cherry_barb": [0.28, 30.0, 55.0, 0.6, 1.2, 150.0, 20.0, 0.0],
 }
 ## Species id to the allowed [lowest, highest] mean idle share of the domain BA table.
 const IDLE_BOUNDS: Dictionary[StringName, Array] = {
 	&"neon_tetra": [0.15, 0.25],
 	&"bronze_corydoras": [0.35, 0.45],
 	&"angelfish": [0.25, 0.35],
+	&"guppy": [0.15, 0.20],
+	&"betta": [0.30, 0.40],
+	&"discus": [0.25, 0.35],
+	&"kuhli_loach": [0.25, 0.35],
+	&"zebra_danio": [0.15, 0.20],
+	&"harlequin_rasbora": [0.18, 0.26],
+	&"rummy_nose_tetra": [0.16, 0.22],
+	&"cherry_barb": [0.22, 0.34],
 }
 
 
@@ -136,6 +184,51 @@ func _behaviour_failures(definition: Resource) -> PackedStringArray:
 	if bias < 0.0 or bias >= _number(definition, "pitch_limit_deg"):
 		failures.append("nose_down_bias_deg is outside 0 to the pitch limit")
 	return failures
+
+
+func test_35_the_value_tables_have_exactly_the_rows_of_the_species_table() -> void:
+	for keys: Array in [GROUP_STYLE.keys(), ZONE.keys(), BEHAVIOUR.keys(), IDLE_BOUNDS.keys()]:
+		assert_str(Table.guard_failures(keys)).is_empty()
+
+
+## The zone rule of AC 2: the foraging style belongs to the bottom zone only.
+func _zone_failures(definition: Resource) -> PackedStringArray:
+	var failures: PackedStringArray = PackedStringArray()
+	if int(definition.get("preferred_zone")) == 0:
+		failures.append("preferred_zone is UNSET")
+	if int(_number(definition, "group_style")) == STYLE_FORAGING:
+		if int(definition.get("preferred_zone")) != ZONE_BOTTOM:
+			failures.append("FORAGING_GROUP outside the BOTTOM zone")
+	return failures
+
+
+func test_35_every_species_has_the_zone_of_the_domain_ba_table_and_no_contradiction() -> void:
+	if not _have_catalog():
+		return
+	for id: StringName in Api.IDS:
+		var species: Resource = _species_or_fail(id)
+		if species == null:
+			continue
+		(
+			assert_int(int(species.get("preferred_zone")))
+			. override_failure_message("%s: preferred_zone" % id)
+			. is_equal(ZONE[id])
+		)
+		assert_array(Array(_zone_failures(species))).override_failure_message(str(id)).is_empty()
+
+
+func test_35_edge_a_species_whose_zone_and_style_contradict_fails() -> void:
+	if not _have_catalog():
+		return
+	var foraging_on_top: Resource = Api.variant_of(
+		&"guppy", {"group_style": STYLE_FORAGING, "schooling": true}
+	)
+	var unset_zone: Resource = Api.variant_of(&"betta", {"preferred_zone": 0})
+	if foraging_on_top == null or unset_zone == null:
+		assert_bool(false).override_failure_message("no guppy or betta to copy").is_true()
+		return
+	assert_int(_zone_failures(foraging_on_top).size()).is_equal(1)
+	assert_int(_zone_failures(unset_zone).size()).is_equal(1)
 
 
 func test_35_group_style_is_an_append_only_enum_with_unset_zero() -> void:

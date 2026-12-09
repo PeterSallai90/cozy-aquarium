@@ -11,5 +11,45 @@
   "bronze_corydoras": [
     "#9a7a4b",
     "#f5d9c6"
+  ],
+  "guppy": [
+    "#b5bcb0",
+    "#e8873a",
+    "#4a86c5"
+  ],
+  "betta": [
+    "#b3262e",
+    "#2b4fa3",
+    "#2ba39b"
+  ],
+  "discus": [
+    "#b07a45",
+    "#3aa6a0",
+    "#c2452f"
+  ],
+  "kuhli_loach": [
+    "#d9916f",
+    "#5a3f2e",
+    "#e3c27a"
+  ],
+  "zebra_danio": [
+    "#d6c58a",
+    "#e8b93a",
+    "#a9bcd0"
+  ],
+  "harlequin_rasbora": [
+    "#d4824a",
+    "#e59a98",
+    "#e0a83c"
+  ],
+  "rummy_nose_tetra": [
+    "#b9b98a",
+    "#aec3d6",
+    "#8e9498"
+  ],
+  "cherry_barb": [
+    "#d9444a",
+    "#d9a55a",
+    "#962232"
   ]
 }

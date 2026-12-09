@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="FishSpecies" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://catalog/fish_species.gd" id="1_species"]
+[ext_resource type="PackedScene" path="res://assets/fish/scenes/rummy_nose_tetra.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_species")
+id = &"rummy_nose_tetra"
+name_key = "fish.rummy_nose_tetra.name"
+description_key = "fish.rummy_nose_tetra.description"
+scientific_name = "Hemigrammus rhodostomus"
+scene = ExtResource("2_scene")
+colour_variants = Array[Color]([Color(0.72549020, 0.72549020, 0.54117647, 1), Color(0.68235294, 0.76470588, 0.83921569, 1), Color(0.55686275, 0.58039216, 0.59607843, 1)])
+adult_length_cm = 4.2
+preferred_zone = 2
+schooling = true
+swim_speed = 1.2
+group_style = 2
+idle_share = 0.19
+dart_interval_min_s = 20.0
+dart_interval_max_s = 40.0
+dart_duration_min_s = 0.5
+dart_duration_max_s = 1.0
+turn_rate_max_deg_s = 185.0
+pitch_limit_deg = 20.0
+nose_down_bias_deg = 0.0
+temp_min_c = 24.0
+temp_max_c = 28.0
+ph_min = 5.5
+ph_max = 7.0
+min_group_size = 8
+min_tank_litres = 60
+bioload = 0.4
+temperament = 1
+diet = Array[StringName]([&"flakes", &"pellets", &"live", &"frozen"])
+light_preference = 1
+needs_hiding_places = false
+incompatible_with = Array[StringName]([])

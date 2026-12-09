@@ -16,6 +16,12 @@ msgstr "A graceful, slow-gliding fish with long, trailing fins and a tall, sail-
 msgid "fish.angelfish.name"
 msgstr "Angelfish"
 
+msgid "fish.betta.description"
+msgstr "A proud solitary fish with long, silky fins that drift like ribbons. It hovers calmly among the plants."
+
+msgid "fish.betta.name"
+msgstr "Siamese fighting fish"
+
 msgid "fish.bronze_corydoras.description"
 msgstr "A friendly bottom dweller that shuffles along the sand in a small group. It rests quietly between short, busy runs."
 
@@ -55,13 +61,19 @@ msgid "fish.browser.title"
 msgstr "Fish"
 
 msgid "fish.card.length"
-msgstr "Adult length"
+msgstr "Adult standard length"
 
 msgid "fish.card.unknown_species"
 msgstr "Unknown species"
 
 msgid "fish.card.zone"
 msgstr "Swims in"
+
+msgid "fish.cherry_barb.description"
+msgstr "A shy, gentle fish with a dark stripe along its flank. It drifts calmly among the plants, like in the shaded streams of Sri Lanka."
+
+msgid "fish.cherry_barb.name"
+msgstr "Cherry barb"
 
 msgid "fish.default_name.01"
 msgstr "Bubbles"
@@ -153,11 +165,47 @@ msgstr "Twinkle"
 msgid "fish.default_name.30"
 msgstr "Jelly"
 
+msgid "fish.discus.description"
+msgstr "A round, calm fish shaped like a disc, with soft bands of colour. It glides slowly mid-water in a loose group."
+
+msgid "fish.discus.name"
+msgstr "Discus"
+
+msgid "fish.guppy.description"
+msgstr "A lively little fish with a fanned tail. It cruises the upper water in a loose, cheerful group and never sits still for long."
+
+msgid "fish.guppy.name"
+msgstr "Guppy"
+
+msgid "fish.harlequin_rasbora.description"
+msgstr "A deep-bodied, calm fish with a bold black triangle on its rear half. It shoals in the middle water, like in the soft forest streams."
+
+msgid "fish.harlequin_rasbora.name"
+msgstr "Harlequin rasbora"
+
+msgid "fish.kuhli_loach.description"
+msgstr "A shy, eel-like loach with dark bands along its body. It wriggles along the bottom in a small group."
+
+msgid "fish.kuhli_loach.name"
+msgstr "Kuhli loach"
+
 msgid "fish.neon_tetra.description"
 msgstr "A tiny, glowing tetra that darts about in a tight shoal. Its blue-green stripe flickers as the light moves."
 
 msgid "fish.neon_tetra.name"
 msgstr "Neon tetra"
+
+msgid "fish.rummy_nose_tetra.description"
+msgstr "A fish with a red nose and a black-and-white barred tail. It swims in a very tight school that turns as one, like in dark Amazon waters."
+
+msgid "fish.rummy_nose_tetra.name"
+msgstr "Rummy-nose tetra"
+
+msgid "fish.zebra_danio.description"
+msgstr "A lively little fish with dark stripes running from head to tail. It is always on the move near the surface, swimming in a busy group."
+
+msgid "fish.zebra_danio.name"
+msgstr "Zebra danio"
 
 msgid "fish.zone.bottom"
 msgstr "Near the bottom"

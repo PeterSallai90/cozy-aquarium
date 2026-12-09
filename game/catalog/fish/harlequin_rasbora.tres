@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="FishSpecies" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://catalog/fish_species.gd" id="1_species"]
+[ext_resource type="PackedScene" path="res://assets/fish/scenes/harlequin_rasbora.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_species")
+id = &"harlequin_rasbora"
+name_key = "fish.harlequin_rasbora.name"
+description_key = "fish.harlequin_rasbora.description"
+scientific_name = "Trigonostigma heteromorpha"
+scene = ExtResource("2_scene")
+colour_variants = Array[Color]([Color(0.83137255, 0.50980392, 0.29019608, 1), Color(0.89803922, 0.60392157, 0.59607843, 1), Color(0.87843137, 0.65882353, 0.23529412, 1)])
+adult_length_cm = 4.5
+preferred_zone = 2
+schooling = true
+swim_speed = 1.0
+group_style = 2
+idle_share = 0.22
+dart_interval_min_s = 25.0
+dart_interval_max_s = 45.0
+dart_duration_min_s = 0.5
+dart_duration_max_s = 1.0
+turn_rate_max_deg_s = 170.0
+pitch_limit_deg = 20.0
+nose_down_bias_deg = 0.0
+temp_min_c = 22.0
+temp_max_c = 27.0
+ph_min = 5.5
+ph_max = 7.0
+min_group_size = 8
+min_tank_litres = 54
+bioload = 0.5
+temperament = 1
+diet = Array[StringName]([&"flakes", &"pellets", &"live", &"frozen"])
+light_preference = 1
+needs_hiding_places = false
+incompatible_with = Array[StringName]([])

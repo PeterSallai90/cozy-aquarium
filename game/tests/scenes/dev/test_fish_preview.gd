@@ -1,10 +1,13 @@
 extends GdUnitTestSuite
+## #179 (owner: developer): the four new species get an export count each (guppy_count, betta_count,
+## discus_count, kuhli_loach_count, at least 1 by default) and show in the scene.
 ## #34 AC 36 (owner: developer): the dev route game/scenes/dev/fish_preview/fish_preview.tscn.
 ## Loaded headless it builds without errors or warnings, shows at least one fish of each species
 ## through FishView, and is not referenced from the main menu or any player-facing scene (a scan of
 ## the game files outside the scene's own folder and the tests finds no reference to it).
 
 const Api := preload("res://tests/helpers/fish_api.gd")
+const Table := preload("res://tests/helpers/fish_species_table.gd")
 const SourceScan := preload("res://tests/helpers/source_scan.gd")
 const EngineOutput := preload("res://tests/helpers/engine_output.gd")
 
@@ -89,6 +92,32 @@ func test_ac36_the_scene_shows_at_least_one_fish_of_each_species_through_fish_vi
 		(
 			assert_bool(shown.has(wanted))
 			. override_failure_message("no %s in the preview" % id)
+			. is_true()
+		)
+
+
+func test_179_the_preview_has_an_export_count_for_each_new_species() -> void:
+	if not ResourceLoader.exists(SCENE):
+		assert_bool(false).override_failure_message("%s is missing" % SCENE).is_true()
+		return
+	var root: Node = (load(SCENE) as PackedScene).instantiate()
+	auto_free(root)
+	var names: PackedStringArray = PackedStringArray()
+	for entry: Dictionary in root.get_property_list():
+		names.append(str(entry["name"]))
+	for id: StringName in Table.NEW:
+		var field: String = "%s_count" % id
+		assert_bool(names.has(field)).override_failure_message("no export %s" % field).is_true()
+		if names.has(field):
+			(
+				assert_int(int(root.get(field)))
+				. override_failure_message("%s starts below 1, so the species is not shown" % field)
+				. is_greater_equal(1)
+			)
+	for id: StringName in Table.EARLIER:
+		(
+			assert_bool(names.has("%s_count" % id))
+			. override_failure_message("lost %s_count" % id)
 			. is_true()
 		)
 

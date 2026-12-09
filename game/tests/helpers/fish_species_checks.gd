@@ -10,6 +10,7 @@ extends RefCounted
 ## name is `body` or `fin`. Whether a material is double-sided is read from the same JSON.
 
 const Checks := preload("res://tests/helpers/proof_fish_checks.gd")
+const Table := preload("res://tests/helpers/fish_species_table.gd")
 const LfsGuard := preload("res://tests/helpers/lfs_guard.gd")
 
 const ASSET_DIR := "res://assets/fish/"
@@ -19,19 +20,12 @@ const BARYCENTRIC_STEPS := 6
 const LENGTH_TOLERANCE := 0.01
 const SLICE := 0.05
 const MID_PLANE := 0.01
+const CORNER_TOLERANCE := 1e-6
+## Cell-centre match only: Godot imports UV2 as 16-bit unorm (truncation), so the
+## imported value differs from the authored one by at most 2.2e-5 UV units. 1e-4 still
+## rejects neighbouring sub-cells (0.03125) and edges.
+const CENTRE_TOLERANCE := 1e-4
 
-## adult_length_cm (standard length) of the issue table, the scale of AC 9.
-const ADULT_CM: Dictionary[StringName, float] = {
-	&"neon_tetra": 3.0,
-	&"angelfish": 12.0,
-	&"bronze_corydoras": 5.5,
-}
-## AC 9: total length including fins in body units, bounds inclusive.
-const TOTAL_UNITS: Dictionary[StringName, Vector2] = {
-	&"neon_tetra": Vector2(1.15, 1.40),
-	&"angelfish": Vector2(1.25, 1.40),
-	&"bronze_corydoras": Vector2(1.20, 1.30),
-}
 const ANGEL_HEIGHT_CAP := 1.55
 
 
@@ -176,49 +170,61 @@ static func layout_failures(m: FishModel) -> PackedStringArray:
 	return failures
 
 
+## ADR 0013 rule 13 (#179 AC 9, refinement 7): the three UV2 corners of every triangle are equal
+## within 1e-6 and sit at the centre of one of the 4 cells of the species' own atlas row or at the
+## centre of the shared eye cell; body and fin use different cells; at least 2 cells are used.
+## The old 4 x 4 grid check of the proof fish (proof_fish_checks.GRID) cannot tell sub-cells apart
+## and stays for the proof fish only.
 static func atlas_cell_failures(m: FishModel) -> PackedStringArray:
 	var failures: PackedStringArray = PackedStringArray()
+	var own: Array[Vector2] = Table.own_centres(m.id)
 	var used: Dictionary = {}
 	for role: String in ["body", "fin"]:
 		var surface: int = m.body if role == "body" else m.fin
 		var arrays: Array = m.mesh.surface_get_arrays(surface)
 		var uv2: PackedVector2Array = Checks.column_v2(arrays, Mesh.ARRAY_TEX_UV2)
 		var indices: PackedInt32Array = Checks.surface_triangles(arrays)
-		var cells: Array[Vector2i] = Checks.triangle_cells(arrays)
 		var seen: Dictionary = {}
-		var bad: int = 0
-		for t: int in cells.size():
-			seen[cells[t]] = true
-			if not _inside_cell(uv2, indices, t, cells[t]):
-				bad += 1
-		if bad > 0:
+		var split: int = 0
+		var foreign: int = 0
+		for t: int in range(0, indices.size() - 2, 3):
+			var first: Vector2 = uv2[indices[t]]
+			if (
+				first.distance_to(uv2[indices[t + 1]]) > CORNER_TOLERANCE
+				or first.distance_to(uv2[indices[t + 2]]) > CORNER_TOLERANCE
+			):
+				split += 1
+				continue
+			var matched: int = -1
+			for k: int in own.size():
+				if first.distance_to(own[k]) <= CENTRE_TOLERANCE:
+					matched = k
+			if matched < 0:
+				foreign += 1
+			else:
+				seen[matched] = true
+		if split > 0:
 			failures.append(
-				"atlas cell: surface %s has %d triangles straddling cells" % [role, bad]
+				"atlas cell: surface %s has %d triangles whose UV2 corners differ" % [role, split]
+			)
+		if foreign > 0:
+			failures.append(
+				(
+					"atlas cell: surface %s has %d triangles outside the cells of atlas_row %d"
+					% [role, foreign, Table.atlas_row(m.id)]
+				)
 			)
 		used[role] = seen
 	var body_cells: Dictionary = used["body"]
 	var fin_cells: Dictionary = used["fin"]
-	for cell: Vector2i in body_cells:
+	for cell: int in body_cells:
 		if fin_cells.has(cell):
-			failures.append("atlas cell: body and fin triangles share cell %s" % cell)
+			failures.append("atlas cell: body and fin triangles share cell %d" % cell)
 	var distinct: Dictionary = body_cells.duplicate()
 	distinct.merge(fin_cells)
 	if distinct.size() < 2:
 		failures.append("atlas cell: only %d cell(s) used, need at least 2" % distinct.size())
 	return failures
-
-
-static func _inside_cell(
-	uv2: PackedVector2Array, indices: PackedInt32Array, triangle: int, cell: Vector2i
-) -> bool:
-	var margin: Vector2 = Vector2.ONE * (Checks.INSET - Checks.CELL_TOLERANCE)
-	var low: Vector2 = Vector2(cell) / float(Checks.GRID) + margin
-	var high: Vector2 = Vector2(cell + Vector2i.ONE) / float(Checks.GRID) - margin
-	for k: int in 3:
-		var point: Vector2 = uv2[indices[triangle * 3 + k]]
-		if point.x < low.x or point.x > high.x or point.y < low.y or point.y > high.y:
-			return false
-	return true
 
 
 static func alpha_failures(m: FishModel) -> PackedStringArray:
@@ -720,7 +726,9 @@ static func mask_failures(image: Image, id: StringName) -> PackedStringArray:
 			failures.append("eye bands: the angelfish has no iris ring (170)")
 		else:
 			failures.append_array(_ring_failures(bands))
-	elif band_counts[2] > 0:
+	elif Table.EARLIER.has(id) and band_counts[2] > 0:
+		# The #34 neon tetra and corydoras have no iris band; #179 sets no iris rule for the new
+		# species (AC 10 asks for a non-empty B region only).
 		failures.append(
 			"eye bands: %s must have no iris band, found %d texels" % [id, band_counts[2]]
 		)

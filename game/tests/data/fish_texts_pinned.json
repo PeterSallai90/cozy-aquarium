@@ -1,0 +1,79 @@
+{
+  "neon_tetra": {
+    "name": { "en": "Neon tetra", "hu": "Neonhal" },
+    "description": {
+      "en": "A tiny, glowing tetra that darts about in a tight shoal. Its blue-green stripe flickers as the light moves.",
+      "hu": "Apró, csillogó hal, amely szoros rajban cikázik a vízben. Kékeszöld csíkja megvillan, ahogy változik a fény."
+    }
+  },
+  "angelfish": {
+    "name": { "en": "Angelfish", "hu": "Vitorláshal" },
+    "description": {
+      "en": "A graceful, slow-gliding fish with long, trailing fins and a tall, sail-like body. It likes a quiet corner among the plants.",
+      "hu": "Kecses, lassan úszó hal hosszú, lebegő uszonyokkal és magas, vitorlaszerű testtel. Szívesen megpihen egy csendes sarokban, a növények között."
+    }
+  },
+  "bronze_corydoras": {
+    "name": { "en": "Bronze corydoras", "hu": "Bronz páncélosharcsa" },
+    "description": {
+      "en": "A friendly bottom dweller that shuffles along the sand in a small group. It rests quietly between short, busy runs.",
+      "hu": "Barátságos fenéklakó, amely kis csoportban csoszog a homok fölött. Rövid, igyekvő szaladások között csendben pihen."
+    }
+  },
+  "guppy": {
+    "name": { "en": "Guppy", "hu": "Guppi" },
+    "description": {
+      "en": "A lively little fish with a fanned tail. It cruises the upper water in a loose, cheerful group and never sits still for long.",
+      "hu": "Eleven kis hal legyezőszerű farokkal. Laza, vidám csapatban úszkál a víz felső részén, és sosem marad sokáig egy helyben."
+    }
+  },
+  "betta": {
+    "name": { "en": "Siamese fighting fish", "hu": "Sziámi harcoshal" },
+    "description": {
+      "en": "A proud solitary fish with long, silky fins that drift like ribbons. It hovers calmly among the plants.",
+      "hu": "Büszke magányos hal hosszú, selymes uszonyokkal, amelyek szalagként lebegnek. Nyugodtan lebeg a növények között."
+    }
+  },
+  "discus": {
+    "name": { "en": "Discus", "hu": "Diszkoszhal" },
+    "description": {
+      "en": "A round, calm fish shaped like a disc, with soft bands of colour. It glides slowly mid-water in a loose group.",
+      "hu": "Kerek, nyugodt, korong alakú hal lágy színsávokkal. Lassan siklik a víz közepén, laza csoportban."
+    }
+  },
+  "kuhli_loach": {
+    "name": { "en": "Kuhli loach", "hu": "Párduccsík" },
+    "description": {
+      "en": "A shy, eel-like loach with dark bands along its body. It wriggles along the bottom in a small group.",
+      "hu": "Félénk, angolnaszerű csík sötét sávokkal a testén. Kis csoportban tekereg a fenéken."
+    }
+  },
+  "zebra_danio": {
+    "name": { "en": "Zebra danio", "hu": "Zebradánió" },
+    "description": {
+      "en": "A lively little fish with dark stripes running from head to tail. It is always on the move near the surface, swimming in a busy group.",
+      "hu": "Eleven kis hal sötét csíkokkal, amelyek a fejétől a farkáig futnak. Mindig mozgásban van a felszín közelében, élénk csapatban úszik."
+    }
+  },
+  "harlequin_rasbora": {
+    "name": { "en": "Harlequin rasbora", "hu": "Ékfoltos razbóra" },
+    "description": {
+      "en": "A deep-bodied, calm fish with a bold black triangle on its rear half. It shoals in the middle water, like in the soft forest streams.",
+      "hu": "Magas testű, nyugodt hal, hátsó felén határozott fekete háromszöggel. A víz közepén úszik rajban, mint a lágy vizű erdei patakokban."
+    }
+  },
+  "rummy_nose_tetra": {
+    "name": { "en": "Rummy-nose tetra", "hu": "Vörösorrú pontylazac" },
+    "description": {
+      "en": "A fish with a red nose and a black-and-white barred tail. It swims in a very tight school that turns as one, like in dark Amazon waters.",
+      "hu": "Vörös orrú hal fekete-fehér csíkos farokkal. Nagyon szoros rajban úszik, amely egyszerre fordul, mint az Amazonas sötét vizeiben."
+    }
+  },
+  "cherry_barb": {
+    "name": { "en": "Cherry barb", "hu": "Karcsú díszmárna" },
+    "description": {
+      "en": "A shy, gentle fish with a dark stripe along its flank. It drifts calmly among the plants, like in the shaded streams of Sri Lanka.",
+      "hu": "Félénk, szelíd hal sötét csíkkal az oldalán. Nyugodtan úszkál a növények között, mint Srí Lanka árnyas patakjaiban."
+    }
+  }
+}

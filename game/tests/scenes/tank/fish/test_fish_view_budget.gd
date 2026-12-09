@@ -1,4 +1,8 @@
 extends GdUnitTestSuite
+## #179 AC 14 and AC 27, #180 AC 14 (owner: developer, runs second): 60 fish spread over the eleven
+## species of the one table give one fish node per entry with its species scene and variant colour
+## and one ShaderMaterial per species (eleven in total, sharing one Shader); the draw-call setup of
+## #34 AC 24 still holds (at most 240 calls) and the scene raises no warning or error.
 ## #34 AC 24 (spans the technical-artist's materials and the developer's FishView; the developer
 ## runs second and owns the fix): given 60 fish of the three species (20 each), there is one
 ## ShaderMaterial per species (three in total, sharing one Shader) and every per-fish difference
@@ -12,7 +16,8 @@ extends GdUnitTestSuite
 const Api := preload("res://tests/helpers/fish_api.gd")
 const FishRig := preload("res://tests/helpers/fish_view_rig.gd")
 
-const PER_SPECIES := 20
+const FISH_COUNT := 60
+const SPECIES_COUNT := 11
 const MAX_CALLS_PER_FISH := 4
 const MAX_CALLS_TOTAL := 240
 const PASSES := 2
@@ -20,20 +25,25 @@ const PASSES := 2
 
 func _sixty() -> AquariumModel:
 	var fish: Array = []
-	var index: int = 0
-	for species: StringName in Api.IDS:
-		for count: int in PER_SPECIES:
-			index += 1
-			fish.append(FishRig.fish("%08x" % (0x1000 + index), species, count % 2))
+	for index: int in FISH_COUNT:
+		var species: StringName = Api.IDS[index % Api.IDS.size()]
+		fish.append(
+			FishRig.fish(
+				"%08x" % (0x1000 + index + 1), species, floori(index / float(SPECIES_COUNT)) % 2
+			)
+		)
 	return FishRig.model(FishRig.LARGE, FishRig.SAND, fish)
 
 
-func test_ac24_sixty_fish_use_three_species_materials_that_share_one_shader() -> void:
+func test_ac27_sixty_fish_use_eleven_species_materials_that_share_one_shader() -> void:
+	assert_int(Api.IDS.size()).override_failure_message("eleven species in the table").is_equal(
+		SPECIES_COUNT
+	)
 	var rig: FishRig.Rig = FishRig.open(self, _sixty())
 	assert_object(rig.view).override_failure_message("FishView is missing").is_not_null()
 	if rig.view == null:
 		return
-	assert_int(rig.view.get_child_count()).is_equal(60)
+	assert_int(rig.view.get_child_count()).is_equal(FISH_COUNT)
 	var by_species: Dictionary = {}
 	var shaders: Dictionary = {}
 	var total_calls: int = 0
@@ -81,14 +91,16 @@ func test_ac24_sixty_fish_use_three_species_materials_that_share_one_shader() ->
 			)
 			shaders[material.shader] = true
 		total_calls += instance.mesh.get_surface_count() * PASSES
-	assert_int(by_species.size()).override_failure_message("one material per species").is_equal(3)
+	assert_int(by_species.size()).override_failure_message("one material per species").is_equal(
+		SPECIES_COUNT
+	)
 	var materials: Dictionary = {}
 	for species: Variant in by_species:
 		materials[by_species[species]] = true
-	assert_int(materials.size()).is_equal(3)
+	assert_int(materials.size()).is_equal(SPECIES_COUNT)
 	(
 		assert_int(shaders.size())
-		. override_failure_message("the three materials must share one Shader")
+		. override_failure_message("the eleven materials must share one Shader")
 		. is_equal(1)
 	)
 	assert_int(total_calls).is_less_equal(MAX_CALLS_TOTAL)

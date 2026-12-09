@@ -15,6 +15,12 @@ msgstr ""
 msgid "fish.angelfish.name"
 msgstr ""
 
+msgid "fish.betta.description"
+msgstr ""
+
+msgid "fish.betta.name"
+msgstr ""
+
 msgid "fish.bronze_corydoras.description"
 msgstr ""
 
@@ -60,6 +66,12 @@ msgid "fish.card.unknown_species"
 msgstr ""
 
 msgid "fish.card.zone"
+msgstr ""
+
+msgid "fish.cherry_barb.description"
+msgstr ""
+
+msgid "fish.cherry_barb.name"
 msgstr ""
 
 msgid "fish.default_name.01"
@@ -152,10 +164,46 @@ msgstr ""
 msgid "fish.default_name.30"
 msgstr ""
 
+msgid "fish.discus.description"
+msgstr ""
+
+msgid "fish.discus.name"
+msgstr ""
+
+msgid "fish.guppy.description"
+msgstr ""
+
+msgid "fish.guppy.name"
+msgstr ""
+
+msgid "fish.harlequin_rasbora.description"
+msgstr ""
+
+msgid "fish.harlequin_rasbora.name"
+msgstr ""
+
+msgid "fish.kuhli_loach.description"
+msgstr ""
+
+msgid "fish.kuhli_loach.name"
+msgstr ""
+
 msgid "fish.neon_tetra.description"
 msgstr ""
 
 msgid "fish.neon_tetra.name"
+msgstr ""
+
+msgid "fish.rummy_nose_tetra.description"
+msgstr ""
+
+msgid "fish.rummy_nose_tetra.name"
+msgstr ""
+
+msgid "fish.zebra_danio.description"
+msgstr ""
+
+msgid "fish.zebra_danio.name"
 msgstr ""
 
 msgid "fish.zone.bottom"

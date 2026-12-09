@@ -16,6 +16,12 @@ msgstr "Kecses, lassan úszó hal hosszú, lebegő uszonyokkal és magas, vitorl
 msgid "fish.angelfish.name"
 msgstr "Vitorláshal"
 
+msgid "fish.betta.description"
+msgstr "Büszke magányos hal hosszú, selymes uszonyokkal, amelyek szalagként lebegnek. Nyugodtan lebeg a növények között."
+
+msgid "fish.betta.name"
+msgstr "Sziámi harcoshal"
+
 msgid "fish.bronze_corydoras.description"
 msgstr "Barátságos fenéklakó, amely kis csoportban csoszog a homok fölött. Rövid, igyekvő szaladások között csendben pihen."
 
@@ -55,13 +61,19 @@ msgid "fish.browser.title"
 msgstr "Halak"
 
 msgid "fish.card.length"
-msgstr "Kifejlett hossz"
+msgstr "Kifejlett standard hossz"
 
 msgid "fish.card.unknown_species"
 msgstr "Ismeretlen faj"
 
 msgid "fish.card.zone"
 msgstr "Itt úszik"
+
+msgid "fish.cherry_barb.description"
+msgstr "Félénk, szelíd hal sötét csíkkal az oldalán. Nyugodtan úszkál a növények között, mint Srí Lanka árnyas patakjaiban."
+
+msgid "fish.cherry_barb.name"
+msgstr "Karcsú díszmárna"
 
 msgid "fish.default_name.01"
 msgstr "Buborék"
@@ -153,11 +165,47 @@ msgstr "Csillám"
 msgid "fish.default_name.30"
 msgstr "Zselé"
 
+msgid "fish.discus.description"
+msgstr "Kerek, nyugodt, korong alakú hal lágy színsávokkal. Lassan siklik a víz közepén, laza csoportban."
+
+msgid "fish.discus.name"
+msgstr "Diszkoszhal"
+
+msgid "fish.guppy.description"
+msgstr "Eleven kis hal legyezőszerű farokkal. Laza, vidám csapatban úszkál a víz felső részén, és sosem marad sokáig egy helyben."
+
+msgid "fish.guppy.name"
+msgstr "Guppi"
+
+msgid "fish.harlequin_rasbora.description"
+msgstr "Magas testű, nyugodt hal, hátsó felén határozott fekete háromszöggel. A víz közepén úszik rajban, mint a lágy vizű erdei patakokban."
+
+msgid "fish.harlequin_rasbora.name"
+msgstr "Ékfoltos razbóra"
+
+msgid "fish.kuhli_loach.description"
+msgstr "Félénk, angolnaszerű csík sötét sávokkal a testén. Kis csoportban tekereg a fenéken."
+
+msgid "fish.kuhli_loach.name"
+msgstr "Párduccsík"
+
 msgid "fish.neon_tetra.description"
 msgstr "Apró, csillogó hal, amely szoros rajban cikázik a vízben. Kékeszöld csíkja megvillan, ahogy változik a fény."
 
 msgid "fish.neon_tetra.name"
 msgstr "Neonhal"
+
+msgid "fish.rummy_nose_tetra.description"
+msgstr "Vörös orrú hal fekete-fehér csíkos farokkal. Nagyon szoros rajban úszik, amely egyszerre fordul, mint az Amazonas sötét vizeiben."
+
+msgid "fish.rummy_nose_tetra.name"
+msgstr "Vörösorrú pontylazac"
+
+msgid "fish.zebra_danio.description"
+msgstr "Eleven kis hal sötét csíkokkal, amelyek a fejétől a farkáig futnak. Mindig mozgásban van a felszín közelében, élénk csapatban úszik."
+
+msgid "fish.zebra_danio.name"
+msgstr "Zebradánió"
 
 msgid "fish.zone.bottom"
 msgstr "A fenék közelében"
