@@ -73,7 +73,7 @@ func _passes(
 ) -> bool:
 	var catalog: ItemCatalog = _items.get_catalog()
 	var definition: ItemDefinition = catalog.get_definition(candidate.catalog_id)
-	if not _usable(definition, candidate):
+	if not is_usable(definition, candidate):
 		return false
 	if not (
 		is_finite(candidate.position.x)
@@ -144,7 +144,7 @@ func _free_of_others(
 		if other.uid == skip_uid:
 			continue
 		var other_definition: ItemDefinition = catalog.get_definition(other.catalog_id)
-		if not _usable(other_definition, other):
+		if not is_usable(other_definition, other):
 			continue
 		if not (
 			is_finite(other.position.x)
@@ -169,7 +169,7 @@ func _free_of_others(
 
 
 ## True when the definition exists and the item has a size that can be placed.
-static func _usable(definition: ItemDefinition, item: PlacedItem) -> bool:
+static func is_usable(definition: ItemDefinition, item: PlacedItem) -> bool:
 	if definition == null:
 		return false
 	var size: Vector3 = definition.footprint_cm

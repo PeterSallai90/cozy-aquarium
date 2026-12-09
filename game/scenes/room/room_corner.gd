@@ -87,7 +87,7 @@ func _ready() -> void:
 	_placement.setup(
 		_model, _history, _item_source, PlacementRules.new(_catalog, _item_source, _substrates)
 	)
-	_fish.setup(_model, _catalog, _substrates)
+	_fish.setup(_model, _catalog, _substrates, null, null, _item_source)
 	_fish_labels.setup(_model, _fish)
 	_model.tank_changed.connect(_on_tank_changed)
 	_model.model_reset.connect(_show_tank)
