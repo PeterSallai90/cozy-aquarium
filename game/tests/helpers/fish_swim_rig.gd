@@ -37,6 +37,7 @@ const FLIP_DEADBAND: float = 0.05
 const PITCH_MARGIN_DEG: float = 0.5
 const HEAD_FIRST_MAX_DEG: float = 30.0
 const HEAD_FIRST_MIN_SPEED: float = 0.10
+const PITCH_RATE_EPS: float = 1e-6
 
 
 ## One fish of a setup with the values the checks need.
@@ -52,6 +53,10 @@ class Member:
 	var top: float = 0.0
 	var turn_cap: float = 0.0
 	var pitch_cap: float = 0.0
+	## The largest travel pitch rate (turn rate cap x pitch_rate_fraction, rad/s) and the largest
+	## speed change per second (top speed / accel_ramp_s) of the shipped tuning.
+	var pitch_rate_cap: float = 0.0
+	var accel_cap: float = 0.0
 	var zone: int = 0
 	var speed_factor: float = 1.0
 
@@ -131,7 +136,8 @@ class Observer:
 
 ## The smoothness checker of the plan (Q5), applied in every steering test: acceleration, speed and
 ## head-first checks skip the steps of the recovery ease (DoR note 2); the turn cap, the pitch
-## limit, the yaw acceleration, the heading-rate sign flips and the "no teleport" bound never skip.
+## limit, the pitch rate cap, the yaw acceleration, the heading-rate sign flips and the "no
+## teleport" bound never skip.
 class Smooth:
 	extends RefCounted
 	var violations: Dictionary[String, int] = {}
@@ -144,6 +150,7 @@ class Smooth:
 	var _prev_pos: PackedVector3Array = PackedVector3Array()
 	var _prev_speed: PackedFloat64Array = PackedFloat64Array()
 	var _prev_yaw: PackedFloat64Array = PackedFloat64Array()
+	var _prev_travel: PackedFloat64Array = PackedFloat64Array()
 	var _prev_rate: PackedFloat64Array = PackedFloat64Array()
 	var _prev_rec: PackedByteArray = PackedByteArray()
 	var _flips: Array[PackedFloat64Array] = []
@@ -177,6 +184,7 @@ class Smooth:
 		_prev_pos = obs.position.duplicate()
 		_prev_speed = obs.speed.duplicate()
 		_prev_yaw = obs.yaw.duplicate()
+		_prev_travel = obs.travel_pitch.duplicate()
 		_prev_rate = obs.yaw_rate.duplicate()
 		_prev_rec = obs.recovering.duplicate()
 		_has_prev = true
@@ -233,6 +241,16 @@ class Smooth:
 		var turned: float = absf(wrapf(obs.yaw[index] - _prev_yaw[index], -PI, PI))
 		if turned > member.turn_cap * delta * (1.0 + 1e-6) + 1e-7:
 			_flag("heading_rate", member, time, "turned %.4f rad" % turned)
+		# The travel pitch changes only by the pitch steering, so its rate cap holds in every step,
+		# recovery included (ADR 0016 Amendment 2).
+		var pitched: float = absf(obs.travel_pitch[index] - _prev_travel[index])
+		if pitched > member.pitch_rate_cap * delta + PITCH_RATE_EPS:
+			_flag(
+				"pitch_rate",
+				member,
+				time,
+				"travel pitch step %.5f rad, cap %.5f" % [pitched, member.pitch_rate_cap * delta]
+			)
 
 	func _count_flips(index: int, member: Member, rate: float, time: float) -> void:
 		if absf(rate) <= member.turn_cap * FLIP_DEADBAND:
@@ -500,6 +518,8 @@ static func member_of(
 	member.top = float(member.species.get("swim_speed")) * Api.TOP_SPEED_K * member.length_m
 	member.turn_cap = deg_to_rad(_field(member.species, "turn_rate_max_deg_s"))
 	member.pitch_cap = deg_to_rad(_field(member.species, "pitch_limit_deg"))
+	member.pitch_rate_cap = member.turn_cap * float(Api.tuning().get("pitch_rate_fraction"))
+	member.accel_cap = member.top / float(Api.tuning().get("accel_ramp_s"))
 	member.zone = int(member.species.get("preferred_zone"))
 	member.speed_factor = float(member.personality.get("speed")) if member.personality else 1.0
 	return member

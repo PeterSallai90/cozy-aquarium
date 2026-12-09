@@ -65,7 +65,8 @@ func inside(
 	return Vector3(gx, clampf(y, low, high), gz)
 
 
-## The override target of a fish, clamped to the nearest valid point of the tank.
+## The override target of a fish, clamped to the nearest valid point of the tank (and out of the
+## placed items, ADR 0016).
 func refresh_override(f: FishSwimMember, world: FishSwimWorld) -> void:
 	if not f.has_override or world == null:
 		return
@@ -79,4 +80,29 @@ func refresh_override(f: FishSwimMember, world: FishSwimWorld) -> void:
 	if high - low > 2.0 * _tuning.band_inset_m:
 		low += _tuning.band_inset_m
 		high -= _tuning.band_inset_m
-	f.override_goal = Vector3(x, clampf(f.override_raw.y, low, high), z)
+	var goal: Vector3 = Vector3(x, clampf(f.override_raw.y, low, high), z)
+	f.override_blocked = false
+	if (
+		not world.obstacles.is_empty()
+		and (
+			world.obstacles.blocking(
+				goal, p.item_radius_m * _tuning.item_gate_ratio, p.item_radius_v_m
+			)
+			>= 0
+		)
+	):
+		# A target in an item (or too close to one) moves to the nearest free point.
+		var free: Vector3 = FishSwimLimits.nearest_valid(
+			world,
+			p,
+			goal,
+			_tuning.wall_margin_m,
+			_tuning.band_inset_m,
+			_scratch,
+			_tuning,
+			true,
+			f.position
+		)
+		f.override_blocked = free.distance_to(goal) > 1.0e-6
+		goal = free
+	f.override_goal = goal

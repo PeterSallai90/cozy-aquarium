@@ -10,3 +10,5 @@ var water_line_m: float = 0.0
 var surface_at: Callable = Callable()
 ## Grain allowance of the substrate (FishZones, ADR 0013 rule 7).
 var grain_allowance_m: float = 0.0
+## The placed items as boxes (ADR 0016); empty when there are none, never null.
+var obstacles: FishSwimObstacles = FishSwimObstacles.new()
