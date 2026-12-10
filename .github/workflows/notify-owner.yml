@@ -2,10 +2,16 @@ name: Notify owner
 
 # Posts a comment as the GitHub Actions bot that mentions the product owner. The agents act as the
 # owner's account, and GitHub never notifies anyone about their own comments or labels.
+#
+# Pull requests use `pull_request`, not `pull_request_target`: GitHub blocks pull_request_target
+# by default in public repositories since 2026-12-02 (runs fail at startup with no jobs), see
+# https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2/
+# This workflow needs neither secrets nor fork code. Inside a workflow_call, github.event_name is
+# the caller's event, so the labeler path is told apart by inputs.label, never by the event name.
 on:
   issues:
     types: [labeled]
-  pull_request_target:
+  pull_request:
     types: [labeled]
   workflow_call:
     inputs:
@@ -20,11 +26,12 @@ permissions: {}
 
 jobs:
   notify:
-    # Called from labeler.yml (the caller's event is pull_request), or one of the two labels added.
+    # The label is inputs.label when called from labeler.yml, else the label of the event. Pull
+    # requests from forks are skipped: their token is read-only, so the comment would fail.
     if: >-
-      (github.event_name != 'issues' && github.event_name != 'pull_request_target') ||
-      github.event.label.name == 'needs:decision' ||
-      github.event.label.name == 'needs:owner'
+      ((inputs.label || github.event.label.name) == 'needs:decision' ||
+       (inputs.label || github.event.label.name) == 'needs:owner') &&
+      github.event.pull_request.head.repo.fork != true
     runs-on: ubuntu-latest
     permissions:
       issues: write

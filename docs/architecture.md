@@ -105,7 +105,7 @@ feature/<issue> ──PR──▶ develop ──release PR──▶ main
 - automatically by path rules, for changes to `CLAUDE.md`, `.claude/`, `.github/workflows/`, `.github/labeler.yml` (the path rules themselves), `game/project.godot`, `docs/adr/` (Godot version) and `docs/asset-licenses.md` (new assets);
 - by the developer, technical artist or code reviewer for visible look-and-feel changes, which paths alone cannot detect.
 
-Known limit: the labeler and the owner gate run on the `pull_request` event, so a pull request is checked by its own version of `owner-gate.yml`, `labeler.yml` and `.github/labeler.yml`. Those paths are gated themselves, and the code reviewer checks any change to them with extra care; review such pull requests closely before adding `owner-approved`.
+Known limit: the labeler and the owner gate run on the `pull_request` event, so a pull request is checked by its own version of `owner-gate.yml`, `labeler.yml` and `.github/labeler.yml`. Those paths are gated themselves, and the code reviewer checks any change to them with extra care; review such pull requests closely before adding `owner-approved`. The same holds for `notify-owner.yml` on pull requests: it also runs on the `pull_request` event, from the pull request's own merge commit, so a change to it takes effect on that pull request itself, and a release pull request into `main` uses develop's copy. For issues it runs the copy on the default branch (`develop`), so a change there takes effect only after the merge. No notification is sent for pull requests from forks, nor while a pull request has a merge conflict (GitHub does not run `pull_request` workflows then; the gate has the same limit).
 
 To let a gated pull request through, add the `owner-approved` label (GitHub does not let you approve pull requests that your own account opened, and the agents act as your account). Agents never add `owner-approved`, never merge into `main`, and never change rulesets; `CLAUDE.md` states this and the Claude Code permission settings deny it.
 
@@ -114,7 +114,7 @@ To let a gated pull request through, add the `owner-approved` label (GitHub does
 ### Notifications
 
 - **In the session:** the orchestrator tells you directly.
-- **On GitHub:** when `needs:decision` or `needs:owner` is added to an issue or pull request, a workflow posts a comment as the GitHub Actions bot that @mentions you, which reaches you by email and in the GitHub mobile app. A bot is needed because GitHub never notifies you about comments made by your own account, and the agents use your account.
+- **On GitHub:** when `needs:decision` or `needs:owner` is added to an issue or pull request, a workflow posts a comment as the GitHub Actions bot that @mentions you, which reaches you by email and in the GitHub mobile app. A bot is needed because GitHub never notifies you about comments made by your own account, and the agents use your account. Labels the labeler adds come through the labeler (it calls `notify-owner.yml`), labels added by hand come through the `labeled` event of the issue or pull request, and each label add gives exactly one comment.
 
 ### Usage on the Pro plan
 
@@ -1104,7 +1104,7 @@ The AI team setup (backlog B43) adds four small workflows around these two:
 | prerelease.yml | Push to `develop`, after CI succeeded | Takes the Windows build of that CI run and replaces the GitHub pre-release `develop-latest` with the new zip |
 | owner-gate.yml | Pull request opened, updated, edited (base branch changed), labeled or unlabeled | Runs labeler.yml first, then the required check: fails for pull requests into `main` without `owner-approved`, and for pull requests into `develop` that have `needs:owner` without `owner-approved` |
 | labeler.yml | Called by owner-gate.yml | Adds `needs:owner` when the change touches gated paths (see AI team → Branches and gates), and calls notify-owner.yml when it does |
-| notify-owner.yml | `needs:decision` or `needs:owner` added | Posts a bot comment that @mentions you, so GitHub notifies you |
+| notify-owner.yml | `needs:decision` or `needs:owner` added: issue `labeled` event, pull request `labeled` event (`pull_request`), or called by labeler.yml when it adds `needs:owner` | Posts a bot comment that @mentions you, so GitHub notifies you |
 
 All builds run on Ubuntu runners: Godot exports Windows, Linux and macOS builds from Linux, which is faster and cheaper than Windows runners. The macOS build is unsigned, which itch.io allows; players must right-click → Open the first time.
 
