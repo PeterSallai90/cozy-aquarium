@@ -19,3 +19,4 @@ Being drafted with the AI BA, see [docs/architecture.md](architecture.md) for no
 **Surface**: the nominal height of the substrate bed above the tank floor (`SubstrateSurface`), the mean top of the settled grains, not any single grain or stone. Items rest on it; an item's top is the surface at its origin plus its height.
 
 **Touching**: two footprints, or a footprint and the glass, that share an edge or a corner without overlapping. Touching is allowed. A tolerance of 0.1 mm decides it, so exact contact is never refused by rounding; the same tolerance applies to the interior height and the water line.
+<!-- throwaway #192 check A -->
