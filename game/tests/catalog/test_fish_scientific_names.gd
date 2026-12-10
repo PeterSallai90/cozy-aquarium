@@ -1,4 +1,7 @@
 extends GdUnitTestSuite
+## #181 AC 5: the same rule for the fifteen species; the four of B29c are Xiphophorus maculatus,
+## Trichogaster chuna, Carassius auratus and the otocinclus name Table.OTO_LATIN (a placeholder of
+## the issue table until the owner decides; it is written only in the species table helper).
 ## #180 AC 5: the same rule for the eleven species; the four of B29b are Danio rerio, Trigonostigma
 ## heteromorpha, Hemigrammus rhodostomus and Puntius titteya.
 ## #179 AC 5 (owner: developer): the same rule for the seven species of the one species table; the
@@ -29,6 +32,10 @@ const NAMES: Dictionary[StringName, String] = {
 	&"harlequin_rasbora": "Trigonostigma heteromorpha",
 	&"rummy_nose_tetra": "Hemigrammus rhodostomus",
 	&"cherry_barb": "Puntius titteya",
+	&"platy": "Xiphophorus maculatus",
+	&"honey_gourami": "Trichogaster chuna",
+	&"otocinclus": Table.OTO_LATIN,
+	&"goldfish": "Carassius auratus",
 }
 
 

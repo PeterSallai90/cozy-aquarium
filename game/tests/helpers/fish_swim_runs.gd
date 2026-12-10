@@ -22,9 +22,9 @@ const TOTAL_S: float = 600.0
 ## 777 + i. Fallback if 5 fish cannot reach the mean cruise: 5 runs of 4 fish.
 const ANGEL_RUNS: int = 4
 const ANGEL_FISH: int = 5
-## Species with a realistic small group in the swim runs (BA decisions on #179): ANGEL_FISH fish
-## over ANGEL_RUNS seeded runs, the same seeds as the angelfish. Others are one run of COUNT fish.
-const SMALL_GROUP: Array[StringName] = [&"angelfish", &"discus", &"kuhli_loach"]
+## Species with a realistic small group in the swim runs (BA decisions on #179 and #181): ANGEL_FISH
+## fish over ANGEL_RUNS seeded runs, the same seeds as the angelfish. Others are one run of COUNT.
+const SMALL_GROUP: Array[StringName] = [&"angelfish", &"discus", &"kuhli_loach", &"goldfish"]
 const PER_FISH: Array[String] = [
 	"cruise_fraction",
 	"cruise_pitch",

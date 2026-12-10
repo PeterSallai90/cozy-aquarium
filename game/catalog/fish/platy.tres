@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="FishSpecies" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://catalog/fish_species.gd" id="1_species"]
+[ext_resource type="PackedScene" path="res://assets/fish/scenes/platy.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_species")
+id = &"platy"
+name_key = "fish.platy.name"
+description_key = "fish.platy.description"
+scientific_name = "Xiphophorus maculatus"
+scene = ExtResource("2_scene")
+colour_variants = Array[Color]([Color(0.88627451, 0.41176471, 0.22745098, 1), Color(0.94117647, 0.81568627, 0.31372549, 1), Color(0.37254902, 0.49803922, 0.65882353, 1)])
+adult_length_cm = 4.35
+preferred_zone = 2
+schooling = false
+swim_speed = 0.9
+group_style = 3
+idle_share = 0.25
+dart_interval_min_s = 25.0
+dart_interval_max_s = 45.0
+dart_duration_min_s = 0.5
+dart_duration_max_s = 1.0
+turn_rate_max_deg_s = 150.0
+pitch_limit_deg = 20.0
+nose_down_bias_deg = 0.0
+temp_min_c = 20.0
+temp_max_c = 26.0
+ph_min = 7.0
+ph_max = 8.0
+min_group_size = 3
+min_tank_litres = 54
+bioload = 0.5
+temperament = 1
+diet = Array[StringName]([&"flakes", &"pellets", &"live", &"frozen", &"vegetable"])
+light_preference = 2
+needs_hiding_places = false
+incompatible_with = Array[StringName]([])

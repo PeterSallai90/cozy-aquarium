@@ -41,10 +41,14 @@ item_horizontal_radius_ratio_by_species = Dictionary[StringName, float]({
 &"bronze_corydoras": 0.25,
 &"cherry_barb": 0.25,
 &"discus": 0.22,
+&"goldfish": 0.22,
 &"guppy": 0.25,
 &"harlequin_rasbora": 0.25,
+&"honey_gourami": 0.22,
 &"kuhli_loach": 0.12,
 &"neon_tetra": 0.25,
+&"otocinclus": 0.25,
+&"platy": 0.25,
 &"rummy_nose_tetra": 0.25,
 &"zebra_danio": 0.25
 })
@@ -55,10 +59,14 @@ item_vertical_radius_ratio_by_species = Dictionary[StringName, float]({
 &"bronze_corydoras": 0.3,
 &"cherry_barb": 0.3,
 &"discus": 0.5,
+&"goldfish": 0.35,
 &"guppy": 0.3,
 &"harlequin_rasbora": 0.3,
+&"honey_gourami": 0.35,
 &"kuhli_loach": 0.3,
 &"neon_tetra": 0.3,
+&"otocinclus": 0.3,
+&"platy": 0.3,
 &"rummy_nose_tetra": 0.3,
 &"zebra_danio": 0.3
 })

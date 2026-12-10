@@ -1,4 +1,8 @@
 extends GdUnitTestSuite
+## #181 AC 8: the card of the platy, honey gourami, otocinclus and goldfish. The adult length is
+## shown by the existing rule (whole values without decimals, else one decimal, rounded half up on
+## the stored value): 4.35 cm reads 4.4 cm (4,4 cm) and 4.75 cm reads 4.8 cm (4,8 cm). The
+## otocinclus Latin name is Table.OTO_LATIN (a placeholder until the owner decides).
 ## #179 AC 8 and AC 32, #180 AC 8 (owner: developer): the card of every species of the one table
 ## (eleven after #180, so a new species too) shows the common name, the Latin name verbatim, the
 ## description, the adult length and the zone, and no Mode 2 value; the caption of the length
@@ -31,6 +35,10 @@ const LATIN: Dictionary[StringName, String] = {
 	&"harlequin_rasbora": "Trigonostigma heteromorpha",
 	&"rummy_nose_tetra": "Hemigrammus rhodostomus",
 	&"cherry_barb": "Puntius titteya",
+	&"platy": "Xiphophorus maculatus",
+	&"honey_gourami": "Trichogaster chuna",
+	&"otocinclus": Table.OTO_LATIN,
+	&"goldfish": "Carassius auratus",
 }
 const LENGTH_EN: Dictionary[StringName, String] = {
 	&"neon_tetra": "3 cm",
@@ -44,6 +52,10 @@ const LENGTH_EN: Dictionary[StringName, String] = {
 	&"harlequin_rasbora": "4.5 cm",
 	&"rummy_nose_tetra": "4.2 cm",
 	&"cherry_barb": "3.8 cm",
+	&"platy": "4.4 cm",
+	&"honey_gourami": "4.8 cm",
+	&"otocinclus": "3.2 cm",
+	&"goldfish": "13 cm",
 }
 const LENGTH_HU: Dictionary[StringName, String] = {
 	&"neon_tetra": "3 cm",
@@ -57,6 +69,10 @@ const LENGTH_HU: Dictionary[StringName, String] = {
 	&"harlequin_rasbora": "4,5 cm",
 	&"rummy_nose_tetra": "4,2 cm",
 	&"cherry_barb": "3,8 cm",
+	&"platy": "4,4 cm",
+	&"honey_gourami": "4,8 cm",
+	&"otocinclus": "3,2 cm",
+	&"goldfish": "13 cm",
 }
 const ZONE_KEY: Dictionary[StringName, String] = {
 	&"neon_tetra": "fish.zone.middle",
@@ -70,6 +86,10 @@ const ZONE_KEY: Dictionary[StringName, String] = {
 	&"harlequin_rasbora": "fish.zone.middle",
 	&"rummy_nose_tetra": "fish.zone.middle",
 	&"cherry_barb": "fish.zone.middle",
+	&"platy": "fish.zone.middle",
+	&"honey_gourami": "fish.zone.top",
+	&"otocinclus": "fish.zone.bottom",
+	&"goldfish": "fish.zone.middle",
 }
 
 var _saved_locale: String = ""
@@ -323,3 +343,41 @@ func test_180_ac08_the_card_of_each_new_species_shows_name_latin_description_len
 		assert_str(_text("CommonNameLabel")).is_equal(str(Table.row(id)["name_hu"]))
 		assert_str(_text("LatinLabel")).is_equal(LATIN[id])
 		assert_str(_length()).is_equal(LENGTH_HU[id])
+
+
+func test_181_ac08_the_card_of_each_new_species_shows_name_latin_description_length_and_zone(
+) -> void:
+	if not await _open():
+		return
+	for id: StringName in Table.BATCH3:
+		await Fp.select_species(self, _panel, id)
+		(
+			assert_str(_text("CommonNameLabel"))
+			. override_failure_message("%s: the common name is not the owner name" % id)
+			. is_equal(str(Table.row(id)["name_en"]))
+		)
+		assert_str(_text("LatinLabel")).is_equal(LATIN[id])
+		assert_str(_text("DescriptionLabel")).is_not_empty()
+		assert_str(_text("DescriptionLabel")).is_not_equal("fish.%s.description" % id)
+		assert_str(_length()).is_equal(LENGTH_EN[id])
+		assert_str(_zone()).is_equal(tr(ZONE_KEY[id]))
+	await Ui.set_language(self, "hu")
+	for id: StringName in Table.BATCH3:
+		await Fp.select_species(self, _panel, id)
+		assert_str(_text("CommonNameLabel")).is_equal(str(Table.row(id)["name_hu"]))
+		assert_str(_text("LatinLabel")).is_equal(LATIN[id])
+		assert_str(_length()).is_equal(LENGTH_HU[id])
+
+
+func test_181_ac08_the_card_of_the_goldfish_shows_no_mode_2_value() -> void:
+	if not await _open():
+		return
+	await Fp.select_species(self, _panel, Table.GOLDFISH)
+	for node: Node in Fp.card(_panel).find_children("*", "Label", true, false):
+		var text: String = Fp.shown(node as Label).to_lower()
+		for word: String in ["16", "22", "150", "4.5", "coldwater", "litre", "°c"]:
+			(
+				assert_bool(text.contains(word))
+				. override_failure_message("%s shows %s" % [node.name, word])
+				. is_false()
+			)

@@ -1,5 +1,12 @@
 # gdlint: disable=max-public-methods
 extends GdUnitTestSuite
+## #181 AC 10 and AC 12 (owner: technical-artist): the mask checks of the platy (the dark caudal
+## spot: platy.mask_r_spot_coverage 2 to 8 percent of the body texels and mask_r_spot_centroid 0.90
+## to 0.98) and the otocinclus (the one lateral stripe: otocinclus.mask_r_stripe_runs exactly 1 run
+## on the PNG row 174, columns 0 to 127, and mask_r_stripe_span at least 0.80), measured with the
+## formulas of the plan (fish_feature_checks.gd). The honey gourami and the goldfish paint neither
+## R nor G (their pattern is the tint); the platy spot and the otocinclus stripe stay out of the
+## tint. The edge cases are synthetic masks fed to the same measures.
 ## #180 AC 10 and AC 12 (owner: technical-artist): the 8 mask checks of the four new species, with
 ## the measures R7 to R11 of the plan (fish_feature_checks.gd): zebra_danio.mask_r_stripes (4 to 6)
 ## and mask_r_coverage (20 to 45 percent of the body texels), harlequin_rasbora.mask_r_coverage (8
@@ -51,7 +58,7 @@ func test_ac10_every_named_mask_check_of_the_table_passes_on_the_committed_masks
 				name_of, Feat.values(null, mask, name_of), entry["lo"], entry["hi"]
 			)
 			assert_str(message).is_empty()
-	assert_int(seen).override_failure_message("the table lists 11 mask checks").is_equal(11)
+	assert_int(seen).override_failure_message("the table lists 15 mask checks").is_equal(15)
 
 
 func test_ac10_the_discus_bars_and_the_kuhli_bands_stay_out_of_the_body_tint() -> void:
@@ -436,3 +443,173 @@ func test_180_ac10_edge_the_cherry_barb_stripe_must_span_70_percent_of_the_body_
 		"cherry_barb.mask_r_length"
 	)
 	assert_float(Feat.span_of(_blank(), Feat.CHANNEL_R)).is_equal(0.0)
+
+
+# --- #181: platy spot, otocinclus stripe, plain bodies ---
+
+
+## Rows `first` to `last` of one column set to R 200.
+func _column_run(first: int, last: int, column: int = 60) -> Image:
+	var image: Image = _blank()
+	for y: int in range(first, last + 1):
+		image.set_pixel(column, y, Color8(200, 0, 0, 0))
+	return image
+
+
+func test_181_ac10_every_mask_failure_of_the_batch_3_table_is_empty_on_the_committed_masks(
+) -> void:
+	for id: StringName in [Api.PLATY, Api.OTO]:
+		var mask: Image = Checks.load_mask(id)
+		assert_object(mask).override_failure_message("%s: mask is missing" % id).is_not_null()
+		if mask == null:
+			continue
+		var failures: PackedStringArray = Feat.species_failures(id, null, mask, Table.MASK)
+		assert_str("\n".join(failures)).override_failure_message("\n".join(failures)).is_empty()
+		assert_int(Table.checks(id, Table.MASK).size()).is_equal(2)
+
+
+func test_181_ac10_the_platy_spot_and_the_otocinclus_stripe_stay_out_of_the_body_tint() -> void:
+	for id: StringName in [Api.PLATY, Api.OTO]:
+		var mask: Image = Checks.load_mask(id)
+		if mask == null:
+			assert_bool(false).override_failure_message("%s: mask is missing" % id).is_true()
+			continue
+		var tinted_r: int = 0
+		for y: int in mask.get_height():
+			for x: int in mask.get_width():
+				var texel: Color = mask.get_pixel(x, y)
+				if texel.r8 > Feat.MASK_THRESHOLD and texel.a8 > Checks.BAND_TOLERANCE:
+					tinted_r += 1
+		(
+			assert_int(tinted_r)
+			. override_failure_message("%s: %d R texels are in the tinted region" % [id, tinted_r])
+			. is_equal(0)
+		)
+
+
+func test_181_ac10_the_gourami_and_the_goldfish_paint_neither_r_nor_g_but_have_an_eye_band(
+) -> void:
+	for id: StringName in [Api.GOURAMI, Api.GOLDFISH]:
+		assert_int(Table.checks(id, Table.MASK).size()).is_equal(0)
+		var mask: Image = Checks.load_mask(id)
+		if mask == null:
+			assert_bool(false).override_failure_message("%s: mask is missing" % id).is_true()
+			continue
+		(
+			assert_float(Feat.body_coverage(mask, Feat.CHANNEL_R))
+			. override_failure_message("%s: R must be empty (the pattern is the tint)" % id)
+			. is_equal(0.0)
+		)
+		(
+			assert_float(Feat.body_coverage(mask, Feat.CHANNEL_G))
+			. override_failure_message("%s: G must be empty" % id)
+			. is_equal(0.0)
+		)
+
+
+func test_181_ac10_the_otocinclus_has_no_g_region_so_it_differs_from_the_neon_tetra() -> void:
+	var mask: Image = Checks.load_mask(Api.OTO)
+	if mask == null:
+		assert_bool(false).override_failure_message("otocinclus: mask is missing").is_true()
+		return
+	assert_float(Feat.body_coverage(mask, Feat.CHANNEL_G)).is_less(0.005)
+
+
+func test_181_ac12_the_spot_position_is_row_minus_97_plus_half_over_154() -> void:
+	assert_float(Feat.spot_fraction(97)).is_equal_approx(0.5 / 154.0, 1e-9)
+	assert_float(Feat.spot_fraction(250)).is_equal_approx(153.5 / 154.0, 1e-9)
+	assert_float(Feat.spot_centroid(_blank())).is_equal(-1.0)
+	assert_float(Feat.spot_centroid(_column_run(240, 240))).is_equal_approx(
+		Feat.spot_fraction(240), 1e-9
+	)
+
+
+func test_181_ac12_edge_the_platy_centroid_is_0_90_to_0_98_inclusive() -> void:
+	# Row 248 is 0.9838, rows 249 and 250 are 0.9903 and 0.9968 (the old bound 1.00 is gone).
+	assert_str(_failure_of(Api.PLATY, _column_run(248, 250), "mask_r_spot_centroid")).contains(
+		"platy.mask_r_spot_centroid"
+	)
+	assert_str(_failure_of(Api.PLATY, _column_run(248, 248), "mask_r_spot_centroid")).contains(
+		"measured"
+	)
+	# Rows 236 (0.906) to 245 (0.964) are inside; rows 230 to 234 (0.867 to 0.893) are not.
+	assert_str(_failure_of(Api.PLATY, _column_run(236, 245), "mask_r_spot_centroid")).is_empty()
+	assert_str(_failure_of(Api.PLATY, _column_run(230, 234), "mask_r_spot_centroid")).contains(
+		"platy.mask_r_spot_centroid"
+	)
+	# No R at all fails as well (centroid -1).
+	assert_str(_failure_of(Api.PLATY, _blank(), "mask_r_spot_centroid")).is_not_empty()
+
+
+func test_181_ac12_edge_the_platy_spot_covers_2_to_8_percent_of_the_body_texels() -> void:
+	# 2 percent of 39,424 body texels is 788.48: 788 texels are below it, 789 reach it.
+	assert_str(_spot_of(788)).contains("platy.mask_r_spot_coverage")
+	assert_str(_spot_of(789)).is_empty()
+	# 8 percent is 3,153.92: 3,153 texels are inside, 3,154 are above it.
+	assert_str(_spot_of(3153)).is_empty()
+	assert_str(_spot_of(3155)).contains("platy.mask_r_spot_coverage")
+
+
+## The coverage failure of a platy mask with `count` R texels in the body rows (rows 200 and up).
+func _spot_of(count: int) -> String:
+	var image: Image = _blank()
+	for index: int in count:
+		image.set_pixel(index % 200, 200 + floori(index / 200.0), Color8(200, 0, 0, 0))
+	return _failure_of(Api.PLATY, image, "mask_r_spot_coverage")
+
+
+func test_181_ac12_edge_the_otocinclus_needs_exactly_one_run_on_row_174() -> void:
+	assert_str(_failure_of(Api.OTO, _stripes(1, 100, 0, 10), "mask_r_stripe_runs")).is_empty()
+	var two: String = _failure_of(Api.OTO, _stripes(2, 40, 10, 10), "mask_r_stripe_runs")
+	assert_str(two).contains("otocinclus.mask_r_stripe_runs").contains("measured 2.0000")
+	var none: String = _failure_of(Api.OTO, _blank(), "mask_r_stripe_runs")
+	assert_str(none).contains("otocinclus.mask_r_stripe_runs")
+	# A stripe on another row is not counted: no run on row 174.
+	var other_row: String = _failure_of(Api.OTO, _stripes(1, 100, 0, 10, 173), "mask_r_stripe_runs")
+	assert_str(other_row).contains("otocinclus.mask_r_stripe_runs")
+
+
+func test_181_ac10_edge_a_one_texel_run_does_not_count_and_touching_runs_are_one() -> void:
+	# A run of 1 texel is not a stripe: the count is 0 and the check fails.
+	assert_str(_failure_of(Api.OTO, _stripes(1, 1, 0, 10), "mask_r_stripe_runs")).contains(
+		"otocinclus.mask_r_stripe_runs"
+	)
+	# Two runs that touch are one run: exactly one, so the check passes.
+	assert_str(_failure_of(Api.OTO, _stripes(2, 30, 0, 10), "mask_r_stripe_runs")).is_empty()
+	# A one-texel run next to a real stripe does not make two.
+	var image: Image = _stripes(1, 60, 0, 10)
+	image.set_pixel(100, 174, Color8(255, 0, 0, 0))
+	assert_str(_failure_of(Api.OTO, image, "mask_r_stripe_runs")).is_empty()
+
+
+func test_181_ac10_edge_the_otocinclus_count_line_is_limited_to_the_columns_0_to_127() -> void:
+	# The mirrored stripe in the columns 128 and up is not counted again.
+	var image: Image = _stripes(1, 60, 0, 10)
+	for column: int in range(150, 210):
+		image.set_pixel(column, 174, Color8(255, 0, 0, 0))
+	assert_str(_failure_of(Api.OTO, image, "mask_r_stripe_runs")).is_empty()
+	# A stripe wholly in the columns 128 and up is no stripe at all.
+	assert_str(_failure_of(Api.OTO, _stripes(1, 60, 0, 150), "mask_r_stripe_runs")).is_not_empty()
+
+
+func test_181_ac12_edge_the_otocinclus_stripe_span_is_at_least_0_80_inclusive() -> void:
+	# 0.80 of 154 rows is 123.2: 123 rows (0.7987) fail, 124 rows (0.8052) pass; 122 rows give 0.792.
+	assert_float(Feat.stripe_span(_column_run(100, 221))).is_equal_approx(122.0 / 154.0, 1e-9)
+	assert_str(_failure_of(Api.OTO, _column_run(100, 221), "mask_r_stripe_span")).contains(
+		"otocinclus.mask_r_stripe_span"
+	)
+	assert_str(_failure_of(Api.OTO, _column_run(100, 222), "mask_r_stripe_span")).contains(
+		"otocinclus.mask_r_stripe_span"
+	)
+	assert_str(_failure_of(Api.OTO, _column_run(100, 223), "mask_r_stripe_span")).is_empty()
+	# The span is the highest row minus the lowest row plus 1 over 154, not the texel count.
+	var broken: Image = _column_run(100, 120)
+	for y: int in range(200, 224):
+		broken.set_pixel(60, y, Color8(200, 0, 0, 0))
+	assert_float(Feat.stripe_span(broken)).is_equal_approx(124.0 / 154.0, 1e-9)
+	assert_float(Feat.stripe_span(_blank())).is_equal(0.0)
+
+
+func test_181_ac12_edge_the_span_counts_only_the_columns_0_to_127_and_the_body_rows() -> void:
+	assert_float(Feat.stripe_span(_column_run(100, 240, 150))).is_equal(0.0)
+	assert_float(Feat.stripe_span(_column_run(10, 90))).is_equal(0.0)

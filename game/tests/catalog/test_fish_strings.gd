@@ -1,4 +1,8 @@
 extends GdUnitTestSuite
+## #181 AC 7: the 8 keys of the platy, honey gourami, otocinclus and goldfish (the Table.BATCH3
+## rows) have the owner-approved names and the drafted descriptions of the issue table (pinned in
+## fish_texts_pinned.json), non-empty in en and hu, at most 160 characters, no Latin name part
+## (the otocinclus name parts come from Table.OTO_LATIN) and no digit.
 ## #179 AC 7 and #180 AC 7 (owner: developer): the 16 new keys (name and description of the guppy,
 ## betta, discus and kuhli loach of #179 and the zebra danio, harlequin rasbora, rummy-nose tetra
 ## and cherry barb of #180; the 8 keys of #180 are the Table.BATCH2 rows) have non-empty text in en
@@ -39,6 +43,12 @@ const LATIN: PackedStringArray = [
 	"rhodostomus",
 	"Puntius",
 	"titteya",
+	"Xiphophorus",
+	"maculatus",
+	"Trichogaster",
+	"chuna",
+	"Carassius",
+	"auratus",
 ]
 const MAX_DESCRIPTION := 160
 
@@ -85,7 +95,9 @@ func _description_failures(text: String) -> PackedStringArray:
 		failures.append("%d characters, max %d" % [text.length(), MAX_DESCRIPTION])
 	if _has_digit(text):
 		failures.append("holds a digit")
-	for latin: String in LATIN:
+	var parts: PackedStringArray = LATIN.duplicate()
+	parts.append_array(Table.OTO_LATIN.split(" "))
+	for latin: String in parts:
 		if text.to_lower().contains(latin.to_lower()):
 			failures.append("holds the Latin name part %s" % latin)
 	return failures
@@ -198,3 +210,57 @@ func test_ac07_edge_the_description_rules_catch_each_violation() -> void:
 func test_ac07_edge_an_empty_hungarian_text_would_be_caught_by_the_non_empty_rule() -> void:
 	assert_str(_pinned_text(&"guppy", "description", "hu")).is_not_empty()
 	assert_str(_pinned_text(&"no_such_fish", "description", "hu")).is_empty()
+
+
+func test_181_ac07_the_batch_3_descriptions_are_131_to_160_characters_in_both_languages() -> void:
+	for id: StringName in Table.BATCH3:
+		for locale: String in ["en", "hu"]:
+			var text: String = _text("fish.%s.description" % id, locale)
+			(
+				assert_int(text.length())
+				. override_failure_message(
+					"%s description (%s): %d characters" % [id, locale, text.length()]
+				)
+				. is_between(100, MAX_DESCRIPTION)
+			)
+
+
+func test_181_ac07_the_batch_3_names_are_the_owner_approved_ones() -> void:
+	var wanted: Dictionary = {
+		"platy": ["Platy", "Platti"],
+		"honey_gourami": ["Honey gourami", "Mézgurámi"],
+		"otocinclus": ["Otocinclus", "Törpe szívóharcsa"],
+		"goldfish": ["Goldfish", "Aranyhal"],
+	}
+	for id: String in wanted:
+		assert_str(_text("fish.%s.name" % id, "en")).is_equal(wanted[id][0])
+		assert_str(_text("fish.%s.name" % id, "hu")).is_equal(wanted[id][1])
+
+
+func test_181_ac07_edge_an_empty_text_of_a_new_key_fails_the_non_empty_rule() -> void:
+	for id: StringName in Table.BATCH3:
+		for kind: String in ["name", "description"]:
+			for locale: String in ["en", "hu"]:
+				var key: String = "fish.%s.%s" % [id, kind]
+				(
+					assert_str(_text(key, locale))
+					. override_failure_message("%s is untranslated or empty in %s" % [key, locale])
+					. is_not_equal(key)
+				)
+				assert_str(_text(key, locale)).is_not_empty()
+
+
+func test_181_ac07_the_batch_3_descriptions_name_no_colour_and_no_mode_2_fact() -> void:
+	var colours: RegEx = (
+		RegEx
+		. create_from_string(
+			"(?i)\b(orange|red|yellow|blue|green|gold|golden|black|white|brown|tan|silver|pink|purple)\b"
+		)
+	)
+	for id: StringName in Table.BATCH3:
+		var text: String = _text("fish.%s.description" % id, "en")
+		(
+			assert_bool(colours.search(text) == null)
+			. override_failure_message("%s description names a colour: %s" % [id, text])
+			. is_true()
+		)

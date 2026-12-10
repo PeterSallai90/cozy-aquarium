@@ -1,5 +1,5 @@
 extends GdUnitTestSuite
-## #179 and #180 AC 14 (eleven species, at most eleven materials, one shader, at most two surfaces
+## #179 and #180 AC 14 (15 species, at most 15 materials, one shader, at most two surfaces
 ## per fish) and the rows of every species
 ## of the one table (AC 24). #34 AC 35 and the eye colours of AC 23 (owner: technical-artist):
 ## FishSpecies.scene is a wrapper scene game/assets/fish/scenes/<id>.tscn (root Node3D, identity
@@ -258,8 +258,8 @@ func test_ac23_the_eye_values_are_material_parameters_and_never_catalog_fields()
 # --- the shared palette atlas ---
 
 
-## #179 and #180 AC 14: one ShaderMaterial per species, all on the one fish shader, so the eleven
-## species give at most eleven distinct materials (the atlas layout test of AC 23 is
+## #179 and #180 AC 14: one ShaderMaterial per species, all on the one fish shader, so the 15
+## species give at most 15 distinct materials (the atlas layout test of AC 23 is
 ## test_fish_atlas_layout.gd).
 func test_ac14_every_species_has_its_own_material_and_all_share_the_one_fish_shader() -> void:
 	var materials: Dictionary = {}
@@ -278,7 +278,7 @@ func test_ac14_every_species_has_its_own_material_and_all_share_the_one_fish_sha
 	assert_int(materials.size()).override_failure_message("one material per species").is_equal(
 		Api.IDS.size()
 	)
-	assert_int(materials.size()).is_less_equal(11)
+	assert_int(materials.size()).is_less_equal(15)
 	assert_int(shaders.size()).override_failure_message("the materials share one Shader").is_equal(
 		1
 	)
@@ -362,3 +362,44 @@ func test_180_ac14_the_stripes_triangle_and_tail_bars_are_dark_and_the_rummy_hea
 			. is_true()
 		)
 		assert_float(colour.s).is_greater_equal(0.5)
+
+
+## #181 plan section 3: the fin translucency rows of the four new species (the honey gourami has
+## strong fins, the others moderate ones) and the dark pattern colour of the platy spot and the
+## otocinclus stripe.
+func test_181_ac14_the_batch_3_materials_match_their_fin_translucency_rows() -> void:
+	var rows: Dictionary[StringName, Vector2] = {
+		Api.PLATY: Vector2(0.45, 0.65),
+		Api.GOURAMI: Vector2(0.30, 0.50),
+		Api.OTO: Vector2(0.45, 0.65),
+		Api.GOLDFISH: Vector2(0.45, 0.65),
+	}
+	for id: StringName in rows:
+		var material: ShaderMaterial = _material(id)
+		assert_object(material).override_failure_message("%s: no material" % id).is_not_null()
+		if material == null:
+			continue
+		(
+			assert_float(_number(material, "fin_opacity"))
+			. override_failure_message("%s: fin_opacity is outside %s" % [id, rows[id]])
+			. is_between(rows[id].x, rows[id].y)
+		)
+		assert_float(_number(material, "variant_tint_keep")).is_between(0.2, 0.4)
+		assert_float(_number(material, "swim_amplitude")).is_between(0.06, 0.12)
+		assert_float(_number(material, "swim_frequency")).is_between(0.5, 2.5)
+
+
+func test_181_ac14_the_platy_spot_and_the_otocinclus_stripe_are_dark() -> void:
+	for id: StringName in [Api.PLATY, Api.OTO]:
+		var material: ShaderMaterial = _material(id)
+		assert_object(material).override_failure_message("%s: no material" % id).is_not_null()
+		if material == null:
+			continue
+		var dark: Variant = _parameter(material, "region_r_colour")
+		assert_bool(dark is Color).override_failure_message("%s: region_r_colour" % id).is_true()
+		if dark is Color:
+			(
+				assert_float((dark as Color).v)
+				. override_failure_message("%s: region_r_colour is not dark" % id)
+				. is_less_equal(0.35)
+			)

@@ -28,6 +28,10 @@ const UID_BASE: int = 0xF1000000
 @export var harlequin_rasbora_count: int = 6
 @export var rummy_nose_tetra_count: int = 6
 @export var cherry_barb_count: int = 4
+@export var platy_count: int = 4
+@export var honey_gourami_count: int = 3
+@export var otocinclus_count: int = 4
+@export var goldfish_count: int = 2
 
 var _model: AquariumModel = null
 
@@ -68,6 +72,10 @@ func _save_text(species: FishCatalog) -> String:
 		&"harlequin_rasbora": harlequin_rasbora_count,
 		&"rummy_nose_tetra": rummy_nose_tetra_count,
 		&"cherry_barb": cherry_barb_count,
+		&"platy": platy_count,
+		&"honey_gourami": honey_gourami_count,
+		&"otocinclus": otocinclus_count,
+		&"goldfish": goldfish_count,
 	}
 	for id: String in species.get_ids():
 		var variants: int = species.get_definition(StringName(id)).colour_variants.size()

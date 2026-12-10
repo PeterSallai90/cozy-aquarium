@@ -31,8 +31,12 @@ const ZEBRA: StringName = Table.ZEBRA
 const RASBORA: StringName = Table.RASBORA
 const RUMMY: StringName = Table.RUMMY
 const CHERRY: StringName = Table.CHERRY
+const PLATY: StringName = Table.PLATY
+const GOURAMI: StringName = Table.GOURAMI
+const OTO: StringName = Table.OTO
+const GOLDFISH: StringName = Table.GOLDFISH
 ## #179 AC 24: every species of the one table (fish_species_table.gd), the three #34 species, the
-## four of B29a and the four of B29b; a later batch adds its rows there.
+## four of B29a, the four of B29b and the four of B29c; a later batch adds its rows there.
 const IDS: Array[StringName] = Table.IDS
 ## The three #34 species (their files and values are pinned by develop).
 const EARLIER_IDS: Array[StringName] = Table.EARLIER

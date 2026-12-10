@@ -8,6 +8,7 @@ extends GdUnitTestSuite
 const Fp := preload("res://tests/helpers/fish_panel_rig.gd")
 const Ui := preload("res://tests/helpers/tank_ui_rig.gd")
 const Factory := preload("res://tests/helpers/factory.gd")
+const Table := preload("res://tests/helpers/fish_species_table.gd")
 
 const LONG := "Sir Bubbles the Third of the Great Barrier Reef and all its friendly neighbours"
 const MULTI := "first line\nsecond line\r\nthird fourth"
@@ -123,6 +124,17 @@ func test_36_the_row_stays_inside_the_panel_for_a_very_long_name() -> void:
 	assert_str(_model.get_fish("f0000009").nickname).is_equal("w".repeat(10000))
 
 	# --- #179 AC 25: the longest Latin and English names of the seven species ---
+
+
+func _inside_scroll(label: String, part: Control) -> void:
+	var view: Rect2 = (Fp.control(_panel, "SpeciesScroll") as Control).get_global_rect()
+	(
+		assert_bool(view.grow(1.0).encloses(part.get_global_rect()))
+		. override_failure_message(
+			"%s %s lies outside the visible species list %s" % [label, part.get_global_rect(), view]
+		)
+		. is_true()
+	)
 
 
 func _inside_panel(label: String, part: Control) -> void:
@@ -247,6 +259,8 @@ func test_180_ac22_the_names_and_latin_names_of_the_four_new_species_fit_the_car
 			assert_object(row_button).override_failure_message("no row for %s" % id).is_not_null()
 			if row_button == null:
 				continue
+			row_button.grab_focus()
+			await Fp.frames(self, 4)
 			var latin_label: Label = Fp.label(_panel, "LatinLabel")
 			assert_str(Fp.shown(latin_label)).is_equal(latin[id])
 			var common: Label = Fp.label(_panel, "CommonNameLabel")
@@ -261,5 +275,41 @@ func test_180_ac22_the_names_and_latin_names_of_the_four_new_species_fit_the_car
 			_inside_panel("%s %s LatinLabel" % [locale, id], latin_label)
 			_inside_panel("%s %s CommonNameLabel" % [locale, id], common)
 			_inside_panel("%s %s species row" % [locale, id], row_button)
+			_inside_scroll("%s %s species row" % [locale, id], row_button)
 			_inside_panel("%s %s Add" % [locale, id], Fp.add_button(_panel))
 			_inside_panel("%s %s Close" % [locale, id], Fp.close_button(_panel))
+
+
+func test_181_ac23_the_names_and_latin_names_of_the_four_batch_3_species_fit_the_card() -> void:
+	if not await _open():
+		return
+	var latin: Dictionary[StringName, String] = {
+		&"platy": "Xiphophorus maculatus",
+		&"honey_gourami": "Trichogaster chuna",
+		&"otocinclus": Table.OTO_LATIN,
+		&"goldfish": "Carassius auratus",
+	}
+	for locale: String in ["en", "hu"]:
+		await Ui.set_language(self, locale)
+		for id: StringName in latin:
+			await Fp.select_species(self, _panel, id)
+			await Fp.frames(self, 4)
+			var row_button: Button = Fp.species_button(_panel, id)
+			assert_object(row_button).override_failure_message("no row for %s" % id).is_not_null()
+			if row_button == null:
+				continue
+			row_button.grab_focus()
+			await Fp.frames(self, 4)
+			var latin_label: Label = Fp.label(_panel, "LatinLabel")
+			assert_str(Fp.shown(latin_label)).is_equal(latin[id])
+			var common: Label = Fp.label(_panel, "CommonNameLabel")
+			assert_str(Fp.shown(common)).is_equal(tr("fish.%s.name" % id))
+			(
+				assert_bool(_wraps_or_trims(latin_label) and _wraps_or_trims(common))
+				. override_failure_message(
+					"%s %s: a card label neither wraps nor trims" % [locale, id]
+				)
+				. is_true()
+			)
+			_inside_panel("%s %s species row" % [locale, id], row_button)
+			_inside_scroll("%s %s species row" % [locale, id], row_button)

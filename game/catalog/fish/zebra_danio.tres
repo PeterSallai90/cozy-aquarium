@@ -35,4 +35,4 @@ temperament = 1
 diet = Array[StringName]([&"flakes", &"pellets", &"live", &"frozen"])
 light_preference = 2
 needs_hiding_places = false
-incompatible_with = Array[StringName]([&"angelfish", &"betta"])
+incompatible_with = Array[StringName]([&"angelfish", &"betta", &"honey_gourami"])

@@ -1,7 +1,7 @@
 extends GdUnitTestSuite
-## #179 AC 14 and AC 27, #180 AC 14 (owner: developer, runs second): 60 fish spread over the eleven
+## #179 AC 14 and AC 27, #180 AC 14 (owner: developer, runs second): 60 fish spread over the 15
 ## species of the one table give one fish node per entry with its species scene and variant colour
-## and one ShaderMaterial per species (eleven in total, sharing one Shader); the draw-call setup of
+## and one ShaderMaterial per species (15 in total, sharing one Shader); the draw-call setup of
 ## #34 AC 24 still holds (at most 240 calls) and the scene raises no warning or error.
 ## #34 AC 24 (spans the technical-artist's materials and the developer's FishView; the developer
 ## runs second and owns the fix): given 60 fish of the three species (20 each), there is one
@@ -17,7 +17,7 @@ const Api := preload("res://tests/helpers/fish_api.gd")
 const FishRig := preload("res://tests/helpers/fish_view_rig.gd")
 
 const FISH_COUNT := 60
-const SPECIES_COUNT := 11
+const SPECIES_COUNT := 15
 const MAX_CALLS_PER_FISH := 4
 const MAX_CALLS_TOTAL := 240
 const PASSES := 2
@@ -35,8 +35,8 @@ func _sixty() -> AquariumModel:
 	return FishRig.model(FishRig.LARGE, FishRig.SAND, fish)
 
 
-func test_ac27_sixty_fish_use_eleven_species_materials_that_share_one_shader() -> void:
-	assert_int(Api.IDS.size()).override_failure_message("eleven species in the table").is_equal(
+func test_ac27_sixty_fish_use_15_species_materials_that_share_one_shader() -> void:
+	assert_int(Api.IDS.size()).override_failure_message("15 species in the table").is_equal(
 		SPECIES_COUNT
 	)
 	var rig: FishRig.Rig = FishRig.open(self, _sixty())
@@ -100,7 +100,7 @@ func test_ac27_sixty_fish_use_eleven_species_materials_that_share_one_shader() -
 	assert_int(materials.size()).is_equal(SPECIES_COUNT)
 	(
 		assert_int(shaders.size())
-		. override_failure_message("the eleven materials must share one Shader")
+		. override_failure_message("the 15 materials must share one Shader")
 		. is_equal(1)
 	)
 	assert_int(total_calls).is_less_equal(MAX_CALLS_TOTAL)

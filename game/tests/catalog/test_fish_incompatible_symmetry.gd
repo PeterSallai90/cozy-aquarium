@@ -1,4 +1,9 @@
 extends GdUnitTestSuite
+## #181 (BA decision Q5): the pinned values after #181: angelfish [neon_tetra, guppy, zebra_danio,
+## otocinclus], neon_tetra [angelfish, goldfish], guppy [angelfish, betta, goldfish], zebra_danio
+## [angelfish, betta, honey_gourami], honey_gourami [zebra_danio], otocinclus [angelfish,
+## goldfish], goldfish [neon_tetra, guppy, otocinclus]; the platy names nobody. The four appends
+## are made at the end of the lists of the earlier files.
 ## #179 AC 30 (owner: developer): every id named in the incompatible_with of any species is an
 ## existing species, no species names itself, and every pair is mutual (if A names B then B names
 ## A); the failure message names both species. The pinned values after #180 (BA decision Q3 of
@@ -12,17 +17,21 @@ const Api := preload("res://tests/helpers/fish_api.gd")
 const Table := preload("res://tests/helpers/fish_species_table.gd")
 
 const PINNED: Dictionary[StringName, Array] = {
-	&"neon_tetra": [&"angelfish"],
-	&"angelfish": [&"neon_tetra", &"guppy", &"zebra_danio"],
+	&"neon_tetra": [&"angelfish", &"goldfish"],
+	&"angelfish": [&"neon_tetra", &"guppy", &"zebra_danio", &"otocinclus"],
 	&"bronze_corydoras": [],
-	&"guppy": [&"angelfish", &"betta"],
+	&"guppy": [&"angelfish", &"betta", &"goldfish"],
 	&"betta": [&"guppy", &"zebra_danio"],
 	&"discus": [],
 	&"kuhli_loach": [],
-	&"zebra_danio": [&"angelfish", &"betta"],
+	&"zebra_danio": [&"angelfish", &"betta", &"honey_gourami"],
 	&"harlequin_rasbora": [],
 	&"rummy_nose_tetra": [],
 	&"cherry_barb": [],
+	&"platy": [],
+	&"honey_gourami": [&"zebra_danio"],
+	&"otocinclus": [&"angelfish", &"goldfish"],
+	&"goldfish": [&"neon_tetra", &"guppy", &"otocinclus"],
 }
 
 
@@ -174,3 +183,44 @@ func test_180_ac04_edge_an_append_that_is_not_mutual_fails() -> void:
 		return
 	var text: String = "\n".join(_symmetry_failures(catalog))
 	assert_str(text).contains("cherry_barb names angelfish but angelfish does not name cherry_barb")
+
+
+func test_181_ac04_edge_each_of_the_four_appends_is_needed_for_the_symmetry() -> void:
+	# Without the append the new species names an earlier one that does not name it back.
+	var cases: Array[Array] = [
+		[&"angelfish", [&"neon_tetra", &"guppy", &"zebra_danio"], "otocinclus names angelfish"],
+		[&"neon_tetra", [&"angelfish"], "goldfish names neon_tetra"],
+		[&"guppy", [&"angelfish", &"betta"], "goldfish names guppy"],
+		[&"zebra_danio", [&"angelfish", &"betta"], "honey_gourami names zebra_danio"],
+	]
+	for entry: Array in cases:
+		var changes: Dictionary[StringName, Array] = {}
+		changes[entry[0]] = entry[1]
+		var catalog: RefCounted = _with(changes)
+		if catalog == null:
+			assert_bool(false).override_failure_message("catalog or species missing").is_true()
+			return
+		var text: String = "\n".join(_symmetry_failures(catalog))
+		assert_str(text).contains(str(entry[2]))
+
+
+func test_181_ac04_edge_a_goldfish_without_the_otocinclus_fails() -> void:
+	var catalog: RefCounted = _with({&"goldfish": [&"neon_tetra", &"guppy"]})
+	if catalog == null:
+		assert_bool(false).override_failure_message("catalog or species missing").is_true()
+		return
+	var text: String = "\n".join(_symmetry_failures(catalog))
+	assert_str(text).contains("otocinclus names goldfish but goldfish does not name otocinclus")
+
+
+func test_181_ac04_the_platy_names_nobody_and_is_named_by_nobody() -> void:
+	if _shipped_or_fail() == null:
+		return
+	for id: StringName in Api.IDS:
+		var names: Array = Api.field(id, "incompatible_with", [])
+		(
+			assert_bool(names.has(&"platy"))
+			. override_failure_message("%s names the platy" % id)
+			. is_false()
+		)
+	assert_array(Array(Api.field(&"platy", "incompatible_with", [&"missing"]))).is_empty()

@@ -75,5 +75,33 @@
       "en": "A shy, gentle fish with a dark stripe along its flank. It drifts calmly among the plants, like in the shaded streams of Sri Lanka.",
       "hu": "Félénk, szelíd hal sötét csíkkal az oldalán. Nyugodtan úszkál a növények között, mint Srí Lanka árnyas patakjaiban."
     }
+  },
+  "platy": {
+    "name": { "en": "Platy", "hu": "Platti" },
+    "description": {
+      "en": "A cheerful, easygoing little fish with a small spot at the base of its tail. It wanders the middle water in a loose group, nibbling at the plants.",
+      "hu": "Vidám, könnyed kis hal, a faroktövénél egy apró folttal. Laza csoportban úszkál a víz közepén, és egész nap a növényeket csipegeti."
+    }
+  },
+  "honey_gourami": {
+    "name": { "en": "Honey gourami", "hu": "Mézgurámi" },
+    "description": {
+      "en": "A gentle, shy fish with a tall oval body and two long, thread-like fins that feel the way. It hovers near the surface among tall plants.",
+      "hu": "Szelíd, félénk hal magas, ovális testtel és két hosszú, fonalszerű úszóval, amelyekkel tapogatózik. A felszín közelében lebeg, magas növények között."
+    }
+  },
+  "otocinclus": {
+    "name": { "en": "Otocinclus", "hu": "Törpe szívóharcsa" },
+    "description": {
+      "en": "A tiny, shy algae grazer with a thin stripe along its side. It clings to the glass and leaves with its sucker mouth, nose down, in a small group.",
+      "hu": "Apró, félénk algaevő vékony csíkkal az oldalán. Szívókorongos szájával az üvegre és a levelekre tapad, kis csoportban legelészik, orral lefelé."
+    }
+  },
+  "goldfish": {
+    "name": { "en": "Goldfish", "hu": "Aranyhal" },
+    "description": {
+      "en": "The classic round, gentle fish with a long, forked tail. It cruises the middle water at a steady pace, always on the lookout for a snack.",
+      "hu": "A klasszikus, kerek, szelíd hal hosszú, villás farokkal. Egyenletes tempóban úszkál a víz közepén, és mindig talál valami nassolnivalót."
+    }
   }
 }

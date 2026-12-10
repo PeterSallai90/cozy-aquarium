@@ -27,6 +27,12 @@ dispatch on the ``kind`` of a parameter group; the #34 kinds (``loft`` body, ``f
 - ``nose_tail_bars`` pattern (#180: rummy-nose tetra): the red head (mask G) from the snout back
   to a slanted rear edge, and dark bars (mask R) along the rays of the forked caudal fin, the
   middle one optionally starting on the caudal peduncle.
+- ``tail_spot`` pattern (#181: platy): one dark spot (mask R) on both flanks near the tail base,
+  an ellipse in the distance from the snout and the share of the local body depth (the maths of
+  the head patch of ``flank_patch``).
+- ``plain`` pattern (#181: honey gourami, goldfish): no keys and no pattern region; the mask holds
+  only the eye bands (B) and the tintable body (A), so the colour comes from the atlas and the
+  variant tint alone.
 
 Every body kind uses the #34 body UV layout (``u = j / segments`` around the ring,
 ``v = 0.02 + 0.6 * s`` along the body) through ``fish_species.build_body``. Fins are separate
@@ -449,6 +455,46 @@ def nose_tail_bars_region(built: fs.Built) -> Callable[[str, Vec], tuple[float, 
     return nose_tail
 
 
+def tail_spot_region(built: fs.Built) -> Callable[[str, Vec], tuple[float, float]]:
+    """(R, G) of the ``tail_spot`` pattern: one dark spot on the body in R, G unused.
+
+    The spot is the ellipse ``((s - spot_centre_sl) / spot_radius_sl) ** 2 + ((share -
+    spot_share) / spot_half_share) ** 2 <= 1``, with ``s`` the distance from the snout and
+    ``share`` the share of the local body depth (the neon stripe frame: ``frame_bottom`` and
+    ``frame_top``). The share does not tell the flanks apart, so both flanks carry the spot; it
+    narrows with the body towards the peduncle, as the head patch of ``flank_patch`` does.
+    """
+    pattern = built.params["pattern"]
+    centre = pattern["spot_centre_sl"]
+    radius = pattern["spot_radius_sl"]
+    share_centre = pattern["spot_share"]
+    half_share = pattern["spot_half_share"]
+
+    def spot(part: str, point: Vec) -> tuple[float, float]:
+        if part != "body":
+            return 0.0, 0.0
+        s = 0.5 - point[2]
+        clamped = min(max(s, 0.0), 1.0)
+        bottom = built.frame_bottom(clamped)
+        depth = max(built.frame_top(clamped) - bottom, 1e-6)
+        ds = (s - centre) / radius
+        dh = ((point[1] - bottom) / depth - share_centre) / half_share
+        return (1.0 if ds * ds + dh * dh <= 1.0 else 0.0), 0.0
+
+    return spot
+
+
+def plain_region(built: fs.Built) -> Callable[[str, Vec], tuple[float, float]]:
+    """(R, G) of the ``plain`` pattern: neither region anywhere (the species is tint only)."""
+    del built  # the kind has no keys, so the region does not depend on the build
+
+    def nothing(part: str, point: Vec) -> tuple[float, float]:
+        del part, point
+        return 0.0, 0.0
+
+    return nothing
+
+
 def with_tail_pattern(
     built: fs.Built, region: Callable[[str, Vec], tuple[float, float]]
 ) -> Callable[[str, Vec], tuple[float, float]]:
@@ -485,4 +531,6 @@ REGION_FUNCTIONS: dict[str, Callable[[fs.Built], Callable[[str, Vec], tuple[floa
     "lateral_stripes": lateral_stripes_region,
     "wedge_patch": wedge_patch_region,
     "nose_tail_bars": nose_tail_bars_region,
+    "tail_spot": tail_spot_region,
+    "plain": plain_region,
 }

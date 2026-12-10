@@ -14,7 +14,10 @@ extends RefCounted
 ## upper bound".
 ## Test decision: the three earlier species carry no named check here (their silhouette rules of
 ## #34 AC 10 stay in fish_species_checks.gd); the 19 checks of #179 belong to the four species of
-## B29a and the 12 checks of #180 to the four species of B29b (NEW holds all eight).
+## B29a, the 12 checks of #180 to the four species of B29b and the checks of #181 to the four
+## species of B29c (NEW holds all twelve). A check of the issue flat list with two bounds is two
+## rows here (platy.mask_r_spot is _coverage and _centroid, otocinclus.mask_r_stripe is _runs and
+## _span, honey_gourami.pelvic_tip_z is the lower bound and _vs_anal_top the upper one).
 
 const NEON: StringName = &"neon_tetra"
 const ANGEL: StringName = &"angelfish"
@@ -27,6 +30,15 @@ const ZEBRA: StringName = &"zebra_danio"
 const RASBORA: StringName = &"harlequin_rasbora"
 const RUMMY: StringName = &"rummy_nose_tetra"
 const CHERRY: StringName = &"cherry_barb"
+const PLATY: StringName = &"platy"
+const GOURAMI: StringName = &"honey_gourami"
+const OTO: StringName = &"otocinclus"
+const GOLDFISH: StringName = &"goldfish"
+
+## The one place of the otocinclus Latin name. The name is "Otocinclus affinis" by owner decision
+## of 2026-12-09 (#181 comment 7563686271), not an open question. The row below and the catalog
+## tests read it from here; the catalog .tres carries the same value.
+const OTO_LATIN := "Otocinclus affinis"
 
 ## The three #34 species.
 const EARLIER: Array[StringName] = [NEON, ANGEL, CORY]
@@ -34,13 +46,31 @@ const EARLIER: Array[StringName] = [NEON, ANGEL, CORY]
 const BATCH1: Array[StringName] = [GUPPY, BETTA, DISCUS, KUHLI]
 ## The four species of B29b (#180).
 const BATCH2: Array[StringName] = [ZEBRA, RASBORA, RUMMY, CHERRY]
+## The four species of B29c (#181).
+const BATCH3: Array[StringName] = [PLATY, GOURAMI, OTO, GOLDFISH]
 ## Every species that is not one of the #34 three (named checks, names, variant 0 and own atlas
 ## slot); a later batch appends its ids here.
-const NEW: Array[StringName] = [GUPPY, BETTA, DISCUS, KUHLI, ZEBRA, RASBORA, RUMMY, CHERRY]
+const NEW: Array[StringName] = [
+	GUPPY, BETTA, DISCUS, KUHLI, ZEBRA, RASBORA, RUMMY, CHERRY, PLATY, GOURAMI, OTO, GOLDFISH
+]
 ## The five shoalers of #180 AC 24.
 const SHOALERS: Array[StringName] = [NEON, ZEBRA, RASBORA, RUMMY, CHERRY]
 const IDS: Array[StringName] = [
-	NEON, ANGEL, CORY, GUPPY, BETTA, DISCUS, KUHLI, ZEBRA, RASBORA, RUMMY, CHERRY
+	NEON,
+	ANGEL,
+	CORY,
+	GUPPY,
+	BETTA,
+	DISCUS,
+	KUHLI,
+	ZEBRA,
+	RASBORA,
+	RUMMY,
+	CHERRY,
+	PLATY,
+	GOURAMI,
+	OTO,
+	GOLDFISH
 ]
 
 const GEOMETRY := "geometry"
@@ -207,6 +237,86 @@ const ROWS: Dictionary[StringName, Dictionary] = {
 			{"name": "cherry_barb.body_depth", "kind": GEOMETRY, "lo": 0.25, "hi": 0.32},
 			{"name": "cherry_barb.mask_r_stripes", "kind": MASK, "lo": 1.0, "hi": 1.0},
 			{"name": "cherry_barb.mask_r_length", "kind": MASK, "lo": 0.70, "hi": INF},
+		],
+	},
+	&"platy":
+	{
+		"atlas_row": 11,
+		"adult_cm": 4.35,
+		"total_units": Vector2(5.307 / 4.35, 5.742 / 4.35),
+		"latin": "Xiphophorus maculatus",
+		"variant0": "#E2693A",
+		"name_en": "Platy",
+		"name_hu": "Platti",
+		"checks":
+		[
+			{"name": "platy.body_depth", "kind": GEOMETRY, "lo": 0.30, "hi": 0.40},
+			{"name": "platy.tail_length", "kind": GEOMETRY, "lo": 0.22, "hi": 0.32},
+			{"name": "platy.mask_r_spot_coverage", "kind": MASK, "lo": 0.02, "hi": 0.08},
+			{"name": "platy.mask_r_spot_centroid", "kind": MASK, "lo": 0.90, "hi": 0.98},
+		],
+	},
+	&"honey_gourami":
+	{
+		"atlas_row": 12,
+		"adult_cm": 4.75,
+		"total_units": Vector2(5.70 / 4.75, 6.175 / 4.75),
+		"latin": "Trichogaster chuna",
+		"variant0": "#CFA05A",
+		"name_en": "Honey gourami",
+		"name_hu": "Mézgurámi",
+		"checks":
+		[
+			{"name": "honey_gourami.body_depth", "kind": GEOMETRY, "lo": 0.38, "hi": 0.44},
+			{
+				"name": "honey_gourami.pelvic_filament_length",
+				"kind": GEOMETRY,
+				"lo": 0.45,
+				"hi": 0.80
+			},
+			# Lowest z of each filament at least -0.50 and at most the highest z of the anal base
+			# (measured as tip z minus that z, at most 0).
+			{"name": "honey_gourami.pelvic_tip_z", "kind": GEOMETRY, "lo": -0.50, "hi": INF},
+			{
+				"name": "honey_gourami.pelvic_tip_z_vs_anal_top",
+				"kind": GEOMETRY,
+				"lo": -INF,
+				"hi": 0.0
+			},
+			{"name": "honey_gourami.anal_base_length", "kind": GEOMETRY, "lo": 0.40, "hi": 0.65},
+		],
+	},
+	&"otocinclus":
+	{
+		"atlas_row": 13,
+		"adult_cm": 3.2,
+		"total_units": Vector2(3.84 / 3.2, 4.16 / 3.2),
+		"latin": OTO_LATIN,
+		"variant0": "#B7A47A",
+		"name_en": "Otocinclus",
+		"name_hu": "Törpe szívóharcsa",
+		"checks":
+		[
+			{"name": "otocinclus.body_depth", "kind": GEOMETRY, "lo": 0.20, "hi": 0.26},
+			{"name": "otocinclus.body_width_vs_depth", "kind": GEOMETRY, "lo": 0.95, "hi": 1.30},
+			{"name": "otocinclus.mask_r_stripe_runs", "kind": MASK, "lo": 1.0, "hi": 1.0},
+			{"name": "otocinclus.mask_r_stripe_span", "kind": MASK, "lo": 0.80, "hi": INF},
+		],
+	},
+	&"goldfish":
+	{
+		"atlas_row": 14,
+		"adult_cm": 13.0,
+		"total_units": Vector2(16.25 / 13.0, 17.55 / 13.0),
+		"latin": "Carassius auratus",
+		"variant0": "#F28A1F",
+		"name_en": "Goldfish",
+		"name_hu": "Aranyhal",
+		"checks":
+		[
+			{"name": "goldfish.body_depth", "kind": GEOMETRY, "lo": 0.45, "hi": 0.52},
+			{"name": "goldfish.tail_length", "kind": GEOMETRY, "lo": 0.25, "hi": 0.35},
+			{"name": "goldfish.dorsal_base_length", "kind": GEOMETRY, "lo": 0.30, "hi": 0.50},
 		],
 	},
 }

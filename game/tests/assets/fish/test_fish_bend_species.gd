@@ -49,11 +49,9 @@ func _scan(id: StringName, speed: float) -> Dictionary:
 	return result
 
 
-func test_ac13_the_table_has_the_eleven_species_and_the_eight_new_ones_are_sampled() -> void:
-	assert_int(Api.IDS.size()).override_failure_message("the table holds eleven species").is_equal(
-		11
-	)
-	assert_int(Table.NEW.size()).is_equal(8)
+func test_ac13_the_table_has_the_fifteen_species_and_the_twelve_new_ones_are_sampled() -> void:
+	assert_int(Api.IDS.size()).override_failure_message("the table holds 15 species").is_equal(15)
+	assert_int(Table.NEW.size()).is_equal(12)
 	for id: StringName in Table.NEW:
 		assert_bool(Api.IDS.has(id)).override_failure_message("%s is not sampled" % id).is_true()
 

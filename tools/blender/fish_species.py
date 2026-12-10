@@ -4,9 +4,10 @@ Pure Python (no bpy), so every number here is deterministic and can be checked o
 generate_fish.py imports this module only for ``--species <id>`` and ``--all``; the proof fish of
 #21 never touches it, so the proof outputs stay byte-identical. The geometry and pattern kinds of
 #179 (``disc`` and ``eel`` bodies, ``fan`` and ``flowing`` caudal fins, ``flowing`` median fins,
-the ``bands`` pattern) and of #180 (the ``lateral_stripes``, ``wedge_patch`` and
-``nose_tail_bars`` patterns) live in ``fish_kinds.py`` and are reached by dispatch; the #34
-builders here keep their numeric path, so the earlier species stay byte-identical.
+the ``bands`` pattern), of #180 (the ``lateral_stripes``, ``wedge_patch`` and ``nose_tail_bars``
+patterns) and of #181 (the ``tail_spot`` and ``plain`` patterns) live in ``fish_kinds.py`` and
+are reached by dispatch; the #34 builders here keep their numeric path, so the earlier species
+stay byte-identical.
 
 Conventions are those of generate_fish.py and docs/art-style.md ("Generator conventions"): glTF
 frame (+X left of the fish, +Y up, +Z front), unit standard length, origin at the centre of the
@@ -67,6 +68,10 @@ SPECIES_IDS = (
     "harlequin_rasbora",
     "rummy_nose_tetra",
     "cherry_barb",
+    "platy",
+    "honey_gourami",
+    "otocinclus",
+    "goldfish",
 )
 ATLAS_NAME = "fish_palette_atlas.png"
 MASK_SUFFIX = "_mask.png"
@@ -96,7 +101,6 @@ ATLAS_PX = 64
 SLOT_ORIGIN = (16, 48)
 SUB_PX = 2
 SLOT_COUNT = 16
-PLACEHOLDER = 0x808080  # the slots of the later species (BA decision Q5), not a colour choice
 SPARE = 0x3A3F47  # the old colour of cell (1, 3)
 # One entry per slot (columns: back, flank, belly, fin). Slots 0..3 are the guppy, betta, discus
 # and kuhli loach (atlas rows 3..6), slots 4..7 the zebra danio, harlequin rasbora, rummy-nose
@@ -132,7 +136,21 @@ SLOT_PALETTE: tuple[tuple[int, int, int, int], ...] = (
     # cherry barb (variant 0 cherry red #D9444A): dark cherry back, cherry red flank, pink-red
     # belly, tinted red near-opaque fin
     (0xA9353A, 0xD9444A, 0xE47C80, 0xC43C44),
-    *((PLACEHOLDER,) * 4 for _ in range(4)),
+    # #181 (the flank is colour variant 0 of the issue's Realism notes; back 0.78 x the flank,
+    # belly 0.35 of the way to white, 0.4 for the pale otocinclus belly, fin 0.15 of the way to
+    # white; the platy spot and the otocinclus stripe are mask R outside the tint):
+    # platy (variant 0 sunset orange #E2693A): rust back, sunset orange flank, pale peach belly,
+    # clear light orange fin
+    (0xB0522D, 0xE2693A, 0xEC9E7F, 0xE68058),
+    # honey gourami (variant 0 honey tan #CFA05A): darker honey back, honey tan flank, pale honey
+    # belly, clear light honey fin
+    (0xA17D46, 0xCFA05A, 0xE0C194, 0xD6AE73),
+    # otocinclus (variant 0 sandy tan #B7A47A): olive-brown back, sandy tan flank, pale cream
+    # belly, clear light tan fin (the lateral stripe is mask R)
+    (0x8F805F, 0xB7A47A, 0xD4C8AF, 0xC2B28E),
+    # goldfish (variant 0 orange #F28A1F): dark orange back, orange flank, light orange belly,
+    # clear light orange fin
+    (0xBD6C18, 0xF28A1F, 0xF7B36D, 0xF49C41),
     *((SPARE,) * 4 for _ in range(SLOT_COUNT - 12)),
 )
 
@@ -518,6 +536,17 @@ KIND_SCHEMAS: dict[str, dict[str, dict[str, Spec]]] = {
             # D3: the red head stays out of the variant tint (mask A = 0 where G >= 128)
             "tint_excludes_pattern_g": ("bool",),
         },
+        # platy (#181): one dark spot (R) on both flanks near the tail base, an ellipse in the
+        # distance from the snout and the share of the local body depth (0 belly, 1 back)
+        "tail_spot": {
+            "spot_centre_sl": ("float", 0.5, 1.0),  # centre, from the snout (1.0: the tail base)
+            "spot_radius_sl": ("float", 0.01, 0.2),  # half its length along the body
+            "spot_share": ("float", 0.0, 1.0),  # centre, share of the local depth
+            "spot_half_share": ("float", 0.05, 0.6),  # half its height, share of the local depth
+        },
+        # honey gourami, goldfish (#181): no pattern region (no R, no G); the colour is the atlas
+        # slot and the variant tint, the recognisable features are geometry
+        "plain": {},
     },
 }
 # Key order of a parameter file; the groups with a kind are body, caudal, median and pattern.

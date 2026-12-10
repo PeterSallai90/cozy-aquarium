@@ -1,4 +1,7 @@
 extends GdUnitTestSuite
+## #181 AC 2 (owner: developer): the platy and the honey gourami are LOOSE_GROUP, the
+## otocinclus FORAGING_GROUP (schooling, BOTTOM zone, nose-down bias 10) and the goldfish
+## LOOSE_GROUP, with the values and idle bounds of the domain BA table.
 ## #179 and #180 AC 2 (owner: developer): the eight new species have a group_style (guppy
 ## LOOSE_GROUP, betta SOLITARY, discus LOOSE_GROUP, kuhli loach FORAGING_GROUP, zebra danio
 ## LOOSE_GROUP, harlequin rasbora and rummy-nose tetra TIGHT_SCHOOL, cherry barb LOOSE_GROUP; the
@@ -62,6 +65,10 @@ const GROUP_STYLE: Dictionary[StringName, int] = {
 	&"harlequin_rasbora": STYLE_TIGHT,
 	&"rummy_nose_tetra": STYLE_TIGHT,
 	&"cherry_barb": STYLE_LOOSE,
+	&"platy": STYLE_LOOSE,
+	&"honey_gourami": STYLE_LOOSE,
+	&"otocinclus": STYLE_FORAGING,
+	&"goldfish": STYLE_LOOSE,
 }
 const ZONE_BOTTOM := 3
 ## Species id to the preferred_zone of the domain BA table (UNSET 0, TOP 1, MIDDLE 2, BOTTOM 3).
@@ -77,6 +84,10 @@ const ZONE: Dictionary[StringName, int] = {
 	&"harlequin_rasbora": 2,
 	&"rummy_nose_tetra": 2,
 	&"cherry_barb": 2,
+	&"platy": 2,
+	&"honey_gourami": 1,
+	&"otocinclus": 3,
+	&"goldfish": 2,
 }
 ## The rule of the BA decision Q2 as a table over all five enum values (synthetic).
 const SCHOOLING_OF_STYLE: Dictionary[int, bool] = {
@@ -121,6 +132,10 @@ const BEHAVIOUR: Dictionary[StringName, Array] = {
 	&"harlequin_rasbora": [0.22, 25.0, 45.0, 0.5, 1.0, 170.0, 20.0, 0.0],
 	&"rummy_nose_tetra": [0.19, 20.0, 40.0, 0.5, 1.0, 185.0, 20.0, 0.0],
 	&"cherry_barb": [0.28, 30.0, 55.0, 0.6, 1.2, 150.0, 20.0, 0.0],
+	&"platy": [0.25, 25.0, 45.0, 0.5, 1.0, 150.0, 20.0, 0.0],
+	&"honey_gourami": [0.35, 40.0, 60.0, 0.6, 1.2, 110.0, 20.0, 0.0],
+	&"otocinclus": [0.40, 25.0, 50.0, 0.5, 1.0, 140.0, 30.0, 10.0],
+	&"goldfish": [0.22, 30.0, 55.0, 0.6, 1.2, 110.0, 20.0, 0.0],
 }
 ## Species id to the allowed [lowest, highest] mean idle share of the domain BA table.
 const IDLE_BOUNDS: Dictionary[StringName, Array] = {
@@ -135,6 +150,10 @@ const IDLE_BOUNDS: Dictionary[StringName, Array] = {
 	&"harlequin_rasbora": [0.18, 0.26],
 	&"rummy_nose_tetra": [0.16, 0.22],
 	&"cherry_barb": [0.22, 0.34],
+	&"platy": [0.20, 0.30],
+	&"honey_gourami": [0.30, 0.40],
+	&"otocinclus": [0.35, 0.45],
+	&"goldfish": [0.18, 0.26],
 }
 
 

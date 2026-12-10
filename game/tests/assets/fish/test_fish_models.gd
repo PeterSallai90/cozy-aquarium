@@ -204,6 +204,65 @@ func test_ac11_the_measured_body_lengths_keep_the_order_of_the_catalog_lengths()
 	assert_float(measured_cm[Api.CORY] / measured_cm[Api.NEON]).is_greater_equal(1.5)
 
 
+## #181 AC 11 and AC 25: the strict size order of all 15 species of the issue (no ties, smallest
+## gap 0.15 cm), by the catalog value and by the measured body length scaled by it.
+func test_181_ac25_the_15_species_are_in_the_strict_size_order_of_the_issue() -> void:
+	var order: Array[StringName] = [
+		Api.NEON,
+		Api.OTO,
+		Api.GUPPY,
+		Api.CHERRY,
+		Api.ZEBRA,
+		Api.RUMMY,
+		Api.PLATY,
+		Api.RASBORA,
+		Api.GOURAMI,
+		Api.BETTA,
+		Api.CORY,
+		Api.KUHLI,
+		Api.ANGEL,
+		Api.GOLDFISH,
+		Api.DISCUS,
+	]
+	assert_int(order.size()).is_equal(15)
+	var measured_cm: Array[float] = []
+	var catalog_cm: Array[float] = []
+	for id: StringName in order:
+		var model: Checks.FishModel = _loaded(id)
+		catalog_cm.append(float(Api.field(id, "adult_length_cm", Api.MISSING_NUMBER)))
+		if model == null:
+			return
+		measured_cm.append(Checks.span(Checks.body_points(model), 2) * catalog_cm[-1])
+	for index: int in order.size() - 1:
+		(
+			assert_float(catalog_cm[index])
+			. override_failure_message(
+				(
+					"%s (%s cm) is not shorter than %s"
+					% [order[index], catalog_cm[index], order[index + 1]]
+				)
+			)
+			. is_less(catalog_cm[index + 1])
+		)
+		(
+			assert_float(measured_cm[index])
+			. override_failure_message(
+				(
+					"%s measures %s cm, not shorter than %s"
+					% [order[index], measured_cm[index], order[index + 1]]
+				)
+			)
+			. is_less(measured_cm[index + 1])
+		)
+		(
+			assert_float(catalog_cm[index + 1] - catalog_cm[index])
+			. override_failure_message(
+				"%s and %s are closer than 0.15 cm" % [order[index], order[index + 1]]
+			)
+			. is_greater_equal(0.15 - 1e-9)
+		)
+
+
 func test_ac11_edge_the_table_and_the_catalog_name_the_same_species() -> void:
 	var catalog: RefCounted = Api.shipped()
 	assert_object(catalog).override_failure_message("FishCatalog is missing").is_not_null()
