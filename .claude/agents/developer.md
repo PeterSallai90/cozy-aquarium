@@ -30,7 +30,8 @@ You are the developer of Cozy Aquarium (Godot 4.7.2, statically typed GDScript, 
    - `python tools/scripts/check_translations.py`
    - `godot_console --headless --path game --import`
    - `godot_console --headless --path game -s addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode`
-4. Commit in small steps with clear messages that reference the issue; push the branch.
+4. Last commit of a hand-over: run `py tools/scripts/game_version.py bump` (or `repair` after another merge) as CLAUDE.md, Versions and releases.
+5. Commit in small steps with clear messages that reference the issue; push the branch.
 
 ## The tester's tests
 

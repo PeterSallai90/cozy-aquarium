@@ -18,6 +18,9 @@ env:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-python@v7.1.0
@@ -29,6 +32,20 @@ jobs:
       - run: python tools/scripts/check_translations.py # every key in en.po and hu.po
       - run: python tools/scripts/check_asset_licenses.py # every asset logged
       - run: python -m unittest discover -s tools/scripts -p "test_*.py" # license check tests
+      - name: Check version format
+        if: always()
+        run: python tools/scripts/game_version.py check-format
+      - name: Check version against develop and open pull requests
+        if: always() && github.event_name == 'pull_request' && github.base_ref == 'develop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/scripts/game_version.py check-pr --pr ${{ github.event.pull_request.number }}
+      - name: Check that develop's version rose
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        run: |
+          # An unreachable before-commit counts as no version (0.0.0).
+          if ! git fetch --depth=1 origin ${{ github.event.before }}; then echo "before commit not fetched"; fi
+          python tools/scripts/game_version.py check-push --before ${{ github.event.before }} --after ${{ github.sha }}
 
   test:
     runs-on: ubuntu-latest
@@ -140,6 +157,8 @@ jobs:
       - name: Check import output
         if: always()
         run: python3 tools/scripts/check_godot_log.py --step import "$RUNNER_TEMP/godot-import.log"
+      - name: Stamp the version into the Windows preset
+        run: python3 tools/scripts/game_version.py stamp-preset game/export_presets.cfg
       - name: Export Windows build
         run: |
           set -o pipefail
@@ -179,3 +198,12 @@ jobs:
         if: always()
         shell: bash
         run: python tools/scripts/check_godot_log.py --step smoke "$RUNNER_TEMP/godot-smoke.log"
+      - name: Check the version in the build
+        shell: bash
+        run: |
+          version=$(sed -n 's/^number="\(.*\)"$/\1/p' game/version.cfg)
+          test -n "$version"
+          grep -F "Cozy Aquarium version ${version}" "$RUNNER_TEMP/godot-smoke.log"
+          product=$(powershell -NoProfile -Command "(Get-Item build/windows/CozyAquarium.exe).VersionInfo.ProductVersion")
+          product=$(echo "$product" | tr -d '\r')
+          test "$product" = "${version}.0" || { echo "::error::ProductVersion is '$product', expected '${version}.0'"; exit 1; }

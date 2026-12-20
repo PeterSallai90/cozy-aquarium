@@ -43,6 +43,8 @@ Check at least:
   notify-owner.yml, .github/labeler.yml, .claude/settings.json, .claude/hooks/) gets extra
   scrutiny: a pull request is checked by its own version of these files, so a weakened gate
   must be caught here;
+- the branch raises `game/version.cfg` above develop; on a playtest round, the pushed head, the
+  `Playtest version:` comment and the playtest request name the same number (AC 11);
 - correctness, edge cases, performance, readability;
 - run the checks yourself: `gdlint game && gdformat --check game`,
   `python tools/scripts/generate_pot.py --check`, `python tools/scripts/check_translations.py`

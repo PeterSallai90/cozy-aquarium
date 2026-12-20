@@ -29,6 +29,7 @@ Cozy Aquarium is a free 3D PC game where players build and rebuild a home aquari
 | D19 | Repository visibility | Public: the free GitHub plan enforces branch rulesets only on public repositories, and public repositories get unlimited Actions minutes | Decided |
 | D20 | Fish personality and names | Personality based on the species, plus an individual variation for every fish; every fish has a name, and the player chooses whether names are shown. Details later | Decided |
 | D21 | Timeline | No target dates; milestones are done when they are ready | Decided |
+| D22 | Versioning | MAJOR.MINOR.PATCH in game/version.cfg; PATCH rises with every pull request into develop and every owner playtest round; milestone M<n> is 0.<n>.0 (Release 1.0 is 1.0.0); tag vX.Y.Z on the main merge commit after the owner's merge; same scheme in all managed projects ([ADR 0017](adr/0017-game-version-file-patch-per-pull-request-and-version-checks.md)) | Decided |
 
 All decisions are decided. A decision that changes later gets a new ADR in `docs/adr` and an updated row in this table. That folder is created with the repository skeleton (GitHub repository setup → Create the repository, backlog issue 2).
 
@@ -1093,7 +1094,7 @@ Two GitHub Actions workflows do all checking and shipping: `ci.yml` lints, tests
 
 | Workflow | Trigger | Jobs | Result |
 | --- | --- | --- | --- |
-| ci.yml | Every pull request and push to `main` or `develop` | lint → test → build-windows | Green check required for merge; Windows zip as a run artifact (kept 14 days) |
+| ci.yml | Every pull request and push to `main` or `develop` | lint (with the version checks of #204) → test → build-windows (stamps the version) → smoke-windows | Green check required for merge; Windows zip as a run artifact (kept 14 days) |
 | release.yml | Tag `v*` (for example `v0.3.0`) | build Windows, Linux, macOS → upload to itch.io | New version on itch.io; GitHub Release with zips and changelog |
 | visual.yml (later) | Nightly and on demand | Render fixed camera shots with a software renderer, compare to approved screenshots | Report with differences; AI reviewer comments on suspicious changes |
 
@@ -1254,6 +1255,8 @@ This table records where each file is specified and which step or issue creates 
 | `game/assets/fonts/` (Nunito, Noto Sans, OFL texts); `game/ui/theme/` theme, `game/ui/fonts/` font layer helper, `game/ui/dev/` glyph sample table and glyph test scene | Font stack and fallbacks | Unicode, localization and fonts | Backlog issue 8 | Claude Code |
 | `tools/blender/generate_fish.py` | First asset generator | Art and asset pipeline | Backlog issue 10 | Claude Code |
 | `game/catalog/` schema scripts and `.tres` data | Species and item definitions | Game architecture | Backlog issue 23 and the content issues | Claude Code |
+| `game/version.cfg` | Game version MAJOR.MINOR.PATCH, read by `GameVersion` and `VersionLabel` | Versioning (ADR 0017) | Issue #204 | Claude Code |
+| `tools/scripts/game_version.py` | Version helper (`bump`, `repair`) and CI checks (`check-format`, `check-pr`, `check-push`, `stamp-preset`) | Versioning (ADR 0017) | Issue #204 | Claude Code |
 | `.github/workflows/release.yml` | itch.io releases | CI/CD pipelines | Backlog issue 40 | Claude Code |
 | `.github/workflows/visual.yml` | Visual regression screenshots | CI/CD pipelines | Backlog issue 42 | Claude Code |
 

@@ -1110,7 +1110,7 @@ class CiWiringTest(unittest.TestCase):
         job = self.job_block("smoke-windows")
         runs = len(re.findall(r"^ +run:", job, re.M))
         shells = len(re.findall(r"^ +shell: bash$", job, re.M))
-        self.assertEqual(runs, 3)
+        self.assertEqual(runs, 4)  # #204 added the version check step
         self.assertEqual(shells, runs)
 
     def test_ac1_checkout_comes_before_download_in_the_smoke_job(self) -> None:

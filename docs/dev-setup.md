@@ -267,6 +267,84 @@ the repository ruleset. On a red job:
    was reported.
 6. If the cause is unclear, comment on the PR.
 
+## Versions and releases
+
+The rule lives here; CLAUDE.md ("Versions and releases") links to it. Decision D22, ADR 0017
+(`docs/adr/0017-game-version-file-patch-per-pull-request-and-version-checks.md`).
+
+**Scheme.** `MAJOR.MINOR.PATCH`, compared number by number (0.0.10 is higher than 0.0.9), 0.x until
+Release 1.0 (which is 1.0.0).
+
+- PATCH rises with every pull request into develop and again for every playtest round on it (each
+  build the owner is asked to test), so two previews never show the same number.
+- MINOR rises only at a milestone release: milestone M<n> is 0.<n>.0 (M1 is 0.1.0) and PATCH resets
+  to 0; the next pull request then makes 0.<n>.1. Every release is a milestone release.
+- A missing file or key on develop counts as 0.0.0.
+
+**File.** `game/version.cfg`, UTF-8, LF, exactly three lines:
+
+```
+; Game version (ADR 0017). Raise it only with tools/scripts/game_version.py.
+[version]
+number="0.0.1"
+```
+
+The game reads it with `GameVersion.read()` (`game/systems/game_version.gd`; it returns "" when the
+value is missing or malformed) and shows it as small text through `VersionLabel`
+(`ui.version.label`, "v%s"). The file is listed in `include_filter` of all three export presets;
+the Windows build also gets it as file and product version (`X.Y.Z.0`, stamped by CI into the
+runner's copy of the preset only). The exported game prints `Cozy Aquarium version X.Y.Z` at boot;
+the smoke job checks that line and the Windows `ProductVersion`.
+
+**Helper.** `tools/scripts/game_version.py` (Python 3.12, standard library, `gh` CLI logged in):
+
+```
+py tools/scripts/game_version.py bump     # new owner build: next free number, writes the file
+py tools/scripts/game_version.py repair   # keep a good number; replace a stale or colliding one
+```
+
+Both only write `game/version.cfg` and print the result; the implementer commits it
+(`Raise version to X.Y.Z (#N)`) and pushes. Run `bump` as the last commit of each hand-over for a
+new owner build, `repair` after another pull request merged. "Next free" is the highest number
+among develop, every open pull request head, every closed unmerged pull request head and every
+`Playtest version: X.Y.Z` comment on a pull request (first line, from an owner, member or collaborator account, not a bot),
+plus one PATCH. Review, tester and CI-fix commits do not raise the number. The guarantee is
+narrow: no two numbers the owner was asked to test are the same.
+
+**CI** (job `lint`, so it is already a required check): `check-format` (valid file, every event),
+`check-pr` (pull requests into develop: strictly above develop, different from every other open
+pull request; no exemption) and `check-push` (push to develop: the version rose). A failure in
+`lint` skips the later jobs for that run; fix it with `repair`.
+
+**Owner setting (agents never change settings).** In Settings, Rules, Rulesets, "Claude code MR
+rule develop", rule "Require status checks to pass", turn on "Require branches to be up to date
+before merging". Then a pull request behind develop cannot merge; update it, run `repair` and push.
+Without it the push check on develop still fails visibly after a stale merge.
+
+**Release steps** (nothing is released by changing the version; only when the owner asks):
+
+1. Start only when no other pull request into develop is open; no new issue starts until the
+   release is done. If one slips in anyway, the tag is the version on main (for example v0.1.1) and
+   the release text names the milestone.
+2. Choose the number: 0.<n>.0 for milestone M<n> (1.0.0 for Release 1.0). A release-prep pull
+   request into develop sets it in `game/version.cfg` (PATCH reset). It passes the strictly-higher
+   check like any other pull request.
+3. Open the release pull request develop to main. The owner merges it; agents never merge into main.
+4. After the merge the orchestrator reads X.Y.Z from `game/version.cfg` on main, then:
+
+   ```
+   git ls-remote --tags origin vX.Y.Z      # must print nothing; if it finds the tag: stop, tell the owner ("version not raised")
+   git tag -a vX.Y.Z <merge-commit-sha> -m "Cozy Aquarium X.Y.Z"
+   git push origin refs/tags/vX.Y.Z        # exactly one ref, never --tags
+   ```
+
+   `git tag` asks the owner for permission once per release. A tag is not a commit and updates no
+   branch. A tag is never moved or deleted. If a ruleset or the permission system blocks the push,
+   the owner tags by hand on GitHub.
+
+The tag format is `vX.Y.Z`. Tags that do not match it (the moving `develop-latest`) are ignored by
+everything that reads versions. The GitHub Release for a tag, and the itch.io upload, belong to #51.
+
 ## Agent usage stats
 
 `tools/scripts/agent_stats.py` reports how many tokens and how much time each agent and each
