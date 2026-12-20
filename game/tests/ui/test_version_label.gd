@@ -133,7 +133,7 @@ func test_main_scene_has_the_label_under_the_hud() -> void:
 	var state: SceneState = main.get_state()
 	var found: bool = false
 	for index: int in state.get_node_count():
-		if str(state.get_node_path(index)) == "Hud/VersionLabel":
+		if str(state.get_node_path(index)) == "./Hud/VersionLabel":
 			var instance: PackedScene = state.get_node_instance(index)
 			assert_object(instance).is_not_null()
 			assert_str(instance.resource_path).is_equal(LABEL_SCENE)
