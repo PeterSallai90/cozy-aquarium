@@ -229,7 +229,7 @@ class AgentTokenUseTest(unittest.TestCase):
         match = re.search(r"\n4\. Routing:.*?(?=\n5\. )", text, re.S)
         self.assertIsNotNone(match, "Delivery flow step 4 not found")
         step = match.group(0) if match else ""
-        self.assertEqual(text.count(".claude/state/handoff/"), 1)
+        self.assertEqual(step.count(".claude/state/handoff/"), 1)
         for phrase in [
             "Long technical-artist work runs in stages",
             ".claude/state/handoff/<issue>/",
