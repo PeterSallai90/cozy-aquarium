@@ -34,7 +34,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-CLOCK = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
+CLOCK = re.compile(r"([01]\d|2[0-3]):[0-5]\d", re.ASCII)
 NOW_FORMAT = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?", re.ASCII)
 EVENTS = ("SessionStart", "UserPromptSubmit", "PostToolUse")
 KEEP_DAYS = 2
@@ -243,14 +243,21 @@ def should_speak(state_path: Path, who: str, day: date, stage: str, event: str) 
             continue
         if entry_day >= oldest:
             kept[name] = value
+    tmp_name: str = ""
     try:
         state_path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp_name = tempfile.mkstemp(dir=state_path.parent, prefix="night-guard-", suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(json.dumps({"seen": kept}) + "\n")
         os.replace(tmp_name, state_path)
+        tmp_name = ""
     except OSError as error:
         sys.stderr.write(f"night-guard: cannot write state: {error}\n")
+        if tmp_name:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
     return True
 
 
