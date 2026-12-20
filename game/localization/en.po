@@ -465,6 +465,9 @@ msgstr "Delete"
 msgid "ui.item.delete.tooltip"
 msgstr "Delete the selected item (%s)"
 
+msgid "ui.version.label"
+msgstr "v%s"
+
 msgid "unit.cm"
 msgstr "%s cm"
 

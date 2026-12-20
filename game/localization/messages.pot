@@ -464,6 +464,9 @@ msgstr ""
 msgid "ui.item.delete.tooltip"
 msgstr ""
 
+msgid "ui.version.label"
+msgstr ""
+
 msgid "unit.cm"
 msgstr ""
 

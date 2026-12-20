@@ -44,6 +44,8 @@ func get_model() -> AquariumModel:
 
 
 func _ready() -> void:
+	var version: String = GameVersion.read()
+	print("Cozy Aquarium version %s" % (version if version != "" else "unknown"))
 	# The room announced its tank before the controls were listening; tell them once.
 	EventBus.tank_displayed.emit(_room.get_displayed_tank_id())
 

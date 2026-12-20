@@ -465,6 +465,9 @@ msgstr "Törlés"
 msgid "ui.item.delete.tooltip"
 msgstr "A kijelölt elem törlése (%s)"
 
+msgid "ui.version.label"
+msgstr "v%s"
+
 msgid "unit.cm"
 msgstr "%s cm"
 

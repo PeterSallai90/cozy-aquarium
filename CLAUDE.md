@@ -156,6 +156,22 @@ partial block.
    the implementer (developer or technical-artist) and a new review.
 8. board-keeper updates the issue and the board.
 
+### Versions and releases
+- Version: every pull request into develop raises PATCH in `game/version.cfg`, and again for each
+  playtest round on it. The implementer (on a mixed issue, whoever runs second) runs
+  `py tools/scripts/game_version.py bump` for a new owner build, or `repair` after another pull
+  request merged, as the last commit of each hand-over, and pushes it before the owner is asked to
+  test; review, tester and CI-fix commits do not raise it. The orchestrator checks that the pushed
+  head shows the number, posts `Playtest version: X.Y.Z` on the pull request, names the number in
+  the playtest request and never edits the file. At session start it lists open pull requests into
+  develop with a failing version check and sends them to the implementer.
+- Release: only when the owner asks, and only when no other pull request into develop is open; no
+  new issue starts until it is done. A release-prep pull request into develop sets 0.<n>.0 for
+  milestone M<n>, then the release pull request develop to main. After the owner merges it, the
+  orchestrator tags the merge commit `vX.Y.Z` (X.Y.Z from `game/version.cfg` on main) and pushes
+  only that tag; it never moves or deletes a tag, and stops and tells the owner when the tag
+  exists. A tag is not a commit to main. Steps: docs/dev-setup.md, "Versions and releases".
+
 ### Digest format for BA decisions
 Send after each requirements round, one line per decision:
 
@@ -176,3 +192,4 @@ orchestrator shows them below the digest as an `Owner questions (N):` block in t
 - Translations: python tools/scripts/generate_pot.py (writes game/localization/messages.pot); check: python tools/scripts/generate_pot.py --check, then python tools/scripts/check_translations.py (both exit 0)
 - Licences: python tools/scripts/check_asset_licenses.py (exits 0)
 - Analyser guard: python tools/scripts/check_analyser_warnings.py (after Import; exit 0 clean, 1 findings, 2 setup error)
+- Version: py tools/scripts/game_version.py bump | repair (writes game/version.cfg); CI runs check-format, check-pr, check-push

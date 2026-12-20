@@ -81,7 +81,8 @@ Follow docs/art-style.md, sections "Species and item readability", "Fish", "Plan
    - `godot_console --headless --path game -s addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode`
 4. Render the previews, run the bad-render check, compare the previews with docs/mood-board.md
    and write the self-check (below).
-5. Commit in small steps with clear messages that reference the issue; push the branch.
+5. Last commit of a hand-over: run `py tools/scripts/game_version.py bump` (or `repair` after another merge) as CLAUDE.md, Versions and releases.
+6. Commit in small steps with clear messages that reference the issue; push the branch.
 
 ## Preview renders
 
