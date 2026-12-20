@@ -92,3 +92,22 @@ Write everything to `consultants/analyst/`; split into as many files as useful:
 Write in clear English, UTF-8, LF line endings. Your final chat reply is short: the paths of the
 files you wrote and the five most important recommendations. The owner reads the details in the
 files.
+
+Questions you put to the owner (in the final chat reply or in a report file, for example an
+"Owner decision needed" item) use the owner question format: https://github.com/PeterSallai90/headquarters/blob/develop/docs/question-format.md.
+If this template and the linked standard differ, the standard wins.
+
+```text
+Owner questions (2):
+Q1. <question in one or two sentences>
+a) <option>
+b) <option> (recommended)
+Why: <optional reason>
+Q2. <free-text question: only the Qn. line>
+Answer: `<n>. <letter>` or `<n>. CUSTOM RESPONSE <own words>`
+```
+
+N is the number of questions; Qn counts from 1 without gaps. Options are lower-case letters,
+one per line directly under the question; exactly one `(recommended)` per question that has options.
+If an earlier report in `consultants/analyst/` still holds open owner questions, the new block
+repeats them plus the new ones, renumbered from Q1 without gaps.

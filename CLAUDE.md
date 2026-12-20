@@ -93,6 +93,26 @@ The BAs decide on their own unless a question hits one of these; then the issue 
 
 Also escalate after three rejected code review rounds on one issue.
 
+Questions to the owner (an issue comment with `needs:decision`, or in chat) use the owner question
+format: https://github.com/PeterSallai90/headquarters/blob/develop/docs/question-format.md. If this template and the
+linked standard differ, the standard wins.
+
+```text
+Owner questions (2):
+Q1. <question in one or two sentences>
+a) <option>
+b) <option> (recommended)
+Why: <optional reason>
+Q2. <free-text question: only the Qn. line>
+Answer: `<n>. <letter>` or `<n>. CUSTOM RESPONSE <own words>`
+```
+
+N is the number of questions; Qn counts from 1 without gaps. Options are lower-case letters,
+one per line directly under the question; exactly one `(recommended)` per question that has options.
+A new escalation on an issue with an open `Owner questions (N):` block posts one new comment that
+repeats every still-open question plus the new one, renumbered from Q1 without gaps; never a second
+partial block.
+
 ### Delivery flow
 1. board-keeper sets the issue to "AI in progress".
 2. architect posts the technical plan as an issue comment.
@@ -127,6 +147,10 @@ BA decisions for #<N> <title>
 - <question> → <decision> (<product-ba | domain-ba>) <link to comment>
 Blocked: <none | needs:decision: question>
 ```
+
+When blocked, the `Blocked:` line keeps its one-line form and points to the questions; the
+orchestrator shows them below the digest as an `Owner questions (N):` block in the template from
+"Escalation triggers".
 
 ## Commands
 - Tests:   godot_console --headless --path game -s addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode
