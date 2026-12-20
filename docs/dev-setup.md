@@ -307,7 +307,7 @@ Both only write `game/version.cfg` and print the result; the implementer commits
 (`Raise version to X.Y.Z (#N)`) and pushes. Run `bump` as the last commit of each hand-over for a
 new owner build, `repair` after another pull request merged. "Next free" is the highest number
 among develop, every open pull request head, every closed unmerged pull request head and every
-`Playtest version: X.Y.Z` comment on a pull request (first line, from the owner's account),
+`Playtest version: X.Y.Z` comment on a pull request (first line, from an owner, member or collaborator account, not a bot),
 plus one PATCH. Review, tester and CI-fix commits do not raise the number. The guarantee is
 narrow: no two numbers the owner was asked to test are the same.
 

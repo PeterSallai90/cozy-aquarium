@@ -202,6 +202,7 @@ jobs:
         shell: bash
         run: |
           version=$(sed -n 's/^number="\(.*\)"$/\1/p' game/version.cfg)
+          test -n "$version"
           grep -F "Cozy Aquarium version ${version}" "$RUNNER_TEMP/godot-smoke.log"
           product=$(powershell -NoProfile -Command "(Get-Item build/windows/CozyAquarium.exe).VersionInfo.ProductVersion")
           product=$(echo "$product" | tr -d '\r')

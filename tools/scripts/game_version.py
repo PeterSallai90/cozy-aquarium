@@ -29,6 +29,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 VERSION_FILE = "game/version.cfg"
+ROOT = Path(__file__).resolve().parents[2]
+VERSION_PATH = ROOT / VERSION_FILE
 SECTION = "version"
 KEY = "number"
 HEADER = "; Game version (ADR 0017). Raise it only with tools/scripts/game_version.py."
@@ -230,13 +232,19 @@ class GhSource:
         result = self._run(["repo", "view", "--json", "nameWithOwner"])
         if result.returncode != 0:
             raise SetupError(f"gh repo view failed: {result.stderr.strip()}")
-        return str(json.loads(result.stdout)["nameWithOwner"])
+        try:
+            return str(json.loads(result.stdout)["nameWithOwner"])
+        except (ValueError, KeyError, TypeError) as error:
+            raise SetupError(f"gh repo view returned unexpected data: {error}") from error
 
     def _pages(self, path: str) -> list[dict]:
         result = self._run(["api", "--paginate", "--slurp", path])
         if result.returncode != 0:
             raise SetupError(f"gh api {path} failed: {result.stderr.strip()}")
-        return [item for page in json.loads(result.stdout) for item in page]
+        try:
+            return [item for page in json.loads(result.stdout) for item in page]
+        except (ValueError, TypeError) as error:
+            raise SetupError(f"gh api {path} returned unexpected data: {error}") from error
 
     def file_at(self, ref: str) -> str | None:
         path = f"repos/{self.repo}/contents/{VERSION_FILE}?ref={ref}"
@@ -316,30 +324,41 @@ def read_file(path: str) -> str | None:
 
 
 def write_version(v: Version) -> None:
-    Path(VERSION_FILE).parent.mkdir(parents=True, exist_ok=True)
-    Path(VERSION_FILE).write_bytes(version_file_text(v).encode("utf-8"))
+    VERSION_PATH.write_bytes(version_file_text(v).encode("utf-8"))
 
 
-def git(*args: str) -> str:
+def run_git(*args: str) -> subprocess.CompletedProcess[str]:
     try:
-        result = subprocess.run(
-            ["git", *args], capture_output=True, text=True, encoding="utf-8", check=False
+        return subprocess.run(
+            ["git", *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+            cwd=ROOT,
         )
     except OSError as error:
         raise SetupError(f"git not available: {error}") from error
+
+
+def git(*args: str) -> str:
+    result = run_git(*args)
     if result.returncode != 0:
         raise SetupError(f"git {' '.join(args)} failed: {result.stderr.strip()}")
     return result.stdout
 
 
 def version_in_commit(sha: str) -> Version | None:
+    """The version at a commit. Only a missing commit or file counts as no version (0.0.0)."""
+    git("rev-parse", "--git-dir")  # git missing or not a checkout: setup error
     if re.fullmatch(r"0+", sha):
         return None
-    try:
-        text = git("show", f"{sha}:{VERSION_FILE}")
-    except SetupError:
-        return None  # a missing commit or file counts as no version (0.0.0)
-    return read_version_text(text)[0]
+    spec = f"{sha}:{VERSION_FILE}"
+    if run_git("cat-file", "-e", f"{sha}^{{commit}}").returncode != 0:
+        return None
+    if run_git("cat-file", "-e", spec).returncode != 0:
+        return None
+    return read_version_text(git("show", spec))[0]
 
 
 def cmd_check_format(args: argparse.Namespace) -> int:
@@ -353,7 +372,7 @@ def cmd_check_format(args: argparse.Namespace) -> int:
 
 def cmd_check_pr(args: argparse.Namespace) -> int:
     source = GhSource()
-    own, reason = read_version_text(read_file(VERSION_FILE))
+    own, reason = read_version_text(read_file(str(VERSION_PATH)))
     open_prs = {
         int(p["number"]): source.head_version(int(p["number"])) for p in source.open_pulls()
     }
@@ -389,7 +408,7 @@ def cmd_repair(_: argparse.Namespace) -> int:
     snapshot, pulls = build_snapshot(source)
     branch = git("rev-parse", "--abbrev-ref", "HEAD").strip()
     own_pr = next((int(p["number"]) for p in pulls if p["head"]["ref"] == branch), None)
-    current = read_version_text(read_file(VERSION_FILE))[0]
+    current = read_version_text(read_file(str(VERSION_PATH)))[0]
     new = repair(current, own_pr, snapshot)
     if current == new:
         print(f"unchanged {new}")
@@ -400,7 +419,7 @@ def cmd_repair(_: argparse.Namespace) -> int:
 
 
 def cmd_stamp_preset(args: argparse.Namespace) -> int:
-    version, reason = read_version_text(read_file(VERSION_FILE))
+    version, reason = read_version_text(read_file(str(VERSION_PATH)))
     if version is None:
         report([reason])
         return 1
@@ -416,7 +435,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("bump").set_defaults(func=cmd_bump)
     sub.add_parser("repair").set_defaults(func=cmd_repair)
     fmt = sub.add_parser("check-format")
-    fmt.add_argument("path", nargs="?", default=VERSION_FILE)
+    fmt.add_argument("path", nargs="?", default=str(VERSION_PATH))
     fmt.set_defaults(func=cmd_check_format)
     pr = sub.add_parser("check-pr")
     pr.add_argument("--pr", type=int, required=True)
@@ -435,6 +454,9 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return int(args.func(args))
+    except (KeyError, TypeError, ValueError) as error:
+        print(f"error: unexpected data: {error!r}")
+        return 2
     except SetupError as error:
         print(f"::error::{error}" if os.environ.get("GITHUB_ACTIONS") == "true" else f"error: {error}")
         return 2
