@@ -58,11 +58,12 @@ a) <option>
 b) <option> (recommended)
 Why: <optional reason>
 Q2. <free-text question: only the Qn. line>
-Answer: `<n>. <letter>` or `<n>. CUSTOM RESPONSE <own words>`
 ```
 
-N is the number of questions; Qn counts from 1 without gaps. Options are lower-case letters,
-one per line directly under the question; exactly one `(recommended)` per question that has options.
+N is the number of questions; Qn counts from 1 without gaps. Options are lower-case letters in
+order (a, b, c, no gaps), one per line directly under the question; exactly one `(recommended)` per
+question that has options. The owner answers with `<n>. <letter>` or `<n>. CUSTOM RESPONSE <own
+words>`; this line is never part of the question comment.
 If the issue already has an open `Owner questions (N):` block, post one new comment that repeats
 every still-open question plus the new one, renumbered from Q1 without gaps; never a partial block.
 
