@@ -45,6 +45,17 @@ name is decided later. Treat both names as Mode 2.
   repository settings. A release pull request from develop to main is opened only when the owner
   asks for it; the owner merges it.
 
+## Night rule
+The owner turns the PC off at night. The Night guard hook (.claude/hooks/night_guard.py) reminds
+every agent on a night before a work day; it only reminds and cannot interrupt a run already going.
+- Every agent follows the reminder: plan only work that finishes in time, start nothing new late.
+- At the stop stage every role leaves a resumable state: all work committed and pushed to the
+  issue's feature branch (a WIP commit is fine; never to main or develop directly), and one short
+  issue comment starting with "Resume:" (done, next, which agent continues). No new handoff format;
+  technical-artist keeps its local note in .claude/state/handoff/<issue>/ on top of this.
+- The orchestrator does this for the whole flow, gives the owner a summary, and runs
+  `py .claude/hooks/night_guard.py status` before starting each new agent run.
+
 ## Orchestrator
 The main Claude Code session is the orchestrator: the owner's only conversation partner. It runs
 the flows below, delegates the work to the agents in .claude/agents and does not do their work
