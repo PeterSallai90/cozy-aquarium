@@ -18,9 +18,9 @@ func _gv() -> GDScript:
 	return load(SCRIPT_PATH) if exists else null
 
 
-func _constant(name: String) -> String:
+func _constant(constant_name: String) -> String:
 	var script: GDScript = _gv()
-	return "" if script == null else str(script.get_script_constant_map().get(name, ""))
+	return "" if script == null else str(script.get_script_constant_map().get(constant_name, ""))
 
 
 func _read(path: String = "") -> String:
