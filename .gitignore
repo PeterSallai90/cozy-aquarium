@@ -27,6 +27,9 @@ Thumbs.db
 # Claude Code local state (review approval record)
 .claude/state/
 
+# Personal settings of local tools (night guard schedule); never committed
+config/local/
+
 # Secrets, never committed
 .env
 *.key
