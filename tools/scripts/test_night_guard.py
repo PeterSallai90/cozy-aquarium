@@ -555,7 +555,7 @@ class OutputTest(HookRunTest):
     def test_ac4_json_shape_for_all_events(self) -> None:
         for event in EVENTS:
             with self.subTest(event=event):
-                result = self.run_hook([event], f"{MONDAY}T22:10", {"session_id": "s1"})
+                result = self.run_hook([event], f"{MONDAY}T22:10", {"session_id": f"s-{event}"})
                 data = json.loads(result.stdout)
                 self.assertEqual(set(data), {"systemMessage", "hookSpecificOutput"})
                 out = data["hookSpecificOutput"]
