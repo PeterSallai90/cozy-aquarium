@@ -37,24 +37,24 @@ All decisions are decided. A decision that changes later gets a new ADR in `docs
 
 You talk to one Claude Code session, the orchestrator; it runs specialist agents with fixed models, keeps the board and issues up to date itself, and calls you only for the decisions and gates you chose.
 
-The team is built for the Claude Pro plan: Sonnet 5.5 by default, Opus only where it pays off and only if Claude Code offers it on the plan, one issue at a time. It is set up in Claude Code by backlog item B43 (see "Files that make up the team" below). The claude.ai project "Aquarium – BA" from the earlier plan is no longer used: the BA agents work inside the repository, so nothing is copied between chat windows.
+The team is built for the Claude Pro plan: Sonnet 5.6 by default, Opus only where it pays off and only if Claude Code offers it on the plan, one issue at a time. It is set up in Claude Code by backlog item B43 (see "Files that make up the team" below). The claude.ai project "Aquarium – BA" from the earlier plan is no longer used: the BA agents work inside the repository, so nothing is copied between chat windows.
 
 ### Roles
 
 | Agent | Defined in | Model | Job |
 | --- | --- | --- | --- |
-| Orchestrator | The main Claude Code session; rules in the Orchestrator section of `CLAUDE.md` | Sonnet 5.5 | Your only conversation partner. Picks the next work from the board, runs the requirements and delivery flows, delegates to agents, sends you digests, escalates |
-| Product BA | `.claude/agents/product-ba.md` | Sonnet 5.5 | Player value, cozy feel, scope, user stories, acceptance criteria |
-| Domain BA | `.claude/agents/domain-ba.md` | Sonnet 5.5 | Aquarium realism, species data, Mode 2 impact |
-| Requirements reviewer | `.claude/agents/requirements-reviewer.md` | Sonnet 5.5 | Challenges every story, asks questions, finds gaps and contradictions, runs the Definition of Ready |
-| Architect | `.claude/agents/architect.md` | Opus 5.5 if available in Claude Code on the plan, otherwise Sonnet 5.5 | Technical plan per issue, ADRs, architecture drift checks |
-| Tester | `.claude/agents/tester.md` | Sonnet 5.5 | Writes test cases from the acceptance criteria before coding starts, runs the suite, playtests through the Godot MCP server, writes the test report |
-| Developer | `.claude/agents/developer.md` | Sonnet 5.5 | Implements the issue on a feature branch until all tests pass |
-| Technical artist | `.claude/agents/technical-artist.md` | Opus 5.5 if available, otherwise Sonnet 5.5 | Blender assets, shaders, materials and lighting on a feature branch; renders previews and checks them against `docs/art-style.md` |
-| Code reviewer | `.claude/agents/code-reviewer.md` | Opus 5.5 if available, otherwise Sonnet 5.5 | Independent review against the issue and `CLAUDE.md`; only its approval allows a pull request |
+| Orchestrator | The main Claude Code session; rules in the Orchestrator section of `CLAUDE.md` | Sonnet 5.6 | Your only conversation partner. Picks the next work from the board, runs the requirements and delivery flows, delegates to agents, sends you digests, escalates |
+| Product BA | `.claude/agents/product-ba.md` | Sonnet 5.6 | Player value, cozy feel, scope, user stories, acceptance criteria |
+| Domain BA | `.claude/agents/domain-ba.md` | Sonnet 5.6 | Aquarium realism, species data, Mode 2 impact |
+| Requirements reviewer | `.claude/agents/requirements-reviewer.md` | Sonnet 5.6 | Challenges every story, asks questions, finds gaps and contradictions, runs the Definition of Ready |
+| Architect | `.claude/agents/architect.md` | Opus 5.6 if available in Claude Code on the plan, otherwise Sonnet 5.6 | Technical plan per issue, ADRs, architecture drift checks |
+| Tester | `.claude/agents/tester.md` | Sonnet 5.6 | Writes test cases from the acceptance criteria before coding starts, runs the suite, playtests through the Godot MCP server, writes the test report |
+| Developer | `.claude/agents/developer.md` | Sonnet 5.6 | Implements the issue on a feature branch until all tests pass |
+| Technical artist | `.claude/agents/technical-artist.md` | Opus 5.6 if available, otherwise Sonnet 5.6 | Blender assets, shaders, materials and lighting on a feature branch; renders previews and checks them against `docs/art-style.md` |
+| Code reviewer | `.claude/agents/code-reviewer.md` | Opus 5.6 if available, otherwise Sonnet 5.6 | Independent review against the issue and `CLAUDE.md`; only its approval allows a pull request |
 | Board keeper | `.claude/agents/board-keeper.md` | Haiku 5.5 | Issues, labels, fields, statuses, links between issues and pull requests |
 
-Each agent file names its model with an alias (`sonnet`, `opus`, `haiku`), which Claude Code resolves to the current model. That is how model choice is automatic: the orchestrator picks the agent, and the agent file decides the model.
+Each agent file names its model with an alias (`sonnet`, `opus`, `haiku`), which Claude Code resolves to the current model. That is how model choice is automatic: the orchestrator picks the agent, and the agent file decides the model. The aliases `sonnet` and `opus` are used on purpose: when a new version comes out, the agents start it without a change to their files.
 
 ### Working with the orchestrator
 
@@ -120,7 +120,7 @@ To let a gated pull request through, add the `owner-approved` label (GitHub does
 ### Usage on the Pro plan
 
 - Usage limits are shared between Claude chat and Claude Code; every agent and every chat draws from the same allowance.
-- Sonnet 5.5 is the default. Opus 5.5 runs only for the architect, the technical artist and the code reviewer, and only if `/model` in Claude Code lists it.
+- Sonnet 5.6 is the default. Opus 5.6 runs only for the architect, the technical artist and the code reviewer, and only if `/model` in Claude Code lists it.
 - One issue at a time; no parallel development.
 - The BA discussion runs as subagents in rounds, not as an agent team: agent teams run every teammate as a full session and are still experimental.
 - If limits slow the team down too much, the Max plan is the lever: Opus by default for planning and review, and the BA group as a real agent team whose members message each other directly.
@@ -433,7 +433,7 @@ The fallback chain is set once in the global UI theme (project setting `gui/them
 - **Pseudo-localization:** Godot's built-in pseudo-localization runs in a CI test that lengthens every string by about 40% and adds accented characters, then checks screenshots for overflow and missing glyphs.
 - **Translation check:** CI (`tools/scripts/check_translations.py` in the lint job) fails if `messages.pot` is missing or out of date with the code, a key breaks the key convention or the area list, a key in `messages.pot` is missing, empty or fuzzy in `en.po` or `hu.po`, a `.po` file holds a key that is not in `messages.pot`, or a file has a wrong `Language` or `Plural-Forms` header, a BOM or CRLF line endings.
 - **Glyph test:** one shared sample table drives a GdUnit test and a developer glyph test scene. Hungarian, Cyrillic and Greek rows are asserted through the font API to come from a bundled layer, and Hungarian from layer 1 alone. CJK and emoji rows are informational (recorded, never asserted) until #78.
-- **Translation review:** the AI drafts Hungarian translations (Haiku 5.5 for volume, Opus 5.5 for anything tricky); you review them in a pull request before merge.
+- **Translation review:** the AI drafts Hungarian translations (Haiku 5.5 for volume, Opus 5.6 for anything tricky); you review them in a pull request before merge.
 
 ## Art and asset pipeline
 
@@ -610,7 +610,7 @@ claude --version
 claude                 # first start: sign in with your Claude account in the browser
 ```
 
-Inside Claude Code, `/model` switches between Sonnet 5.5 and Opus 5.5. The Claude Desktop app also includes Claude Code if you prefer a window to a terminal; the Desktop steps are described in GitHub repository setup → Create the repository, and work the same way for every later issue.
+Inside Claude Code, `/model` switches between Sonnet 5.6 and Opus 5.6. The Claude Desktop app also includes Claude Code if you prefer a window to a terminal; the Desktop steps are described in GitHub repository setup → Create the repository, and work the same way for every later issue.
 
 **If `claude` is not recognized** after installation:
 
@@ -750,7 +750,7 @@ Note: this skeleton step has already been done once for this repository. The liv
 
 1. Open the Claude Desktop app and click the **Code** tab at the top center of the window.
 2. Choose **Local**, click **Select folder**, and pick `C:\Dev\cozy-aquarium`.
-3. In the model dropdown next to the send button, choose **Opus 5.5** for the skeleton; Sonnet 5.5 is enough for most later issues.
+3. In the model dropdown next to the send button, choose **Opus 5.6** for the skeleton; Sonnet 5.6 is enough for most later issues.
 4. Paste the task above into the message box and send it.
 5. Approve the proposed changes. The Code tab starts in a permission mode where Claude proposes each file change and command (such as `git` and `gh`) and waits for your approval. Keep it for the first sessions; switch to a less interrupting mode once you trust the workflow.
 
@@ -1377,8 +1377,8 @@ The biggest risks are visual quality and AI drift, both handled by early proofs 
 | --- | --- | --- |
 | Generated fish and plants look crude | High: the cozy feel depends on looks | Issue 10 proves the Blender pipeline early; CC0 packs and a human artist remain fallbacks |
 | AI code drifts from the architecture over time | High: harder changes, more bugs | `CLAUDE.md` rules, small issues, AI review on every pull request, your playtest before merge |
-| Water and underwater rendering is hard to get right | Medium | Start simple (tint, fog, caustics); improve in later issues; escalate shader work to Opus 5.5 |
-| Claude plan usage limits slow down work | Medium | Sonnet 5.5 for routine work, Opus 5.5 only where it pays off; batch small chores for Haiku 5.5 |
+| Water and underwater rendering is hard to get right | Medium | Start simple (tint, fog, caustics); improve in later issues; escalate shader work to Opus 5.6 |
+| Claude plan usage limits slow down work | Medium | Sonnet 5.6 for routine work, Opus 5.6 only where it pays off; batch small chores for Haiku 5.5 |
 | GDScript has less AI training data than C# | Low to medium | Static typing, linting and tests catch mistakes early |
 | Godot updates break the project | Low | Pinned version; upgrades only through an ADR and a full test run |
 | Asset license mistakes | Medium for a public release | License log enforced by CI |
