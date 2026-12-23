@@ -1,9 +1,15 @@
 extends Node3D
 ## The session: owns the live aquarium model and the undo history, and hands them to the room and
 ## the tank controls, the undo and redo buttons and the item actions. The undo and redo shortcuts
-## are read by HistoryControls, the Delete key by placement (ADR 0008 Amendment 2).
+## are read by HistoryControls, the Delete key by placement (ADR 0008 Amendment 2). It also owns
+## the save session and opens the in-game menu on the Esc that nothing else used (Amendment 3).
 
 var history: CommandHistory = null
+## The three save settings are injectable before the node enters the tree (tests): the folder of
+## the save slots, the clock of the save stamps and func(path) -> Error that removes a file.
+var save_folder: String = "user://saves/"
+var save_clock: Callable = Callable()
+var save_remover: Callable = Callable()
 
 var _item_source: ItemCatalogSource = null
 
@@ -12,6 +18,10 @@ var _catalog: TankCatalog = null
 var _substrates: SubstrateCatalog = null
 
 @onready var _room: RoomCorner = $RoomCorner
+@onready var _controls: TankControls = $Hud/TankControls
+@onready var _menu: GameMenu = $Hud/GameMenu
+## The HUD groups behind the menu overlay.
+@onready var _behind_menu: Array[Control] = [_controls, $Hud/HistoryControls, $Hud/ItemActions]
 
 
 ## The children exist but are not ready yet, so the services are handed over before their _ready.
@@ -31,6 +41,10 @@ func _enter_tree() -> void:
 	)
 	(get_node("Hud/HistoryControls") as HistoryControls).setup(history)
 	(get_node("Hud/ItemActions") as ItemActions).setup(_model, _item_source)
+	var store: SaveStore = SaveStore.new(save_clock, null, _substrates)
+	var slots: SaveSlots = SaveSlots.new(save_folder, store, save_remover)
+	var session: AquariumSession = AquariumSession.new(_model, history, slots, store)
+	(get_node("Hud/GameMenu") as GameMenu).setup(session, slots)
 
 
 ## The item catalog source shared by the item browser and placement; it loads on first need.
@@ -48,6 +62,30 @@ func _ready() -> void:
 	print("Cozy Aquarium version %s" % (version if version != "" else "unknown"))
 	# The room announced its tank before the controls were listening; tell them once.
 	EventBus.tank_displayed.emit(_room.get_displayed_tank_id())
+	_menu.opening.connect(_controls.close_panels)
+	_menu.opened.connect(_set_hud_focus.bind(Control.FOCUS_BEHAVIOR_DISABLED))
+	_menu.closed.connect(_set_hud_focus.bind(Control.FOCUS_BEHAVIOR_INHERITED))
+
+
+## The last step of Esc (ADR 0008 Amendment 3): the root is called after the whole HUD and after
+## placement, so the key arrives here only when nothing else stepped back.
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	var tree: SceneTree = get_tree()
+	if (
+		WorldInput.is_blocked(tree)
+		or WorldInput.is_gesture_running(tree)
+		or WorldInput.is_text_focused(get_viewport())
+	):
+		return
+	_menu.open()
+	get_viewport().set_input_as_handled()
+
+
+func _set_hud_focus(behavior: Control.FocusBehaviorRecursive) -> void:
+	for group: Control in _behind_menu:
+		group.focus_behavior_recursive = behavior
 
 
 func _exit_tree() -> void:

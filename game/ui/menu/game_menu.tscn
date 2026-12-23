@@ -1,0 +1,104 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/menu/game_menu.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://ui/saves/save_list.tscn" id="2_list"]
+[ext_resource type="PackedScene" path="res://ui/settings/settings_screen.tscn" id="3_settings"]
+[ext_resource type="PackedScene" path="res://ui/saves/save_question_dialog.tscn" id="4_dialog"]
+[ext_resource type="PackedScene" path="res://ui/saves/save_notice.tscn" id="5_notice"]
+[ext_resource type="Theme" path="res://ui/theme/menu_theme.tres" id="6_theme"]
+
+[node name="GameMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_script")
+
+[node name="MenuButton" type="Button" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -16.0
+offset_top = 56.0
+offset_right = -16.0
+offset_bottom = 56.0
+grow_horizontal = 0
+text = "menu.game.open_button"
+
+[node name="Overlay" type="Control" parent="." groups=["world_input_blockers"]]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dimmer" type="ColorRect" parent="Overlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.05, 0.03, 0.02, 0.45)
+
+[node name="MenuPage" type="CenterContainer" parent="Overlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("6_theme")
+
+[node name="Box" type="PanelContainer" parent="Overlay/MenuPage"]
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+
+[node name="Layout" type="VBoxContainer" parent="Overlay/MenuPage/Box"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ResumeButton" type="Button" parent="Overlay/MenuPage/Box/Layout"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "menu.game.resume"
+
+[node name="SaveButton" type="Button" parent="Overlay/MenuPage/Box/Layout"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "menu.game.save"
+
+[node name="SaveCopyButton" type="Button" parent="Overlay/MenuPage/Box/Layout"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "menu.game.save_copy"
+
+[node name="LoadButton" type="Button" parent="Overlay/MenuPage/Box/Layout"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "menu.game.load"
+
+[node name="SettingsButton" type="Button" parent="Overlay/MenuPage/Box/Layout"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "settings.open_button"
+
+[node name="SaveList" parent="Overlay" instance=ExtResource("2_list")]
+visible = false
+layout_mode = 1
+
+[node name="SettingsScreen" parent="Overlay" instance=ExtResource("3_settings")]
+visible = false
+layout_mode = 1
+
+[node name="SaveQuestionDialog" parent="Overlay" instance=ExtResource("4_dialog")]
+layout_mode = 1
+
+[node name="SaveNotice" parent="." instance=ExtResource("5_notice")]

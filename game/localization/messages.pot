@@ -296,6 +296,21 @@ msgstr ""
 msgid "item.river_stone.name"
 msgstr ""
 
+msgid "menu.game.load"
+msgstr ""
+
+msgid "menu.game.open_button"
+msgstr ""
+
+msgid "menu.game.resume"
+msgstr ""
+
+msgid "menu.game.save"
+msgstr ""
+
+msgid "menu.game.save_copy"
+msgstr ""
+
 msgid "number.unknown"
 msgstr ""
 
@@ -303,6 +318,87 @@ msgid "placement.hint.place"
 msgstr ""
 
 msgid "placement.hint.selected"
+msgstr ""
+
+msgid "save.default_name"
+msgstr ""
+
+msgid "save.delete.body"
+msgstr ""
+
+msgid "save.delete.cancel"
+msgstr ""
+
+msgid "save.delete.confirm"
+msgstr ""
+
+msgid "save.delete.title"
+msgstr ""
+
+msgid "save.error.damaged"
+msgstr ""
+
+msgid "save.error.delete_failed"
+msgstr ""
+
+msgid "save.error.internal"
+msgstr ""
+
+msgid "save.error.newer_version"
+msgstr ""
+
+msgid "save.error.not_found"
+msgstr ""
+
+msgid "save.error.path_refused"
+msgstr ""
+
+msgid "save.error.write_failed"
+msgstr ""
+
+msgid "save.leave.body"
+msgstr ""
+
+msgid "save.leave.cancel"
+msgstr ""
+
+msgid "save.leave.discard"
+msgstr ""
+
+msgid "save.leave.save"
+msgstr ""
+
+msgid "save.leave.title"
+msgstr ""
+
+msgid "save.list.close"
+msgstr ""
+
+msgid "save.list.delete"
+msgstr ""
+
+msgid "save.list.empty"
+msgstr ""
+
+msgid "save.list.load"
+msgstr ""
+
+msgid "save.list.title"
+msgstr ""
+
+msgid "save.revert.body"
+msgstr ""
+
+msgid "save.revert.cancel"
+msgstr ""
+
+msgid "save.revert.confirm"
+msgstr ""
+
+msgid "save.revert.title"
+msgstr ""
+
+msgid "save.status.saved"
 msgstr ""
 
 msgid "settings.close"
