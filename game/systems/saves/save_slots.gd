@@ -1,0 +1,159 @@
+class_name SaveSlots
+extends RefCounted
+## The save slots as files of one folder (ADR 0018). The only code that knows the folder and the
+## file names: every *.json file is a slot, readable or not. Nothing is written or created until a
+## slot is saved; listing only renames a lone .json.tmp that loads fully (left by a crash).
+
+const SLOT_PREFIX: String = "slot_"
+const SLOT_SUFFIX: String = ".json"
+const TEMP_SUFFIX: String = ".tmp"
+
+## Passed to the reader as the load time: a file without a `modified` key comes back with exactly
+## this stamp and is treated as undated instead of brand new.
+const _NO_DATE: String = "0001-01-01T00:00:00Z"
+
+var _folder: String = ""
+var _store: SaveStore = null
+var _remover: Callable = Callable()
+var _uids: UidGenerator = null
+## File name to {"size", "time", "info"}: a file is decoded again only when it changed.
+var _cache: Dictionary[String, Dictionary] = {}
+
+
+## `remover` is func(path: String) -> Error and removes one file; `uids` is the random source of
+## new slot names. Both are only passed by tests.
+func _init(
+	folder: String, store: SaveStore, remover: Callable = Callable(), uids: UidGenerator = null
+) -> void:
+	_folder = folder
+	_store = store
+	_remover = remover
+	_uids = uids if uids != null else UidGenerator.new()
+
+
+## The slots, newest first; equal dates by file name, and files without a date last, by file name.
+func list() -> Array[SaveSlotInfo]:
+	var result: Array[SaveSlotInfo] = []
+	var dir: DirAccess = DirAccess.open(_folder)
+	if dir == null:
+		return result
+	_recover(dir.get_files())
+	var found: Dictionary[String, Dictionary] = {}
+	for file_name: String in DirAccess.get_files_at(_folder):
+		if not file_name.ends_with(SLOT_SUFFIX):
+			continue
+		var entry: Dictionary = _entry(file_name)
+		found[file_name] = entry
+		result.append(entry["info"] as SaveSlotInfo)
+	_cache = found
+	result.sort_custom(_comes_first)
+	return result
+
+
+## A file name for a new slot that no entry of the folder uses in any way, so a save never writes
+## over a slot, a leftover or a later sidecar file.
+func new_file_name() -> String:
+	var used: PackedStringArray = PackedStringArray()
+	var dir: DirAccess = DirAccess.open(_folder)
+	if dir != null:
+		dir.include_hidden = true
+		used.append_array(dir.get_files())
+		used.append_array(dir.get_directories())
+	var base: String = ""
+	while base.is_empty() or _is_used(base, used):
+		base = SLOT_PREFIX + _uids.generate(null)
+	return base + SLOT_SUFFIX
+
+
+func path_of(file_name: String) -> String:
+	return _folder.path_join(file_name)
+
+
+## What the file holds now, read again and not taken from the cache.
+func kind_of(file_name: String) -> SaveResult.Kind:
+	return _store.read(path_of(file_name), _NO_DATE).kind
+
+
+## Drops what is known about a file that was just written.
+func forget(file_name: String) -> void:
+	_cache.erase(file_name)
+
+
+## Removes every file of the slot, the .json last, and stops at the first failure: an interrupted
+## delete leaves a loadable slot, never a .tmp that comes back.
+func delete(file_name: String) -> Error:
+	for path: String in _files_of(file_name):
+		if not SaveStore.is_save_path_allowed(path):
+			return ERR_UNAUTHORIZED
+		if not FileAccess.file_exists(path):
+			continue
+		var error: Error = _remove(path)
+		if error != OK:
+			return error
+	forget(file_name)
+	return OK
+
+
+# --- Internals ------------------------------------------------------------------------------
+
+
+## Every file that belongs to the slot, in the order of removal.
+func _files_of(file_name: String) -> PackedStringArray:
+	var path: String = path_of(file_name)
+	return PackedStringArray([path + TEMP_SUFFIX, path])
+
+
+func _remove(path: String) -> Error:
+	if _remover.is_valid():
+		var error: Error = _remover.call(path)
+		return error
+	return DirAccess.remove_absolute(path)
+
+
+func _recover(files: PackedStringArray) -> void:
+	for file_name: String in files:
+		if not file_name.ends_with(SLOT_SUFFIX + TEMP_SUFFIX):
+			continue
+		var temp: String = path_of(file_name)
+		var target: String = temp.trim_suffix(TEMP_SUFFIX)
+		if FileAccess.file_exists(target) or DirAccess.dir_exists_absolute(target):
+			continue
+		if SaveStore.is_save_path_allowed(target) and _store.read(temp, _NO_DATE).is_ok():
+			DirAccess.rename_absolute(temp, target)
+
+
+func _entry(file_name: String) -> Dictionary:
+	var path: String = path_of(file_name)
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
+	var size: int = -1
+	if file != null:
+		size = file.get_length()
+		file.close()
+	var time: int = FileAccess.get_modified_time(path)
+	var known: Dictionary = _cache.get(file_name, {})
+	if not known.is_empty() and known["size"] == size and known["time"] == time:
+		return known
+	var info: SaveSlotInfo = SaveSlotInfo.new()
+	info.file_name = file_name
+	var result: SaveResult = _store.read(path, _NO_DATE)
+	info.kind = result.kind
+	if result.is_ok():
+		info.aquarium_name = result.model.get_aquarium_name()
+		if result.model.get_modified() != _NO_DATE:
+			info.modified = result.model.get_modified()
+	return {"size": size, "time": time, "info": info}
+
+
+static func _is_used(base: String, entries: PackedStringArray) -> bool:
+	var prefix: String = base.to_lower() + "."
+	for entry: String in entries:
+		if entry.to_lower().begins_with(prefix):
+			return true
+	return false
+
+
+## Stamps of one fixed layout sort as text; an empty one is after every date.
+static func _comes_first(a: SaveSlotInfo, b: SaveSlotInfo) -> bool:
+	if a.modified != b.modified:
+		return a.modified > b.modified
+	return a.file_name < b.file_name

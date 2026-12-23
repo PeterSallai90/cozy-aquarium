@@ -92,6 +92,7 @@ func _ready() -> void:
 	_model.tank_changed.connect(_on_tank_changed)
 	_model.model_reset.connect(_show_tank)
 	_model.substrate_changed.connect(_on_substrate_changed)
+	EventBus.aquarium_opened.connect(_on_aquarium_opened)
 	_show_tank()
 	_register_walls()
 	get_viewport().size_changed.connect(_apply_projection)
@@ -124,6 +125,11 @@ func get_displayed_tank_id() -> StringName:
 
 func _on_tank_changed(_tank_id: StringName) -> void:
 	_show_tank()
+
+
+## Another aquarium is open: it starts at the default front view, without easing.
+func _on_aquarium_opened() -> void:
+	_camera.go_home(true)
 
 
 ## Replaces tank, cabinet and lamp by the ones of the tank the model asks for, frames the default

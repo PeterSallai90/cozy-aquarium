@@ -106,13 +106,15 @@ func set_bounds(pan_box: AABB, solids: Array[AABB]) -> void:
 
 
 ## Eases every part of the view back to the front view: nearest front azimuth, start elevation,
-## default distance and the framing pivot.
-func go_home() -> void:
+## default distance and the framing pivot. Instant skips the easing.
+func go_home(instant: bool = false) -> void:
 	_target_azimuth = CameraMoves.home_azimuth_deg(_target_azimuth)
 	_target_elevation = _start_elevation
 	_target_distance = _default_distance
 	_target_pivot = _home_pivot
 	_clamp_target_elevation()
+	if instant:
+		_snap_to_targets()
 
 
 ## Sets the target distance, kept inside the zoom limits. Instant skips the easing.
