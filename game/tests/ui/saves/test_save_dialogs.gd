@@ -138,7 +138,7 @@ func test_a08_a_failed_save_stops_the_load_and_shows_the_error() -> void:
 	await _m.answer("save.leave.save")
 	assert_str(_m.s.model.get_aquarium_name()).is_equal("Changed")
 	assert_str(_m.stored_name(own)).is_equal("Mine")
-	assert_bool(_m.shows("save.error.write_failed")).is_true()
+	assert_bool(_m.notice_shows("save.error.write_failed")).is_true()
 	assert_bool(_m.menu_open()).is_true()
 
 
@@ -150,7 +150,7 @@ func test_a08_a_load_that_fails_after_dont_save_keeps_the_changes() -> void:
 	Slots.write_damaged(_dir, "other.json")
 	await _m.press_load("Other")
 	await _m.answer("save.leave.discard")
-	assert_bool(_m.shows("save.error.damaged")).is_true()
+	assert_bool(_m.notice_shows("save.error.damaged")).is_true()
 	assert_str(_m.s.model.get_aquarium_name()).is_equal("Changed")
 	assert_int(_m.s.history.get_undo_count()).is_equal(1)
 	assert_bool(_m.menu_open()).is_true()
@@ -267,7 +267,7 @@ func test_a18_a_failed_delete_says_so_and_the_slot_stays_loadable() -> void:
 	await _m.open_list()
 	await _m.press_delete("Other")
 	await _m.answer("save.delete.confirm")
-	assert_bool(_m.shows("save.error.delete_failed")).is_true()
+	assert_bool(_m.notice_shows("save.error.delete_failed")).is_true()
 	assert_array(_m.files()).is_equal(["other.json"])
 	assert_int(_m.rows().size()).is_equal(1)
 	await _m.press_load("Other")
@@ -283,7 +283,7 @@ func test_a11_not_found_has_its_text_when_the_file_is_gone() -> void:
 	await _m.open_list()
 	DirAccess.remove_absolute(_dir.path_join("other.json"))
 	await _m.press_load("Other")
-	assert_bool(_m.shows("save.error.not_found")).is_true()
+	assert_bool(_m.notice_shows("save.error.not_found")).is_true()
 
 
 func test_a11_write_failed_has_its_text() -> void:
@@ -292,7 +292,7 @@ func test_a11_write_failed_has_its_text() -> void:
 		return
 	await _m.open_menu()
 	await _m.choose("menu.game.save")
-	assert_bool(_m.shows("save.error.write_failed")).is_true()
+	assert_bool(_m.notice_shows("save.error.write_failed")).is_true()
 
 
 func test_a11_path_refused_has_its_text_and_writes_nothing() -> void:
@@ -301,7 +301,7 @@ func test_a11_path_refused_has_its_text_and_writes_nothing() -> void:
 		return
 	await _m.open_menu()
 	await _m.choose("menu.game.save")
-	assert_bool(_m.shows("save.error.path_refused")).is_true()
+	assert_bool(_m.notice_shows("save.error.path_refused")).is_true()
 	assert_bool(DirAccess.dir_exists_absolute(folder)).is_false()
 
 
@@ -314,5 +314,5 @@ func test_a11_internal_has_its_text_and_writes_nothing() -> void:
 	_m.s.model.get_fish_at(0).variant = 256
 	await _m.open_menu()
 	await _m.choose("menu.game.save")
-	assert_bool(_m.shows("save.error.internal")).is_true()
+	assert_bool(_m.notice_shows("save.error.internal")).is_true()
 	assert_array(_m.files()).is_empty()

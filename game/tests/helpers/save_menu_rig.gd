@@ -45,7 +45,7 @@ func open(test_suite: GdUnitTestSuite, save_folder: String) -> bool:
 	if str(main.get("save_folder")) != folder:
 		main.free()
 		main = null
-		suite.assert_bool(false).override_failure_message("Main has no save_folder").is_true()
+		_fail("Main has no save_folder")
 		return false
 	var clock: Callable = func() -> String: return stamp
 	var remover: Callable = func(path: String) -> Error:
@@ -57,7 +57,7 @@ func open(test_suite: GdUnitTestSuite, save_folder: String) -> bool:
 	await frames()
 	menu = main.get_node_or_null("Hud/GameMenu") as Control
 	if menu == null:
-		suite.assert_bool(false).override_failure_message("Main has no Hud/GameMenu").is_true()
+		_fail("Main has no Hud/GameMenu")
 		return false
 	s = Rig.attach(main)
 	for node_name: String in [
@@ -65,9 +65,13 @@ func open(test_suite: GdUnitTestSuite, save_folder: String) -> bool:
 	]:
 		if part(node_name) == null:
 			var message: String = "GameMenu has no %s" % node_name
-			suite.assert_bool(false).override_failure_message(message).is_true()
+			_fail(message)
 			return false
 	return true
+
+
+static func _fail(message: String) -> void:
+	GdUnitTestSuite.assert_bool(false).override_failure_message(message).is_true()
 
 
 func close() -> void:
@@ -161,6 +165,11 @@ func shows(key: String) -> bool:
 	return has_text(menu, translated(key))
 
 
+## True when the note itself shows the text; a list row with the same error text does not count.
+func notice_shows(key: String) -> bool:
+	return is_shown("SaveNotice") and has_text(part("SaveNotice"), translated(key))
+
+
 static func buttons(root: Node, key: String) -> Array[Button]:
 	var result: Array[Button] = []
 	for control: Control in text_controls(root):
@@ -187,7 +196,7 @@ func menu_entry(key: String) -> Button:
 func press(button: Button, what: String = "button") -> bool:
 	if button == null or not button.is_visible_in_tree() or button.disabled:
 		var message: String = "no usable %s" % what
-		suite.assert_bool(false).override_failure_message(message).is_true()
+		_fail(message)
 		return false
 	button.pressed.emit()
 	await frames()
@@ -251,7 +260,7 @@ func row_with(text: String) -> Dictionary:
 		if has_text(entry["row"] as Control, text):
 			return entry
 	var message: String = "no row shows '%s' in %s" % [text, texts(save_list())]
-	suite.assert_bool(false).override_failure_message(message).is_true()
+	_fail(message)
 	return {}
 
 

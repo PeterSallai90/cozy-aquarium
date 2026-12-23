@@ -52,7 +52,7 @@ func test_a10_read_decodes_a_file_without_a_live_model_and_never_writes_it() -> 
 	Slots.write_slot(_dir, "good.json", "Good")
 	Slots.write_damaged(_dir, "bad.json")
 	Slots.write_newer(_dir, "new.json")
-	var before: Dictionary = Slots.snapshot(_dir)
+	var files_before: Dictionary = Slots.snapshot(_dir)
 	var good: SaveResult = store.call("read", _path("good.json"))
 	assert_int(good.kind).is_equal(SaveResult.Kind.OK)
 	assert_str(SaveFixtures.model_of(good).get_aquarium_name()).is_equal("Good")
@@ -62,7 +62,7 @@ func test_a10_read_decodes_a_file_without_a_live_model_and_never_writes_it() -> 
 	assert_int(newer.kind).is_equal(SaveResult.Kind.NEWER_VERSION)
 	var gone: SaveResult = store.call("read", _path("gone.json"))
 	assert_int(gone.kind).is_equal(SaveResult.Kind.NOT_FOUND)
-	assert_dict(Slots.snapshot(_dir)).is_equal(before)
+	assert_dict(Slots.snapshot(_dir)).is_equal(files_before)
 
 
 # --- A4: the list and its order ---------------------------------------------------------------
@@ -168,7 +168,7 @@ func test_a10_damaged_empty_oversized_and_newer_files_are_listed_and_left_as_the
 		_path("huge.json"), SaveFixtures.padded_bytes(SaveFixtures.MAX_FILE_BYTES + 1)
 	)
 	Slots.write_newer(_dir, "newer.json")
-	var before: Dictionary = Slots.snapshot(_dir)
+	var files_before: Dictionary = Slots.snapshot(_dir)
 	var expected: Dictionary = {
 		"damaged.json": SaveResult.Kind.DAMAGED,
 		"empty.json": SaveResult.Kind.DAMAGED,
@@ -187,7 +187,7 @@ func test_a10_damaged_empty_oversized_and_newer_files_are_listed_and_left_as_the
 		assert_str(info.get("aquarium_name")).is_equal("")
 		assert_str(info.get("modified")).is_equal("")
 		assert_int(slots.call("kind_of", file_name)).is_equal(expected[file_name])
-	assert_dict(Slots.snapshot(_dir)).is_equal(before)
+	assert_dict(Slots.snapshot(_dir)).is_equal(files_before)
 
 
 func test_a10_a_damaged_and_a_newer_file_can_be_deleted() -> void:
@@ -250,9 +250,9 @@ func test_a13_a_damaged_or_newer_lone_tmp_is_ignored_and_left_on_disk() -> void:
 		return
 	Slots.write_damaged(_dir, "slot_0000000b.json.tmp")
 	Slots.write_newer(_dir, "slot_0000000c.json.tmp")
-	var before: Dictionary = Slots.snapshot(_dir)
+	var files_before: Dictionary = Slots.snapshot(_dir)
 	assert_array(Slots.list(slots)).is_empty()
-	assert_dict(Slots.snapshot(_dir)).is_equal(before)
+	assert_dict(Slots.snapshot(_dir)).is_equal(files_before)
 
 
 func test_a13_a_tmp_beside_its_json_changes_neither() -> void:
@@ -262,9 +262,9 @@ func test_a13_a_tmp_beside_its_json_changes_neither() -> void:
 	Slots.write_slot(_dir, "slot_0000000d.json", "kept")
 	var other: String = Slots.write_slot(_dir, "other.json", "unfinished")
 	DirAccess.rename_absolute(other, _path("slot_0000000d.json.tmp"))
-	var before: Dictionary = Slots.snapshot(_dir)
+	var files_before: Dictionary = Slots.snapshot(_dir)
 	assert_array(Slots.file_names(slots)).is_equal(["slot_0000000d.json"])
-	assert_dict(Slots.snapshot(_dir)).is_equal(before)
+	assert_dict(Slots.snapshot(_dir)).is_equal(files_before)
 
 
 func test_a13_new_names_are_slot_and_eight_hex_digits_and_not_numbered() -> void:
@@ -294,6 +294,8 @@ func _assert_name_is_avoided(entry_of: Callable) -> void:
 	if first == null:
 		return
 	var taken: String = first.call("new_file_name")
+	var twin: RefCounted = _slots(Callable(), UidGenerator.new(214))
+	assert_str(twin.call("new_file_name")).is_equal(taken)
 	var entry: String = entry_of.call(taken.get_basename())
 	SaveFixtures.write_text(_path(entry), "x")
 	var second: RefCounted = _slots(Callable(), UidGenerator.new(214))

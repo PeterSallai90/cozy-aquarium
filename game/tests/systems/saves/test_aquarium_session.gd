@@ -8,6 +8,8 @@ const SaveFixtures := preload("res://tests/helpers/save_fixtures.gd")
 const ModelState := preload("res://tests/helpers/model_state.gd")
 const SignalRecorder := preload("res://tests/helpers/signal_recorder.gd")
 const RenameCommand := preload("res://tests/helpers/commands/rename_command.gd")
+const ErrorContains := preload("res://tests/helpers/error_contains.gd")
+const Sub := preload("res://tests/helpers/substrate_api.gd")
 
 var _dir: String = ""
 var _stamp: String = Slots.STAMP
@@ -171,11 +173,11 @@ func test_a07_a_load_replaces_the_aquarium_and_then_says_it_is_open() -> void:
 		return
 	Slots.write_slot(_dir, "other.json", "Other")
 	_rename("Mine")
-	var reset: Callable = func() -> void: _events.append("model_reset")
+	var on_reset: Callable = func() -> void: _events.append("model_reset")
 	var changed: Callable = func(can_undo: bool, can_redo: bool) -> void:
 		_events.append("history_changed %s %s" % [can_undo, can_redo])
 	var opened: Callable = func() -> void: _events.append("aquarium_opened")
-	_model.model_reset.connect(reset)
+	_model.model_reset.connect(on_reset)
 	_history.history_changed.connect(changed)
 	EventBus.connect("aquarium_opened", opened)
 	var result: SaveResult = _load("other.json")
@@ -465,5 +467,15 @@ func test_a20_a_loaded_aquarium_with_a_replaced_substrate_is_saved() -> void:
 	data["items"] = []
 	data["fish"] = []
 	SaveFixtures.write_bytes(_dir.path_join("old.json"), SaveFixtures.to_bytes(data))
-	assert_int(_load("old.json").kind).is_equal(SaveResult.Kind.OK)
+	var results: Array[SaveResult] = []
+	# ADR 0010: the fallback says so once.
+	(
+		assert_error(func() -> void: results.append(_load("old.json")))
+		. is_push_warning(ErrorContains.new(Sub.WARN_UNKNOWN_ID))
+	)
+	assert_int(results.size()).is_equal(1)
+	if results.size() != 1:
+		return
+	assert_int(results[0].kind).is_equal(SaveResult.Kind.OK)
+	assert_that(_model.get_substrate_id()).is_equal(Sub.SAND)
 	assert_bool(_unsaved()).is_false()

@@ -63,6 +63,33 @@ func test_a04_rows_show_name_and_local_date_newest_first_undated_last() -> void:
 	assert_str(_row_texts(2)).contains(Menu.translated("save.error.damaged"))
 
 
+func test_a03_a_row_offers_only_load_and_delete() -> void:
+	Slots.write_slot(_dir, "a.json", "Other tank", Slots.OLDER)
+	Slots.write_damaged(_dir, "b.json")
+	Slots.write_newer(_dir, "c.json")
+	if not await _m.open(self, _dir):
+		return
+	await _m.open_menu()
+	await _m.choose("menu.game.save")
+	await _m.choose("menu.game.load")
+	var rows: Array[Dictionary] = _m.rows()
+	assert_int(rows.size()).is_equal(4)
+	for entry: Dictionary in rows:
+		assert_array(_buttons_in(entry["row"])).contains_exactly_in_any_order(
+			[entry["load"], entry["delete"]]
+		)
+	# Nothing else in the list can be pressed but Close.
+	assert_int(_buttons_in(_m.save_list()).size()).is_equal(2 * rows.size() + 1)
+
+
+func _buttons_in(root: Node) -> Array[Button]:
+	var result: Array[Button] = []
+	for control: Control in Menu.text_controls(root):
+		if control is Button:
+			result.append(control as Button)
+	return result
+
+
 func test_a04_an_empty_or_blank_name_shows_the_default_label() -> void:
 	Slots.write_slot(_dir, "a.json", "", Slots.NEWER)
 	Slots.write_slot(_dir, "b.json", "   ", Slots.OLDER)
@@ -154,7 +181,7 @@ func test_a10_damaged_and_newer_files_have_the_default_label_and_their_error_for
 	Slots.write_damaged(_dir, "a.json")
 	SaveFixtures.write_bytes(_dir.path_join("b.json"), PackedByteArray())
 	Slots.write_newer(_dir, "c.json")
-	var before: Dictionary = Slots.snapshot(_dir)
+	var files_before: Dictionary = Slots.snapshot(_dir)
 	if not await _open():
 		return
 	assert_int(_m.rows().size()).is_equal(3)
@@ -165,7 +192,7 @@ func test_a10_damaged_and_newer_files_have_the_default_label_and_their_error_for
 		assert_str(text).contains(Menu.translated(key))
 		assert_str(text).not_contains(Menu.translated("datetime.unknown"))
 		assert_str(text).not_contains("From the future")
-	assert_dict(Slots.snapshot(_dir)).is_equal(before)
+	assert_dict(Slots.snapshot(_dir)).is_equal(files_before)
 
 
 func test_a10_loading_a_newer_file_shows_the_error_and_changes_nothing() -> void:
@@ -175,7 +202,7 @@ func test_a10_loading_a_newer_file_shows_the_error_and_changes_nothing() -> void
 		return
 	await _m.press_load(Menu.translated("save.error.newer_version"))
 	assert_bool(_m.dialog_open()).is_false()
-	assert_bool(_m.shows("save.error.newer_version")).is_true()
+	assert_bool(_m.notice_shows("save.error.newer_version")).is_true()
 	assert_str(_m.s.model.get_aquarium_name()).is_equal("")
 	assert_bool(SaveFixtures.read_bytes(path) == bytes).is_true()
 
