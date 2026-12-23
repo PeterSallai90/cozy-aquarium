@@ -127,13 +127,15 @@ To let a gated pull request through, add the `owner-approved` label (GitHub does
 
 ### Files that make up the team
 
-All created by backlog item B43 in one pull request, which is gated (`needs:owner`) because it changes `CLAUDE.md` and CI:
+The original set was created by backlog item B43 in one pull request, which was gated (`needs:owner`) because it changed `CLAUDE.md` and CI. Later issues added the technical artist (#110), the consultant agents and their guard (#135) and the night guard (#203):
 
 | File | Purpose |
 | --- | --- |
-| `.claude/agents/*.md` (9 files) | One file per agent: role, instructions, allowed tools, model alias |
+| `.claude/agents/*.md` | One file per agent: role, instructions, allowed tools, model. `consultant-security` and `consultant-analyst` are consultants that run only when you ask for them; they are not part of the delivery team |
 | `.claude/settings.json` | Default model for the main session, permission allow and deny rules, hook registration |
-| `.claude/hooks/require_review.py` | Blocks `gh pr create` without a current review approval |
+| `.claude/hooks/require_review.py` | Blocks `gh pr create` without a current review approval, and `gh pr merge` of a pull request into `main` |
+| `.claude/hooks/consultant_guard.py` | Keeps the consultant agents read-only outside their own notes folder; registered in the two consultant agent files, not in `.claude/settings.json` |
+| `.claude/hooks/night_guard.py` | Reminds you and the agents of the PC shutdown on a night before a work day; it only reminds and never blocks |
 | `CLAUDE.md`, Orchestrator section | Flows, escalation triggers, digest format, one-issue-at-a-time rule |
 | `.github/labeler.yml` and `.github/workflows/labeler.yml` | Path rules that add `needs:owner` |
 | `.github/workflows/owner-gate.yml` | The owner gate check |
