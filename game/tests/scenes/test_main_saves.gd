@@ -195,6 +195,23 @@ func test_a01_esc_ends_an_item_drag_before_the_menu() -> void:
 	_m.s.release(at + Vector2(60.0, 0.0))
 
 
+## ADR 0008 Amendment 3 rule 19: a camera drag has no Esc step of its own.
+func test_a01_esc_during_a_camera_drag_opens_the_menu_and_ends_the_drag() -> void:
+	if not await _m.open(self, _dir):
+		return
+	var press: InputEventMouseButton = InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_RIGHT
+	press.button_mask = MOUSE_BUTTON_MASK_RIGHT
+	press.pressed = true
+	press.position = _m.s.screen_of(0.0, 0.0)
+	press.global_position = press.position
+	_m.s.viewport.push_input(press)
+	assert_bool(_m.s.camera.call("is_dragging")).is_true()
+	await _assert_esc_opens_the_menu()
+	_m.s.camera.call("step", 0.0)
+	assert_bool(_m.s.camera.call("is_dragging")).is_false()
+
+
 # --- A7: after a load -------------------------------------------------------------------------
 
 
