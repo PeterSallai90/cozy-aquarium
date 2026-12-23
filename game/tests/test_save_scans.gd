@@ -27,6 +27,12 @@ const PHOTO_AND_CATALOG_FILES := [
 	"res://model/save_json.gd",
 	"res://systems/save_store.gd",
 ]
+## #214: the slot code stays away from photos and the catalog like the rest of the save code.
+const SLOT_FILES := [
+	"res://systems/saves/save_slot_info.gd",
+	"res://systems/saves/save_slots.gd",
+	"res://systems/saves/aquarium_session.gd",
+]
 const PHOTO_AND_CATALOG_FORBIDDEN := ["get_system_dir", "SYSTEM_DIR_PICTURES", "res://catalog"]
 
 
@@ -144,3 +150,16 @@ func test_save_code_never_reads_catalog_or_photos() -> void:
 		. is_empty()
 	)
 	assert_array(PHOTO_AND_CATALOG_FORBIDDEN).has_size(3)
+
+
+func test_214_slot_code_never_reads_catalog_or_photos() -> void:
+	var patterns: Array[RegEx] = SourceScan.compile(
+		PackedStringArray(["get_system_dir", "SYSTEM_DIR_PICTURES", "res://catalog"])
+	)
+	var offences: PackedStringArray = PackedStringArray()
+	for path: String in SLOT_FILES:
+		var exists: bool = FileAccess.file_exists(path)
+		assert_bool(exists).override_failure_message("%s is missing" % path).is_true()
+		if exists:
+			offences.append_array(_hits_in(path, patterns))
+	assert_array(offences).is_empty()

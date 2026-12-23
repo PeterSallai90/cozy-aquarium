@@ -199,3 +199,40 @@ func test_ac24_undo_and_redo_sit_inside_the_window_without_a_selection() -> void
 	]:
 		assert_bool(undo.intersects(_named(button_name).get_global_rect())).is_false()
 		assert_bool(redo.intersects(_named(button_name).get_global_rect())).is_false()
+
+
+# --- #214: the Menu button --------------------------------------------------------------------
+
+
+func _assert_menu_button_is_free(label: String) -> void:
+	var button: Control = _named("MenuButton")
+	if button == null:
+		return
+	var rect: Rect2 = button.get_global_rect()
+	assert_bool(button.is_visible_in_tree()).is_true()
+	assert_bool(Rect2(Vector2.ZERO, Vector2(WINDOW)).encloses(rect)).is_true()
+	var others: Dictionary = _rects()
+	for other_name: String in ["FishButton", "SettingsButton", "VersionLabel"]:
+		others[other_name] = _named(other_name)
+	for other_name: String in others:
+		var other: Control = others[other_name]
+		if not other.is_visible_in_tree():
+			continue
+		(
+			assert_bool(rect.intersects(other.get_global_rect()))
+			. override_failure_message(
+				"%s: MenuButton %s meets %s %s" % [label, rect, other_name, other.get_global_rect()]
+			)
+			. is_false()
+		)
+
+
+func test_214_in_hungarian_the_menu_button_overlaps_nothing() -> void:
+	if not await _open_main():
+		return
+	Localization.set_language("hu")
+	await _select()
+	_assert_menu_button_is_free("panel closed")
+	await Browser.press_open(self, _controls)
+	await _frames()
+	_assert_menu_button_is_free("panel open")
