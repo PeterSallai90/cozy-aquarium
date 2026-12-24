@@ -13,7 +13,9 @@ extends RefCounted
 ## - AquariumSession.new(model, history, slots: SaveSlots, store: SaveStore): save(), save_copy(),
 ##   load_slot(file_name) (all three -> SaveResult), delete_slot(file_name), is_unsaved(),
 ##   get_own_slot() ("" without one), question_for_load(file_name) -> AquariumSession.Question
-##   with the values NONE, LEAVE and REVERT.
+##   with the values NONE and LOAD: LOAD for any slot, the own one included, while unsaved.
+##   The menu picks the body of the question by get_own_slot() (empty: save.load.body_no_slot).
+##   #223 adds its leave question as a further value; no test here fixes the number of values.
 ## - delete() and delete_slot() may return a bool, an Error or a SaveResult.
 
 const SaveFixtures := preload("res://tests/helpers/save_fixtures.gd")

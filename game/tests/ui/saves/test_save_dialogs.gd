@@ -1,7 +1,7 @@
 # gdlint: disable=max-public-methods
 extends GdUnitTestSuite
-## #214: the three questions (delete, leave, revert) and the error texts, in the real main scene
-## (A8, A9, A11, A12, A17, A18, A20).
+## #214: the two questions (delete, load) and the error texts, in the real main scene
+## (A8, A9, A11, A17, A18, A20).
 
 const Menu := preload("res://tests/helpers/save_menu_rig.gd")
 const Slots := preload("res://tests/helpers/save_slot_rig.gd")
@@ -55,101 +55,91 @@ func _focused() -> String:
 	return "" if button == null else Menu.shown(button)
 
 
-# --- A8: leave --------------------------------------------------------------------------------
+## The load question with the given body: title, that body and not the other, exactly Cancel and
+## Load (so no Save), the focus on Cancel.
+func _assert_load_question(body: String) -> void:
+	assert_bool(_m.dialog_open()).is_true()
+	var other: String = "save.load.body" if body != "save.load.body" else "save.load.body_no_slot"
+	for key: String in ["save.load.title", body]:
+		var there: bool = _m.has_text(_m.dialog(), Menu.translated(key))
+		assert_bool(there).override_failure_message("the question lacks %s" % key).is_true()
+	assert_bool(_m.has_text(_m.dialog(), Menu.translated(other))).is_false()
+	assert_array(_m.dialog_buttons()).contains_exactly_in_any_order(
+		[Menu.translated("save.load.cancel"), Menu.translated("save.load.confirm")]
+	)
+	assert_str(_focused()).is_equal(Menu.translated("save.load.cancel"))
 
 
-func test_a08_loading_another_slot_unsaved_asks_save_dont_save_or_cancel() -> void:
+# --- A8: another slot -------------------------------------------------------------------------
+
+
+func test_a08_a_never_saved_aquarium_is_told_that_all_of_it_will_be_lost() -> void:
 	if not await _open():
 		return
 	await _m.rename("Changed")
 	await _m.open_list()
 	await _m.press_load("Other")
-	assert_bool(_m.dialog_open()).is_true()
-	assert_bool(_m.shows("save.leave.title")).is_true()
-	assert_bool(_m.shows("save.leave.body")).is_true()
-	for key: String in ["save.leave.save", "save.leave.discard", "save.leave.cancel"]:
-		assert_int(Menu.buttons(_m.dialog(), key).size()).override_failure_message(key).is_equal(1)
-	assert_str(_focused()).is_equal(Menu.translated("save.leave.cancel"))
+	_assert_load_question("save.load.body_no_slot")
 	assert_str(_m.s.model.get_aquarium_name()).is_equal("Changed")
 
 
-func _assert_nothing_changed_by_cancel(use_esc: bool) -> void:
+func test_a08_an_aquarium_with_its_own_slot_is_told_that_the_changes_will_be_lost() -> void:
 	if not await _open():
 		return
-	await _m.rename("Changed")
-	await _m.open_list()
+	if await _saved_then_changed() == "":
+		return
 	await _m.press_load("Other")
+	_assert_load_question("save.load.body")
+
+
+func _assert_nothing_changed_by_cancel(slot: String, use_esc: bool) -> void:
+	if not await _open():
+		return
+	if await _saved_then_changed() == "":
+		return
+	await _m.press_load(slot)
+	_assert_load_question("save.load.body")
 	var files: Dictionary = Slots.snapshot(_dir)
 	if use_esc:
 		await _m.esc()
 	else:
-		await _m.answer("save.leave.cancel")
+		await _m.answer("save.load.cancel")
 	assert_bool(_m.dialog_open()).is_false()
 	assert_bool(_m.list_open()).is_true()
 	assert_str(_m.s.model.get_aquarium_name()).is_equal("Changed")
-	assert_int(_m.s.history.get_undo_count()).is_equal(1)
+	assert_int(_m.s.history.get_undo_count()).is_equal(2)
 	assert_dict(Slots.snapshot(_dir)).is_equal(files)
 
 
 func test_a08_cancel_changes_nothing() -> void:
-	await _assert_nothing_changed_by_cancel(false)
+	await _assert_nothing_changed_by_cancel("Other", false)
 
 
 func test_a08_esc_in_the_question_is_cancel() -> void:
-	await _assert_nothing_changed_by_cancel(true)
+	await _assert_nothing_changed_by_cancel("Other", true)
 
 
-func test_a08_save_saves_the_aquarium_and_then_loads_the_chosen_slot() -> void:
-	if not await _open():
-		return
-	await _m.rename("Changed")
-	await _m.open_list()
-	await _m.press_load("Other")
-	await _m.answer("save.leave.save")
-	var made: Array[String] = _m.new_files(["other.json"])
-	assert_int(made.size()).is_equal(1)
-	if made.size() == 1:
-		assert_str(_m.stored_name(made[0])).is_equal("Changed")
-	assert_str(_m.s.model.get_aquarium_name()).is_equal("Other")
-	assert_bool(_m.menu_open()).is_false()
-
-
-func test_a08_dont_save_loads_and_writes_nothing() -> void:
+func test_a08_load_loads_the_chosen_slot_and_writes_nothing() -> void:
 	if not await _open():
 		return
 	await _m.rename("Changed")
 	var files: Dictionary = Slots.snapshot(_dir)
 	await _m.open_list()
 	await _m.press_load("Other")
-	await _m.answer("save.leave.discard")
+	await _m.answer("save.load.confirm")
 	assert_str(_m.s.model.get_aquarium_name()).is_equal("Other")
 	assert_bool(_m.menu_open()).is_false()
 	assert_dict(Slots.snapshot(_dir)).is_equal(files)
 
 
-func test_a08_a_failed_save_stops_the_load_and_shows_the_error() -> void:
-	if not await _open():
-		return
-	var own: String = await _saved_then_changed()
-	if own == "":
-		return
-	_m.block_write(own)
-	await _m.press_load("Other")
-	await _m.answer("save.leave.save")
-	assert_str(_m.s.model.get_aquarium_name()).is_equal("Changed")
-	assert_str(_m.stored_name(own)).is_equal("Mine")
-	assert_bool(_m.notice_shows("save.error.write_failed")).is_true()
-	assert_bool(_m.menu_open()).is_true()
-
-
-func test_a08_a_load_that_fails_after_dont_save_keeps_the_changes() -> void:
+func test_a08_a_load_that_fails_keeps_the_changes() -> void:
 	if not await _open():
 		return
 	await _m.rename("Changed")
 	await _m.open_list()
 	Slots.write_damaged(_dir, "other.json")
 	await _m.press_load("Other")
-	await _m.answer("save.leave.discard")
+	await _m.answer("save.load.confirm")
 	assert_bool(_m.notice_shows("save.error.damaged")).is_true()
 	assert_str(_m.s.model.get_aquarium_name()).is_equal("Changed")
 	assert_int(_m.s.history.get_undo_count()).is_equal(1)
@@ -183,37 +173,52 @@ func test_a20_at_game_start_nothing_is_asked() -> void:
 	assert_str(_m.s.model.get_aquarium_name()).is_equal("Other")
 
 
-# --- A17: revert ------------------------------------------------------------------------------
+# --- A17: the own slot ------------------------------------------------------------------------
 
 
-func test_a17_loading_the_own_slot_unsaved_asks_go_back_or_cancel_without_save() -> void:
+func test_a17_loading_the_own_slot_unsaved_shows_the_same_load_question() -> void:
 	if not await _open():
 		return
 	if await _saved_then_changed() == "":
 		return
 	await _m.press_load("Mine")
-	assert_bool(_m.dialog_open()).is_true()
-	assert_bool(_m.shows("save.revert.title")).is_true()
-	assert_bool(_m.shows("save.revert.body")).is_true()
-	assert_int(Menu.buttons(_m.dialog(), "save.revert.confirm").size()).is_equal(1)
-	assert_int(Menu.buttons(_m.dialog(), "save.revert.cancel").size()).is_equal(1)
-	assert_int(Menu.buttons(_m.dialog(), "save.leave.save").size()).is_equal(0)
-	assert_str(_focused()).is_equal(Menu.translated("save.revert.cancel"))
-	await _m.answer("save.revert.cancel")
+	_assert_load_question("save.load.body")
 	assert_str(_m.s.model.get_aquarium_name()).is_equal("Changed")
-	assert_bool(_m.list_open()).is_true()
 
 
-func test_a17_go_back_brings_the_last_save_and_writes_nothing() -> void:
+func test_a17_cancel_changes_nothing() -> void:
+	await _assert_nothing_changed_by_cancel("Mine", false)
+
+
+func test_a17_esc_is_cancel() -> void:
+	await _assert_nothing_changed_by_cancel("Mine", true)
+
+
+func test_a17_load_brings_the_last_save_and_writes_nothing() -> void:
 	if not await _open():
 		return
 	if await _saved_then_changed() == "":
 		return
 	var files: Dictionary = Slots.snapshot(_dir)
 	await _m.press_load("Mine")
-	await _m.answer("save.revert.confirm")
+	await _m.answer("save.load.confirm")
 	assert_str(_m.s.model.get_aquarium_name()).is_equal("Mine")
 	assert_dict(Slots.snapshot(_dir)).is_equal(files)
+
+
+func test_a17_a_load_of_the_own_slot_that_fails_keeps_the_changes() -> void:
+	if not await _open():
+		return
+	var own: String = await _saved_then_changed()
+	if own == "":
+		return
+	await _m.press_load("Mine")
+	Slots.write_damaged(_dir, own)
+	await _m.answer("save.load.confirm")
+	assert_bool(_m.notice_shows("save.error.damaged")).is_true()
+	assert_str(_m.s.model.get_aquarium_name()).is_equal("Changed")
+	assert_int(_m.s.history.get_undo_count()).is_equal(2)
+	assert_bool(_m.menu_open()).is_true()
 
 
 # --- A9, A18: delete --------------------------------------------------------------------------
@@ -256,8 +261,7 @@ func test_a09_after_deleting_its_own_slot_the_aquarium_stays_open_and_unsaved() 
 	await _m.answer("save.delete.confirm")
 	assert_str(_m.s.model.get_aquarium_name()).is_equal("Mine")
 	await _m.press_load("Other")
-	assert_bool(_m.dialog_open()).is_true()
-	assert_bool(_m.shows("save.leave.title")).is_true()
+	_assert_load_question("save.load.body_no_slot")
 
 
 func test_a18_a_failed_delete_says_so_and_the_slot_stays_loadable() -> void:

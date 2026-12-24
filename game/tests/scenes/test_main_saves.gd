@@ -227,7 +227,7 @@ func test_a07_a_load_shows_the_front_view_with_no_selection_or_panel() -> void:
 	await _m.open_list()
 	await _m.press_load("Other")
 	# The added stone is not a command, but the content differs from the start, so it asks.
-	await _m.answer("save.leave.discard")
+	await _m.answer("save.load.confirm")
 	assert_str(_m.s.model.get_aquarium_name()).is_equal("Other")
 	assert_bool(_m.menu_open()).is_false()
 	assert_str(_m.s.selected_uid()).is_equal("")

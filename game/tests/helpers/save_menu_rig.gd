@@ -10,6 +10,8 @@ extends RefCounted
 ##   "Overlay" (hidden while the menu is closed), "SaveNotice", "SaveList", "SettingsScreen" and
 ##   "SaveQuestionDialog". The list, the settings screen and the dialog are inside the overlay.
 ## - The list holds a ScrollContainer. Every row has one Load and one Delete button.
+## - The load question shows save.load.title, one of the two bodies and exactly two buttons,
+##   save.load.cancel (focused) and save.load.confirm.
 ## Buttons are found by the text they show, and texts are read from all visible Labels and
 ## Buttons, so no other node name matters.
 
@@ -277,6 +279,15 @@ func press_delete(text: String) -> bool:
 func answer(key: String) -> bool:
 	var found: Array[Button] = buttons(dialog(), key)
 	return await press(found[0] if not found.is_empty() else null, "dialog answer %s" % key)
+
+
+## The texts of all buttons the open question offers.
+func dialog_buttons() -> Array[String]:
+	var result: Array[String] = []
+	for control: Control in text_controls(dialog()):
+		if control is Button:
+			result.append(shown(control))
+	return result
 
 
 # --- files ----------------------------------------------------------------------------------

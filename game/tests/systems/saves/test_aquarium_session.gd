@@ -236,15 +236,15 @@ func test_a20_a_new_start_has_nothing_to_lose_and_asks_nothing() -> void:
 	assert_str(_asks("other.json")).is_equal("NONE")
 
 
-func test_a08_an_unsaved_aquarium_without_a_slot_asks_to_leave() -> void:
+func test_a08_an_unsaved_aquarium_without_a_slot_is_asked_before_a_load() -> void:
 	if not _start():
 		return
 	Slots.write_slot(_dir, "other.json", "Other")
 	_rename("Mine")
-	assert_str(_asks("other.json")).is_equal("LEAVE")
+	assert_str(_asks("other.json")).is_equal("LOAD")
 
 
-func test_a08_a17_another_slot_asks_to_leave_and_the_own_slot_asks_to_revert() -> void:
+func test_a08_a17_another_slot_and_the_own_slot_get_the_same_load_question() -> void:
 	if not _start():
 		return
 	Slots.write_slot(_dir, "other.json", "Other")
@@ -252,8 +252,8 @@ func test_a08_a17_another_slot_asks_to_leave_and_the_own_slot_asks_to_revert() -
 	assert_str(_asks("other.json")).is_equal("NONE")
 	assert_str(_asks(_own())).is_equal("NONE")
 	_rename("Changed")
-	assert_str(_asks("other.json")).is_equal("LEAVE")
-	assert_str(_asks(_own())).is_equal("REVERT")
+	assert_str(_asks("other.json")).is_equal("LOAD")
+	assert_str(_asks(_own())).is_equal("LOAD")
 
 
 func test_a17_loading_the_own_slot_brings_back_the_last_save() -> void:
@@ -282,7 +282,7 @@ func test_a09_deleting_the_own_slot_keeps_the_aquarium_open_and_unsaved() -> voi
 	assert_str(_model.get_aquarium_name()).is_equal("Mine")
 	assert_str(_own()).is_equal("")
 	assert_bool(_unsaved()).is_true()
-	assert_str(_asks("other.json")).is_equal("LEAVE")
+	assert_str(_asks("other.json")).is_equal("LOAD")
 	_save()
 	assert_str(_own()).is_not_equal(own)
 
