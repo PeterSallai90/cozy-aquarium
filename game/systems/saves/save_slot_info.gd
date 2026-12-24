@@ -1,0 +1,11 @@
+class_name SaveSlotInfo
+extends RefCounted
+## One entry of the save list (#214). Plain record, no Node.
+
+## The name of the slot file. Internal: it is never shown to the player.
+var file_name: String = ""
+## The name stored in the file; empty for a file that cannot be read.
+var aquarium_name: String = ""
+## The save stamp in UTC (YYYY-MM-DDTHH:MM:SSZ); empty when the file has no readable one.
+var modified: String = ""
+var kind: SaveResult.Kind = SaveResult.Kind.OK

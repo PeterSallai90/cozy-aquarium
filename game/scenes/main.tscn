@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://ui/history/history_controls.tscn" id="4_history"]
 [ext_resource type="PackedScene" path="res://ui/placement/item_actions.tscn" id="5_actions"]
 [ext_resource type="PackedScene" path="res://ui/version/version_label.tscn" id="6_version"]
+[ext_resource type="PackedScene" path="res://ui/menu/game_menu.tscn" id="7_menu"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
@@ -24,3 +25,5 @@ script = ExtResource("1_main")
 [node name="ItemActions" parent="Hud" instance=ExtResource("5_actions")]
 
 [node name="VersionLabel" parent="Hud" instance=ExtResource("6_version")]
+
+[node name="GameMenu" parent="Hud" instance=ExtResource("7_menu")]

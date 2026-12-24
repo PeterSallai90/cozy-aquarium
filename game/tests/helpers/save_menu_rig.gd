@@ -1,0 +1,318 @@
+# gdlint: disable=max-public-methods
+extends RefCounted
+## Drives the in-game menu, the slot list and the question dialog (#214) in the real main scene.
+##
+## Contract (names beyond the technical plan are fixed here and only here):
+## - Main has the injectable properties save_folder (String, default user://saves/), save_clock
+##   (Callable returning a stamp) and save_remover (Callable(path) -> Error, handed to SaveSlots).
+##   They are set before the scene enters the tree.
+## - Hud/GameMenu, with these nodes found by name below it: Button "MenuButton", Control
+##   "Overlay" (hidden while the menu is closed), "SaveNotice", "SaveList", "SettingsScreen" and
+##   "SaveQuestionDialog". The list, the settings screen and the dialog are inside the overlay.
+## - The list holds a ScrollContainer. Every row has one Load and one Delete button.
+## - The load question shows save.load.title, one of the two bodies and exactly two buttons,
+##   save.load.cancel (focused) and save.load.confirm.
+## Buttons are found by the text they show, and texts are read from all visible Labels and
+## Buttons, so no other node name matters.
+
+const Rig := preload("res://tests/helpers/placement_rig.gd")
+const Session := preload("res://tests/helpers/placement_session.gd")
+const Slots := preload("res://tests/helpers/save_slot_rig.gd")
+const SaveFixtures := preload("res://tests/helpers/save_fixtures.gd")
+const RenameCommand := preload("res://tests/helpers/commands/rename_command.gd")
+
+const MAIN_SCENE := "res://scenes/main.tscn"
+
+var suite: GdUnitTestSuite = null
+var main: Node = null
+var menu: Control = null
+## The placement session on main: input, model, history, camera.
+var s: Session = null
+var folder: String = ""
+var stamp: String = "2026-11-20T10:00:00Z"
+var fail_remove: bool = false
+
+var _saved_window_size: Vector2i = Vector2i.ZERO
+
+
+## Opens main on the folder. False (with a failed assert) while the feature is missing; main is
+## not added to the tree unless it took the folder, so a test never touches the player's saves.
+func open(test_suite: GdUnitTestSuite, save_folder: String) -> bool:
+	suite = test_suite
+	folder = save_folder
+	_saved_window_size = suite.get_tree().root.size
+	suite.get_tree().root.size = Rig.WINDOW
+	main = (load(MAIN_SCENE) as PackedScene).instantiate()
+	main.set("save_folder", folder)
+	if str(main.get("save_folder")) != folder:
+		main.free()
+		main = null
+		_fail("Main has no save_folder")
+		return false
+	var clock: Callable = func() -> String: return stamp
+	var remover: Callable = func(path: String) -> Error:
+		return ERR_CANT_CREATE if fail_remove else DirAccess.remove_absolute(path)
+	main.set("save_clock", clock)
+	main.set("save_remover", remover)
+	suite.add_child(main)
+	suite.auto_free(main)
+	await frames()
+	menu = main.get_node_or_null("Hud/GameMenu") as Control
+	if menu == null:
+		_fail("Main has no Hud/GameMenu")
+		return false
+	s = Rig.attach(main)
+	for node_name: String in [
+		"MenuButton", "Overlay", "SaveNotice", "SaveList", "SettingsScreen", "SaveQuestionDialog"
+	]:
+		if part(node_name) == null:
+			var message: String = "GameMenu has no %s" % node_name
+			_fail(message)
+			return false
+	return true
+
+
+static func _fail(message: String) -> void:
+	GdUnitTestSuite.assert_bool(false).override_failure_message(message).is_true()
+
+
+func close() -> void:
+	Rig.close(s)
+	if _saved_window_size != Vector2i.ZERO:
+		suite.get_tree().root.size = _saved_window_size
+
+
+func frames() -> void:
+	await suite.get_tree().process_frame
+	await suite.get_tree().process_frame
+
+
+# --- nodes ----------------------------------------------------------------------------------
+
+
+func part(node_name: String) -> Control:
+	return menu.find_child(node_name, true, false) as Control
+
+
+func menu_button() -> Button:
+	return part("MenuButton") as Button
+
+
+func overlay() -> Control:
+	return part("Overlay")
+
+
+func save_list() -> Control:
+	return part("SaveList")
+
+
+func dialog() -> Control:
+	return part("SaveQuestionDialog")
+
+
+func settings_screen() -> Control:
+	return part("SettingsScreen")
+
+
+func is_shown(node_name: String) -> bool:
+	var node: Control = part(node_name)
+	return node != null and node.is_visible_in_tree()
+
+
+func menu_open() -> bool:
+	return is_shown("Overlay")
+
+
+func list_open() -> bool:
+	return is_shown("SaveList")
+
+
+func dialog_open() -> bool:
+	return is_shown("SaveQuestionDialog")
+
+
+static func shown(control: Control) -> String:
+	return control.atr(str(control.get("text")))
+
+
+static func translated(key: String) -> String:
+	return str(TranslationServer.translate(key))
+
+
+## The visible Labels and Buttons at and below the node, queued ones left out.
+static func text_controls(root: Node) -> Array[Control]:
+	var result: Array[Control] = []
+	var nodes: Array[Node] = [root]
+	nodes.append_array(root.find_children("*", "Control", true, false))
+	for node: Node in nodes:
+		if not (node is Label or node is Button or node is RichTextLabel):
+			continue
+		if not node.is_queued_for_deletion() and (node as Control).is_visible_in_tree():
+			result.append(node as Control)
+	return result
+
+
+static func texts(root: Node) -> Array[String]:
+	var result: Array[String] = []
+	for control: Control in text_controls(root):
+		result.append(shown(control))
+	return result
+
+
+func has_text(root: Node, text: String) -> bool:
+	return "\n".join(PackedStringArray(texts(root))).contains(text)
+
+
+func shows(key: String) -> bool:
+	return has_text(menu, translated(key))
+
+
+## True when the note itself shows the text; a list row with the same error text does not count.
+func notice_shows(key: String) -> bool:
+	return is_shown("SaveNotice") and has_text(part("SaveNotice"), translated(key))
+
+
+static func buttons(root: Node, key: String) -> Array[Button]:
+	var result: Array[Button] = []
+	for control: Control in text_controls(root):
+		if control is Button and shown(control) == translated(key):
+			result.append(control as Button)
+	return result
+
+
+## A button of the menu page: in the overlay, outside the list, the settings and the dialog.
+func menu_entry(key: String) -> Button:
+	for button: Button in buttons(overlay(), key):
+		var inside: bool = false
+		for other: Control in [save_list(), settings_screen(), dialog()]:
+			inside = inside or other.is_ancestor_of(button)
+		if not inside:
+			return button
+	return null
+
+
+# --- driving --------------------------------------------------------------------------------
+
+
+## Presses a button; a missing or hidden one fails the test.
+func press(button: Button, what: String = "button") -> bool:
+	if button == null or not button.is_visible_in_tree() or button.disabled:
+		var message: String = "no usable %s" % what
+		_fail(message)
+		return false
+	button.pressed.emit()
+	await frames()
+	return true
+
+
+func open_menu() -> bool:
+	return await press(menu_button(), "MenuButton")
+
+
+func choose(key: String) -> bool:
+	return await press(menu_entry(key), "menu entry %s" % key)
+
+
+func open_list() -> bool:
+	if not menu_open():
+		await open_menu()
+	return await choose("menu.game.load")
+
+
+func esc() -> void:
+	s.esc()
+	await frames()
+
+
+## Changes the aquarium by a command, so that it is unsaved.
+func rename(new_name: String) -> void:
+	s.history.execute(RenameCommand.new(s.model, new_name))
+	await frames()
+
+
+## One entry per slot row, in list order: {"row", "load", "delete"}.
+func rows() -> Array[Dictionary]:
+	var deletes: Array[Button] = buttons(save_list(), "save.list.delete")
+	var result: Array[Dictionary] = []
+	for delete_button: Button in deletes:
+		var row: Node = delete_button
+		while row.get_parent() != save_list() and _holds_only(row.get_parent(), delete_button):
+			row = row.get_parent()
+		var loads: Array[Button] = buttons(row, "save.list.load")
+		(
+			result
+			. append(
+				{
+					"row": row as Control,
+					"load": loads[0] if not loads.is_empty() else null,
+					"delete": delete_button,
+				}
+			)
+		)
+	return result
+
+
+static func _holds_only(node: Node, delete_button: Button) -> bool:
+	return buttons(node, "save.list.delete") == [delete_button]
+
+
+## The row that shows the text; an empty Dictionary (and a failed test) when none does.
+func row_with(text: String) -> Dictionary:
+	for entry: Dictionary in rows():
+		if has_text(entry["row"] as Control, text):
+			return entry
+	var message: String = "no row shows '%s' in %s" % [text, texts(save_list())]
+	_fail(message)
+	return {}
+
+
+func press_load(text: String) -> bool:
+	var entry: Dictionary = row_with(text)
+	return not entry.is_empty() and await press(entry["load"], "Load of %s" % text)
+
+
+func press_delete(text: String) -> bool:
+	var entry: Dictionary = row_with(text)
+	return not entry.is_empty() and await press(entry["delete"], "Delete of %s" % text)
+
+
+func answer(key: String) -> bool:
+	var found: Array[Button] = buttons(dialog(), key)
+	return await press(found[0] if not found.is_empty() else null, "dialog answer %s" % key)
+
+
+## The texts of all buttons the open question offers.
+func dialog_buttons() -> Array[String]:
+	var result: Array[String] = []
+	for control: Control in text_controls(dialog()):
+		if control is Button:
+			result.append(shown(control))
+	return result
+
+
+# --- files ----------------------------------------------------------------------------------
+
+
+func files() -> Array[String]:
+	var result: Array[String] = []
+	result.assign(Array(SaveFixtures.listing(folder)))
+	return result
+
+
+## The slot files that are not in `before`.
+func new_files(before: Array[String]) -> Array[String]:
+	var result: Array[String] = []
+	for file_name: String in files():
+		if not before.has(file_name):
+			result.append(file_name)
+	return result
+
+
+func stored_name(file_name: String) -> String:
+	return str(SaveFixtures.read_json(folder.path_join(file_name)).get("name", "<no file>"))
+
+
+## A folder with a file in it where the temporary file would go: the next write of it fails.
+func block_write(file_name: String) -> void:
+	var blocker: String = folder.path_join(file_name + ".tmp")
+	SaveFixtures.write_text(blocker.path_join("keep.txt"), "x")

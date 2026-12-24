@@ -297,6 +297,21 @@ msgstr "A smooth, rounded stone worn by running water."
 msgid "item.river_stone.name"
 msgstr "River stone"
 
+msgid "menu.game.load"
+msgstr "Load"
+
+msgid "menu.game.open_button"
+msgstr "Menu"
+
+msgid "menu.game.resume"
+msgstr "Resume"
+
+msgid "menu.game.save"
+msgstr "Save"
+
+msgid "menu.game.save_copy"
+msgstr "Save a copy"
+
 msgid "number.unknown"
 msgstr "Unknown"
 
@@ -305,6 +320,75 @@ msgstr "Click to place, %s to turn (Shift: fine), Esc to step back."
 
 msgid "placement.hint.selected"
 msgstr "Drag to move, %s to turn (Shift: fine), %s to delete, Esc to step back."
+
+msgid "save.default_name"
+msgstr "My aquarium"
+
+msgid "save.delete.body"
+msgstr "This cannot be undone."
+
+msgid "save.delete.cancel"
+msgstr "Keep it"
+
+msgid "save.delete.confirm"
+msgstr "Delete"
+
+msgid "save.delete.title"
+msgstr "Delete this save?"
+
+msgid "save.error.damaged"
+msgstr "This save is damaged."
+
+msgid "save.error.delete_failed"
+msgstr "The game could not delete this save."
+
+msgid "save.error.internal"
+msgstr "Something went wrong inside the game. Nothing was changed."
+
+msgid "save.error.newer_version"
+msgstr "This save is from a newer game. Please update the game."
+
+msgid "save.error.not_found"
+msgstr "This save could not be opened."
+
+msgid "save.error.path_refused"
+msgstr "The game cannot save there."
+
+msgid "save.error.write_failed"
+msgstr "The game could not save. Check your disk space."
+
+msgid "save.list.close"
+msgstr "Close"
+
+msgid "save.list.delete"
+msgstr "Delete"
+
+msgid "save.list.empty"
+msgstr "No saved aquariums yet."
+
+msgid "save.list.load"
+msgstr "Load"
+
+msgid "save.list.title"
+msgstr "Saved aquariums"
+
+msgid "save.load.body"
+msgstr "Your unsaved changes will be lost."
+
+msgid "save.load.body_no_slot"
+msgstr "This aquarium has no save, so it will be lost. To keep it, press Cancel, then Save."
+
+msgid "save.load.cancel"
+msgstr "Cancel"
+
+msgid "save.load.confirm"
+msgstr "Load"
+
+msgid "save.load.title"
+msgstr "Load this save?"
+
+msgid "save.status.saved"
+msgstr "Saved"
 
 msgid "settings.close"
 msgstr "Close"

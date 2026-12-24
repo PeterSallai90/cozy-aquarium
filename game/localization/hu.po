@@ -297,6 +297,21 @@ msgstr "Folyóvíz csiszolta, sima, lekerekített kő."
 msgid "item.river_stone.name"
 msgstr "Folyami kő"
 
+msgid "menu.game.load"
+msgstr "Betöltés"
+
+msgid "menu.game.open_button"
+msgstr "Menü"
+
+msgid "menu.game.resume"
+msgstr "Vissza az akváriumhoz"
+
+msgid "menu.game.save"
+msgstr "Mentés"
+
+msgid "menu.game.save_copy"
+msgstr "Másolat mentése"
+
 msgid "number.unknown"
 msgstr "Ismeretlen"
 
@@ -305,6 +320,75 @@ msgstr "Kattints a lerakáshoz, %s: forgatás (Shift: finom), Esc: vissza."
 
 msgid "placement.hint.selected"
 msgstr "Húzással mozgathatod, %s: forgatás (Shift: finom), %s: törlés, Esc: vissza."
+
+msgid "save.default_name"
+msgstr "Akváriumom"
+
+msgid "save.delete.body"
+msgstr "Ez nem vonható vissza."
+
+msgid "save.delete.cancel"
+msgstr "Megtartom"
+
+msgid "save.delete.confirm"
+msgstr "Törlés"
+
+msgid "save.delete.title"
+msgstr "Törlöd ezt a mentést?"
+
+msgid "save.error.damaged"
+msgstr "Ez a mentés sérült."
+
+msgid "save.error.delete_failed"
+msgstr "Ezt a mentést nem sikerült törölni."
+
+msgid "save.error.internal"
+msgstr "Hiba történt a játékban. Semmi sem változott."
+
+msgid "save.error.newer_version"
+msgstr "Ez a mentés egy újabb játékverzióból származik. Frissítsd a játékot."
+
+msgid "save.error.not_found"
+msgstr "Ezt a mentést nem sikerült megnyitni."
+
+msgid "save.error.path_refused"
+msgstr "A játék nem tud oda menteni."
+
+msgid "save.error.write_failed"
+msgstr "A mentés nem sikerült. Ellenőrizd a szabad helyet."
+
+msgid "save.list.close"
+msgstr "Bezárás"
+
+msgid "save.list.delete"
+msgstr "Törlés"
+
+msgid "save.list.empty"
+msgstr "Még nincs mentett akvárium."
+
+msgid "save.list.load"
+msgstr "Betöltés"
+
+msgid "save.list.title"
+msgstr "Mentett akváriumok"
+
+msgid "save.load.body"
+msgstr "A nem mentett változtatásaid elvesznek."
+
+msgid "save.load.body_no_slot"
+msgstr "Ennek az akváriumnak nincs mentése, ezért elveszik. Ha meg akarod tartani, nyomd meg a Mégse, majd a Mentés gombot."
+
+msgid "save.load.cancel"
+msgstr "Mégse"
+
+msgid "save.load.confirm"
+msgstr "Betöltés"
+
+msgid "save.load.title"
+msgstr "Betöltöd ezt a mentést?"
+
+msgid "save.status.saved"
+msgstr "Elmentve"
 
 msgid "settings.close"
 msgstr "Bezárás"

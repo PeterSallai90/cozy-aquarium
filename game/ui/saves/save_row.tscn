@@ -1,0 +1,41 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/saves/save_row.gd" id="1_script"]
+
+[node name="SaveRow" type="PanelContainer"]
+size_flags_horizontal = 3
+mouse_filter = 1
+theme_type_variation = &"SaveRowPanel"
+script = ExtResource("1_script")
+
+[node name="Layout" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Texts" type="VBoxContainer" parent="Layout"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="NameLabel" type="Label" parent="Layout/Texts"]
+auto_translate_mode = 2
+layout_mode = 2
+mouse_filter = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="DetailLabel" type="Label" parent="Layout/Texts"]
+auto_translate_mode = 2
+layout_mode = 2
+theme_type_variation = &"SaveDetailLabel"
+autowrap_mode = 3
+
+[node name="LoadButton" type="Button" parent="Layout"]
+layout_mode = 2
+size_flags_vertical = 4
+text = "save.list.load"
+
+[node name="DeleteButton" type="Button" parent="Layout"]
+layout_mode = 2
+size_flags_vertical = 4
+text = "save.list.delete"

@@ -61,11 +61,7 @@ func load_into(path: String, model: AquariumModel, history: CommandHistory) -> S
 		)
 	if history.is_busy():
 		return SaveResult.failure(SaveResult.Kind.INTERNAL, "load_into() while the history is busy")
-	var read: Variant = _read_file(path)
-	if read is SaveResult:
-		return read
-	var bytes: PackedByteArray = read
-	var decoded: SaveResult = _codec.decode_bytes(bytes, _now())
+	var decoded: SaveResult = read(path)
 	if not decoded.is_ok():
 		return decoded
 	if _substrates != null:
@@ -73,6 +69,16 @@ func load_into(path: String, model: AquariumModel, history: CommandHistory) -> S
 	model.reset_from(decoded.model)
 	history.clear()
 	return SaveResult.success()
+
+
+## Reads the file into a fresh model and touches nothing else; the result kinds are the ones of
+## load_into(). `now_utc` fills a missing stamp in the file; empty means the clock.
+func read(path: String, now_utc: String = "") -> SaveResult:
+	var content: Variant = _read_file(path)
+	if content is SaveResult:
+		return content
+	var bytes: PackedByteArray = content
+	return _codec.decode_bytes(bytes, _now() if now_utc.is_empty() else now_utc)
 
 
 ## True only for a path that begins with user://, has something after it, does not end with a

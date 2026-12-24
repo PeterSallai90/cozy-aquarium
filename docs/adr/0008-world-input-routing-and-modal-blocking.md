@@ -205,3 +205,33 @@ physical Ctrl+Z would be "Ctrl+Y" for a Hungarian player and the two shortcuts w
   #81 may add it as a further event.
 - Later gesture owners (photo mode, feeding) join `world_gesture_sources` when undo must wait for
   them.
+
+## Amendment 3 (#214, in-game menu)
+
+- Status: Accepted (pull request for #214; gated by `needs:owner`). No row of the decisions table
+  changes; rules 1 to 17 stay in force.
+- Date: 2026-12-23
+
+### Context
+
+Esc opens the in-game menu, but only when nothing else can be stepped back from. The pick and the
+selection are cleared by placement, which reads Esc after the whole HUD (rule 9), so no HUD node
+can know that Esc is still free.
+
+### Decision
+
+18. **Opening the menu is the last Esc step and is read by the scene root.** `main.gd` reads
+    `ui_cancel` in `_unhandled_input` (no echo). The root is first in tree order and so is called
+    last, after the HUD and placement. It opens the menu only when `WorldInput.is_blocked`,
+    `WorldInput.is_gesture_running` and `WorldInput.is_text_focused` are all false.
+19. **The menu overlay is a blocker and owns Esc while it is open.** Its overlay joins
+    `world_input_blockers`; `GameMenu` is the last child of `Hud`, so it reads Esc first. One Esc
+    is one step: question, then slot list or settings, then the menu itself. A camera drag has no
+    Esc step: the menu opens and the block ends the drag (rule 4).
+20. **The HUD behind the overlay takes no focus.** While the overlay is open, `main.gd` sets
+    `focus_behavior_recursive` to disabled on the other HUD groups, so Tab cannot reach them.
+
+### Consequences
+
+- An Esc step added later (the rename field of #69, photo mode) must mark the event as handled,
+  or the menu opens as well.

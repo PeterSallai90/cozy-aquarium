@@ -58,6 +58,12 @@ signal item_delete_requested
 signal item_colour_requested(has_colour: bool, colour: Color)
 
 # Relay signal: emitted from other scripts, so the analyser sees no emit in this one.
+## Emitted after another aquarium was loaded, when model_reset and history_changed(false, false)
+## have been sent (#214, ADR 0018). Not sent for every model reset.
+@warning_ignore("unused_signal")
+signal aquarium_opened
+
+# Relay signal: emitted from other scripts, so the analyser sees no emit in this one.
 ## Asks the fish to freeze (true) or swim on (false) (#35, ADR 0015 rule 7); #46 emits it. The fish
 ## view forwards it to the steering simulation.
 @warning_ignore("unused_signal")
