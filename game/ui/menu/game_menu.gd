@@ -49,7 +49,6 @@ func _ready() -> void:
 	_list.delete_requested.connect(_on_delete_requested)
 	_list.close_requested.connect(_close_list)
 	_dialog.confirmed.connect(_on_confirmed)
-	_dialog.discarded.connect(_on_discarded)
 	_dialog.cancelled.connect(_on_cancelled)
 
 
@@ -151,13 +150,10 @@ func _on_settings_closed() -> void:
 
 func _on_load_requested(file_name: String) -> void:
 	_notice.clear()
-	match _session.question_for_load(file_name):
-		AquariumSession.Question.LEAVE:
-			_ask(SaveQuestionDialog.Kind.LEAVE, file_name)
-		AquariumSession.Question.REVERT:
-			_ask(SaveQuestionDialog.Kind.REVERT, file_name)
-		_:
-			_load_slot(file_name)
+	if _session.question_for_load(file_name) == AquariumSession.Question.LOAD:
+		_ask(SaveQuestionDialog.Kind.LOAD, file_name)
+	else:
+		_load_slot(file_name)
 
 
 func _on_delete_requested(file_name: String) -> void:
@@ -168,27 +164,15 @@ func _on_delete_requested(file_name: String) -> void:
 func _ask(kind: SaveQuestionDialog.Kind, file_name: String) -> void:
 	_asked_file = file_name
 	_asked_focus = get_viewport().gui_get_focus_owner()
-	_dialog.ask(kind)
+	_dialog.ask(kind, not _session.get_own_slot().is_empty())
 
 
 func _on_confirmed() -> void:
 	match _dialog.get_kind():
 		SaveQuestionDialog.Kind.DELETE:
 			_delete_slot(_asked_file)
-		SaveQuestionDialog.Kind.LEAVE:
-			# A failed save stops the load: nothing is given up.
-			var result: SaveResult = _session.save()
-			if result.is_ok():
-				_load_slot(_asked_file)
-			else:
-				_refresh_list()
-				_notice.show_error(result.kind)
-		SaveQuestionDialog.Kind.REVERT:
+		SaveQuestionDialog.Kind.LOAD:
 			_load_slot(_asked_file)
-
-
-func _on_discarded() -> void:
-	_load_slot(_asked_file)
 
 
 func _on_cancelled() -> void:

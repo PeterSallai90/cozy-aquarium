@@ -60,10 +60,6 @@ alignment = 2
 auto_translate_mode = 2
 layout_mode = 2
 
-[node name="DiscardButton" type="Button" parent="Center/Box/Layout/Buttons"]
-auto_translate_mode = 2
-layout_mode = 2
-
 [node name="ConfirmButton" type="Button" parent="Center/Box/Layout/Buttons"]
 auto_translate_mode = 2
 layout_mode = 2

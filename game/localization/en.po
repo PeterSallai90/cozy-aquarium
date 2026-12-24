@@ -357,21 +357,6 @@ msgstr "The game cannot save there."
 msgid "save.error.write_failed"
 msgstr "The game could not save. Check your disk space."
 
-msgid "save.leave.body"
-msgstr "If you don't save, your latest changes will be lost."
-
-msgid "save.leave.cancel"
-msgstr "Cancel"
-
-msgid "save.leave.discard"
-msgstr "Don't save"
-
-msgid "save.leave.save"
-msgstr "Save"
-
-msgid "save.leave.title"
-msgstr "Save your aquarium?"
-
 msgid "save.list.close"
 msgstr "Close"
 
@@ -387,17 +372,20 @@ msgstr "Load"
 msgid "save.list.title"
 msgstr "Saved aquariums"
 
-msgid "save.revert.body"
-msgstr "Your changes since then will be lost."
+msgid "save.load.body"
+msgstr "Your unsaved changes will be lost."
 
-msgid "save.revert.cancel"
+msgid "save.load.body_no_slot"
+msgstr "This aquarium has no save, so it will be lost. To keep it, press Cancel, then Save."
+
+msgid "save.load.cancel"
 msgstr "Cancel"
 
-msgid "save.revert.confirm"
-msgstr "Go back"
+msgid "save.load.confirm"
+msgstr "Load"
 
-msgid "save.revert.title"
-msgstr "Go back to the last save?"
+msgid "save.load.title"
+msgstr "Load this save?"
 
 msgid "save.status.saved"
 msgstr "Saved"

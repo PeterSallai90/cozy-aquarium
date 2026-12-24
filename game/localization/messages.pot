@@ -356,21 +356,6 @@ msgstr ""
 msgid "save.error.write_failed"
 msgstr ""
 
-msgid "save.leave.body"
-msgstr ""
-
-msgid "save.leave.cancel"
-msgstr ""
-
-msgid "save.leave.discard"
-msgstr ""
-
-msgid "save.leave.save"
-msgstr ""
-
-msgid "save.leave.title"
-msgstr ""
-
 msgid "save.list.close"
 msgstr ""
 
@@ -386,16 +371,19 @@ msgstr ""
 msgid "save.list.title"
 msgstr ""
 
-msgid "save.revert.body"
+msgid "save.load.body"
 msgstr ""
 
-msgid "save.revert.cancel"
+msgid "save.load.body_no_slot"
 msgstr ""
 
-msgid "save.revert.confirm"
+msgid "save.load.cancel"
 msgstr ""
 
-msgid "save.revert.title"
+msgid "save.load.confirm"
+msgstr ""
+
+msgid "save.load.title"
 msgstr ""
 
 msgid "save.status.saved"

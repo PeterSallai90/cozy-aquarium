@@ -4,9 +4,8 @@ extends RefCounted
 ## loading and deleting do not edit the aquarium, so none of them is a Command; a load replaces
 ## the model through SaveStore.load_into.
 
-## What a load has to ask first: nothing, to save or give up the changes, or to go back to the
-## last save of the same slot.
-enum Question { NONE, LEAVE, REVERT }
+## What a load has to ask first: nothing, or whether the unsaved changes may be given up.
+enum Question { NONE, LOAD }
 
 ## The content is compared with this stamp in place of the save time.
 const _COMPARE_STAMP: String = "2000-01-01T00:00:00Z"
@@ -42,10 +41,9 @@ func is_unsaved() -> bool:
 	return _baseline.is_empty() or _content_hash() != _baseline
 
 
-func question_for_load(file_name: String) -> Question:
-	if not is_unsaved():
-		return Question.NONE
-	return Question.REVERT if file_name == _own_slot else Question.LEAVE
+## The same question for every slot, the own one included.
+func question_for_load(_file_name: String) -> Question:
+	return Question.LOAD if is_unsaved() else Question.NONE
 
 
 ## Writes over the own slot. Without one, or when it now holds a file of a newer game version,

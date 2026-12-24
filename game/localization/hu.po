@@ -357,21 +357,6 @@ msgstr "A játék nem tud oda menteni."
 msgid "save.error.write_failed"
 msgstr "A mentés nem sikerült. Ellenőrizd a szabad helyet."
 
-msgid "save.leave.body"
-msgstr "Ha nem mented, a legutóbbi változtatások elvesznek."
-
-msgid "save.leave.cancel"
-msgstr "Mégse"
-
-msgid "save.leave.discard"
-msgstr "Nem mentem"
-
-msgid "save.leave.save"
-msgstr "Mentés"
-
-msgid "save.leave.title"
-msgstr "Mented az akváriumot?"
-
 msgid "save.list.close"
 msgstr "Bezárás"
 
@@ -387,17 +372,20 @@ msgstr "Betöltés"
 msgid "save.list.title"
 msgstr "Mentett akváriumok"
 
-msgid "save.revert.body"
-msgstr "Az azóta tett változtatások elvesznek."
+msgid "save.load.body"
+msgstr "A nem mentett változtatásaid elvesznek."
 
-msgid "save.revert.cancel"
+msgid "save.load.body_no_slot"
+msgstr "Ennek az akváriumnak nincs mentése, ezért elveszik. Ha meg akarod tartani, nyomd meg a Mégse, majd a Mentés gombot."
+
+msgid "save.load.cancel"
 msgstr "Mégse"
 
-msgid "save.revert.confirm"
-msgstr "Visszatérek"
+msgid "save.load.confirm"
+msgstr "Betöltés"
 
-msgid "save.revert.title"
-msgstr "Visszatérsz az utolsó mentéshez?"
+msgid "save.load.title"
+msgstr "Betöltöd ezt a mentést?"
 
 msgid "save.status.saved"
 msgstr "Elmentve"
