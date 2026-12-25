@@ -364,3 +364,110 @@ func test_a18_a_tmp_that_cannot_be_removed_stops_the_delete_and_the_slot_stays()
 
 func test_a18_a_json_that_cannot_be_removed_leaves_the_slot_loadable() -> void:
 	_assert_failed_delete_keeps_the_slot(".json")
+
+
+# --- #215: the autosave among the slots -------------------------------------------------------
+
+
+## SaveSlots on the folder; null while the autosave part of it is missing.
+func _autosave_slots(remover: Callable = Callable()) -> RefCounted:
+	var result: RefCounted = _slots(remover)
+	if result == null:
+		return null
+	for method: String in ["fingerprint", "write_link", "read_link"]:
+		var there: bool = result.has_method(method)
+		assert_bool(there).override_failure_message("SaveSlots.%s() is missing" % method).is_true()
+		if not there:
+			return null
+	return result
+
+
+func _constant(constant_name: String) -> Variant:
+	var script: GDScript = load(Slots.SLOTS_SCRIPT) as GDScript
+	return script.get_script_constant_map().get(constant_name)
+
+
+## An autosave with its link to a slot "one.json".
+func _write_autosave_and_link() -> void:
+	Slots.write_slot(_dir, "one.json", "one", Slots.OLDER)
+	Slots.write_slot(_dir, "autosave.json", "auto", Slots.NEWER)
+
+
+func test_b03_the_two_file_names_are_fixed() -> void:
+	assert_that(_constant("AUTOSAVE_FILE")).is_equal("autosave.json")
+	assert_that(_constant("LINK_FILE")).is_equal("autosave.link")
+
+
+func test_b03_the_autosave_is_listed_like_a_slot_and_marked() -> void:
+	var slots: RefCounted = _autosave_slots()
+	if slots == null:
+		return
+	_write_autosave_and_link()
+	slots.call("write_link", "one.json")
+	assert_array(Slots.file_names(slots)).is_equal(["autosave.json", "one.json"])
+	var auto: Object = Slots.info_of(slots, "autosave.json")
+	assert_bool(auto.get("is_autosave")).is_true()
+	assert_str(auto.get("aquarium_name")).is_equal("auto")
+	assert_bool(Slots.info_of(slots, "one.json").get("is_autosave")).is_false()
+
+
+func test_b03_delete_removes_the_tmp_then_the_link_then_the_autosave() -> void:
+	var slots: RefCounted = _autosave_slots(_remove)
+	if slots == null:
+		return
+	_write_autosave_and_link()
+	slots.call("write_link", "one.json")
+	SaveFixtures.write_text(_path("autosave.json.tmp"), "leftover")
+	assert_bool(Slots.succeeded(slots.call("delete", "autosave.json"))).is_true()
+	assert_array(SaveFixtures.listing(_dir)).is_equal(["one.json"])
+	assert_int(_removed.find("autosave.json")).is_equal(_removed.size() - 1)
+	assert_int(_removed.find("autosave.link")).is_equal(_removed.size() - 2)
+	assert_array(_removed).contains(["autosave.json.tmp"])
+
+
+func test_b03_deleting_a_manual_slot_keeps_the_autosave_and_its_link() -> void:
+	var slots: RefCounted = _autosave_slots()
+	if slots == null:
+		return
+	_write_autosave_and_link()
+	slots.call("write_link", "one.json")
+	slots.call("delete", "one.json")
+	assert_array(SaveFixtures.listing(_dir)).is_equal(["autosave.json", "autosave.link"])
+
+
+func test_b04_the_link_is_read_back_and_counts_only_for_that_autosave() -> void:
+	var slots: RefCounted = _autosave_slots()
+	if slots == null:
+		return
+	_write_autosave_and_link()
+	assert_str(slots.call("read_link")).is_equal("")
+	assert_int(slots.call("write_link", "one.json")).is_equal(OK)
+	assert_str(slots.call("read_link")).is_equal("one.json")
+	assert_str(_slots().call("read_link")).is_equal("one.json")
+	Slots.write_slot(_dir, "autosave.json", "another autosave", Slots.STAMP)
+	assert_str(slots.call("read_link")).is_equal("")
+
+
+func test_b04_a_link_that_is_no_plain_save_file_name_is_no_link() -> void:
+	var slots: RefCounted = _autosave_slots()
+	if slots == null:
+		return
+	_write_autosave_and_link()
+	var hash_text: String = FileAccess.get_sha256(_path("autosave.json"))
+	for bad: String in ["", "../one.json", "sub/one.json", "one.txt", "C:\\one.json"]:
+		var config: ConfigFile = ConfigFile.new()
+		config.set_value("autosave", "slot", bad)
+		config.set_value("autosave", "sha256", hash_text)
+		config.save(_path("autosave.link"))
+		assert_str(slots.call("read_link")).override_failure_message(bad).is_equal("")
+
+
+func test_b16_the_fingerprint_is_the_hash_of_the_files_bytes() -> void:
+	var slots: RefCounted = _autosave_slots()
+	if slots == null:
+		return
+	_write_autosave_and_link()
+	assert_str(slots.call("fingerprint", "one.json")).is_equal(
+		FileAccess.get_sha256(_path("one.json"))
+	)
+	assert_str(slots.call("fingerprint", "none.json")).is_equal("")

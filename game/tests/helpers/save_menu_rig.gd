@@ -12,6 +12,8 @@ extends RefCounted
 ## - The list holds a ScrollContainer. Every row has one Load and one Delete button.
 ## - The load question shows save.load.title, one of the two bodies and exactly two buttons,
 ##   save.load.cancel (focused) and save.load.confirm.
+## #215: main has the injectable recovery_at_start (the rig sets false unless a test asks for the
+## start question), get_session() and the node "Autosaver".
 ## Buttons are found by the text they show, and texts are read from all visible Labels and
 ## Buttons, so no other node name matters.
 
@@ -31,6 +33,8 @@ var s: Session = null
 var folder: String = ""
 var stamp: String = "2026-11-20T10:00:00Z"
 var fail_remove: bool = false
+## #215: whether the question about a leftover autosave is asked at game start.
+var recovery_at_start: bool = false
 
 var _saved_window_size: Vector2i = Vector2i.ZERO
 
@@ -53,6 +57,7 @@ func open(test_suite: GdUnitTestSuite, save_folder: String) -> bool:
 		return ERR_CANT_CREATE if fail_remove else DirAccess.remove_absolute(path)
 	main.set("save_clock", clock)
 	main.set("save_remover", remover)
+	main.set("recovery_at_start", recovery_at_start)
 	suite.add_child(main)
 	suite.auto_free(main)
 	await frames()
@@ -287,6 +292,49 @@ func dialog_buttons() -> Array[String]:
 		if control is Button:
 			result.append(shown(control))
 	return result
+
+
+# --- autosave (#215) ------------------------------------------------------------------------
+
+
+## The Autosaver of main; null (with a failed assert) while it is missing.
+func autosaver() -> Node:
+	var node: Node = main.get_node_or_null("Autosaver")
+	if node == null or not node.has_method("step"):
+		_fail("Main has no Autosaver with step()")
+		return null
+	return node
+
+
+## The session of main; null (with a failed assert) while it is missing.
+func session() -> RefCounted:
+	if not main.has_method("get_session"):
+		_fail("Main.get_session() is missing")
+		return null
+	return main.call("get_session")
+
+
+## Steps the timer and ends the tick with finish_autosave(). False while the feature is missing.
+func advance(seconds: float) -> bool:
+	var timer: Node = autosaver()
+	var used: RefCounted = session()
+	if timer == null or used == null:
+		return false
+	timer.call("step", seconds)
+	used.call("finish_autosave")
+	await frames()
+	return true
+
+
+## One whole interval.
+func autosave_now() -> bool:
+	return await advance(300.0)
+
+
+## Clicks with the pointer where the control is, so that anything lying over it gets the click.
+func click_on(control: Control) -> void:
+	s.click(control.get_global_rect().get_center())
+	await frames()
 
 
 # --- files ----------------------------------------------------------------------------------

@@ -34,6 +34,12 @@ const SLOT_FILES := [
 	"res://systems/saves/aquarium_session.gd",
 ]
 const PHOTO_AND_CATALOG_FORBIDDEN := ["get_system_dir", "SYSTEM_DIR_PICTURES", "res://catalog"]
+const AUTOSAVE_FILES := [
+	"res://systems/saves/autosaver.gd",
+	"res://systems/saves/autosave_job.gd",
+]
+## The job runs on a worker thread: no EventBus, no scene tree, no translation.
+const WORKER_FORBIDDEN := ["\\bEventBus\\b", "\\bget_tree\\b", "\\btr(_n)?\\s*\\("]
 
 
 func _set_save_times_pattern() -> Array[RegEx]:
@@ -163,3 +169,36 @@ func test_214_slot_code_never_reads_catalog_or_photos() -> void:
 		if exists:
 			offences.append_array(_hits_in(path, patterns))
 	assert_array(offences).is_empty()
+
+
+# --- #215: the autosave code -----------------------------------------------------------------
+
+
+func test_215_autosave_code_never_reads_catalog_or_photos() -> void:
+	var patterns: Array[RegEx] = SourceScan.compile(
+		PackedStringArray(["get_system_dir", "SYSTEM_DIR_PICTURES", "res://catalog"])
+	)
+	var offences: PackedStringArray = PackedStringArray()
+	for path: String in AUTOSAVE_FILES:
+		var exists: bool = FileAccess.file_exists(path)
+		assert_bool(exists).override_failure_message("%s is missing" % path).is_true()
+		if exists:
+			offences.append_array(_hits_in(path, patterns))
+	assert_array(offences).is_empty()
+
+
+func test_215_the_worker_job_names_no_event_bus_tree_or_translation() -> void:
+	var job: String = AUTOSAVE_FILES[1]
+	var exists: bool = FileAccess.file_exists(job)
+	assert_bool(exists).override_failure_message("%s is missing" % job).is_true()
+	if not exists:
+		return
+	var patterns: Array[RegEx] = SourceScan.compile(PackedStringArray(WORKER_FORBIDDEN))
+	assert_array(_hits_in(job, patterns)).is_empty()
+
+
+func test_215_the_worker_scan_flags_the_forbidden_names() -> void:
+	var patterns: Array[RegEx] = SourceScan.compile(PackedStringArray(WORKER_FORBIDDEN))
+	var fake: String = 'EventBus.x.emit()\nget_tree().quit()\ntr("a")\n'
+	assert_int(SourceScan.find_matches(fake, patterns).size()).is_equal(3)
+	assert_array(SourceScan.find_matches("attr(x)\nstr(y)\n", patterns)).is_empty()
