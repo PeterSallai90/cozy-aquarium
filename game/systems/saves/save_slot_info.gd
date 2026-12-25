@@ -9,3 +9,5 @@ var aquarium_name: String = ""
 ## The save stamp in UTC (YYYY-MM-DDTHH:MM:SSZ); empty when the file has no readable one.
 var modified: String = ""
 var kind: SaveResult.Kind = SaveResult.Kind.OK
+## The one autosave slot (#215).
+var is_autosave: bool = false

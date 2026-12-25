@@ -1,14 +1,19 @@
 class_name AquariumSession
 extends RefCounted
-## Which save slot the open aquarium belongs to and whether it is unsaved (ADR 0018). Saving,
-## loading and deleting do not edit the aquarium, so none of them is a Command; a load replaces
-## the model through SaveStore.load_into.
+## Which save slot the open aquarium belongs to, whether it is unsaved (ADR 0018) and what the
+## autosave file holds (ADR 0019). Saving, loading and deleting do not edit the aquarium, so none
+## of them is a Command; a load replaces the model through SaveStore.load_into.
+##
+## The only door to the save folder: while an autosave runs on its worker thread it alone uses the
+## codec, the store, the slots and the folder, so every method that needs one of them waits for it
+## first (ADR 0019 rule 5).
 
-## What a load has to ask first: nothing, or whether the unsaved changes may be given up.
-enum Question { NONE, LOAD }
+## One autosave tick ended and its outcome was applied; always on the main thread.
+signal autosave_finished(outcome: AutosaveJob.Outcome)
 
-## The content is compared with this stamp in place of the save time.
-const _COMPARE_STAMP: String = "2000-01-01T00:00:00Z"
+## What a load has to ask first: nothing, whether the unsaved changes may be given up, or what
+## happens to the autosave left from an earlier run.
+enum Question { NONE, LOAD, RECOVER }
 
 var _model: AquariumModel = null
 var _history: CommandHistory = null
@@ -16,8 +21,14 @@ var _slots: SaveSlots = null
 var _store: SaveStore = null
 var _codec: SaveCodec = SaveCodec.new()
 var _own_slot: String = ""
+## SHA-256 of the own file at the last save or load; empty when it did not load then.
+var _own_fingerprint: String = ""
 ## Hash of the content at the last start, save or load; empty when there is none to go by.
 var _baseline: String = ""
+var _holds: AutosaveJob.Holds = AutosaveJob.Holds.NONE
+## The running autosave, or null.
+var _job: AutosaveJob = null
+var _loading: bool = false
 
 
 func _init(
@@ -27,7 +38,10 @@ func _init(
 	_history = history
 	_slots = slots
 	_store = store
-	_baseline = _content_hash()
+	_baseline = _codec.content_hash(_model)
+	_slots.recover_autosave()
+	if _slots.kind_of(SaveSlots.AUTOSAVE_FILE) == SaveResult.Kind.OK:
+		_holds = AutosaveJob.Holds.LEFTOVER
 
 
 ## The file name of the slot the aquarium came from or was saved to; empty without one.
@@ -35,20 +49,37 @@ func get_own_slot() -> String:
 	return _own_slot
 
 
-## Judged by content, so a change that was undone again is not unsaved. Costs one encode: ask at
-## a decision, not every frame.
+## Judged by content and by the own slot file, so a change that was undone again is not unsaved.
+## Costs one encode: ask at a decision, not every frame.
 func is_unsaved() -> bool:
-	return _baseline.is_empty() or _content_hash() != _baseline
+	finish_autosave()
+	return AutosaveJob.is_unsaved(_model, _codec, _slots, _own_slot, _own_fingerprint, _baseline)
 
 
-## The same question for every slot, the own one included.
-func question_for_load(_file_name: String) -> Question:
+## An unanswered leftover comes first, for every slot but the autosave itself.
+func question_for_load(file_name: String) -> Question:
+	finish_autosave()
+	if has_leftover() and file_name != SaveSlots.AUTOSAVE_FILE:
+		return Question.RECOVER
 	return Question.LOAD if is_unsaved() else Question.NONE
+
+
+## True when giving up the open aquarium for `file_name` (empty: for no slot) loses it as a whole,
+## because it has no own slot file that loads. False for the autosave and the own slot itself,
+## whose question keeps the usual text (#215 B13, #214 A17).
+func loses_aquarium(file_name: String = "") -> bool:
+	finish_autosave()
+	if file_name == SaveSlots.AUTOSAVE_FILE:
+		return false
+	if _own_slot.is_empty():
+		return true
+	return file_name != _own_slot and not _slots.loads(_own_slot, _own_fingerprint)
 
 
 ## Writes over the own slot. Without one, or when it now holds a file of a newer game version,
 ## a new slot is made.
 func save() -> SaveResult:
+	finish_autosave()
 	if _own_slot.is_empty() or _slots.kind_of(_own_slot) == SaveResult.Kind.NEWER_VERSION:
 		return save_copy()
 	return _save_to(_own_slot)
@@ -56,26 +87,151 @@ func save() -> SaveResult:
 
 ## Writes a new slot, which becomes the own slot.
 func save_copy() -> SaveResult:
+	finish_autosave()
 	return _save_to(_slots.new_file_name())
 
 
 ## Replaces the aquarium by the slot; on any failure nothing changes. After a success the order
-## is model_reset, history_changed(false, false), EventBus.aquarium_opened.
+## is model_reset, history_changed(false, false), EventBus.aquarium_opened, and only then an
+## autosave that was given up is deleted.
 func load_slot(file_name: String) -> SaveResult:
+	finish_autosave()
+	var from_autosave: bool = file_name == SaveSlots.AUTOSAVE_FILE
+	var was_loading: bool = _loading
+	_loading = true
 	var result: SaveResult = _store.load_into(_slots.path_of(file_name), _model, _history)
 	if result.is_ok():
-		_own_slot = file_name
-		_baseline = _content_hash()
+		if from_autosave:
+			_open_recovered()
+		else:
+			_own_slot = file_name
+			_own_fingerprint = _slots.fingerprint(file_name)
+			_baseline = _codec.content_hash(_model)
 		EventBus.aquarium_opened.emit()
+		if not from_autosave and _holds != AutosaveJob.Holds.NONE:
+			_drop_autosave()
+	elif from_autosave and _holds == AutosaveJob.Holds.LEFTOVER:
+		# A file that turned out not to load leaves nothing to ask about.
+		var broken: Array[SaveResult.Kind] = [
+			SaveResult.Kind.DAMAGED, SaveResult.Kind.NEWER_VERSION
+		]
+		if broken.has(result.kind) or _slots.fingerprint(file_name).is_empty():
+			_holds = AutosaveJob.Holds.NONE
+	_loading = was_loading
 	return result
+
+
+## The slots for the list, the autosave among them.
+func list_slots() -> Array[SaveSlotInfo]:
+	finish_autosave()
+	return _slots.list()
 
 
 ## Deleting the own slot leaves the aquarium open, without a slot and unsaved.
 func delete_slot(file_name: String) -> Error:
+	finish_autosave()
 	var error: Error = _slots.delete(file_name)
-	if error == OK and file_name == _own_slot:
+	if error != OK:
+		return error
+	if file_name == SaveSlots.AUTOSAVE_FILE:
+		_holds = AutosaveJob.Holds.NONE
+	if file_name == _own_slot:
 		_own_slot = ""
+		_own_fingerprint = ""
 		_baseline = ""
+	return error
+
+
+## An autosave of an earlier run that loads and that the player has not answered about yet.
+func has_leftover() -> bool:
+	return _holds == AutosaveJob.Holds.LEFTOVER
+
+
+## "Go on without it". The leftover is given up even when the delete fails; it is tried again.
+func discard_leftover() -> Error:
+	finish_autosave()
+	return _drop_autosave() if has_leftover() else OK
+
+
+## The aquarium is being left (window close; Main menu and Quit with #223). Writes nothing; an
+## autosave with nothing left to protect is deleted. `give_up` is the player's "Don't save".
+func leave(give_up: bool = false) -> void:
+	finish_autosave()
+	match _holds:
+		AutosaveJob.Holds.GIVEN_UP:
+			_drop_autosave()
+		AutosaveJob.Holds.HOLDS_OPEN:
+			if give_up or not is_unsaved():
+				_drop_autosave()
+
+
+## Starts one autosave tick. False, and nothing happens, while a command or a load runs, while a
+## leftover is unanswered or while a tick is already running.
+func start_autosave() -> bool:
+	if _job != null or _loading or _history.is_busy() or has_leftover():
+		return false
+	var copy: AquariumModel = AquariumModel.new()
+	copy.reset_from(_model)
+	_job = AutosaveJob.new(
+		copy, _slots, _store, _codec, _own_slot, _own_fingerprint, _baseline, _holds
+	)
+	_job.start()
+	return true
+
+
+## Applies the outcome of a tick that has ended; never blocks.
+func poll_autosave() -> void:
+	if _job != null and _job.poll():
+		_apply_job()
+
+
+## Waits for a running tick and applies its outcome.
+func finish_autosave() -> void:
+	if _job != null:
+		_job.finish()
+		_apply_job()
+
+
+func is_autosaving() -> bool:
+	return _job != null
+
+
+## For the end of the game: waits for a running tick and tells nobody.
+func shutdown() -> void:
+	if _job != null:
+		_job.finish()
+		_holds = _job.get_holds()
+		_job = null
+
+
+func _apply_job() -> void:
+	var done: AutosaveJob = _job
+	_job = null
+	_holds = done.get_holds()
+	autosave_finished.emit(done.get_outcome())
+
+
+## The aquarium came from the autosave: it is unsaved until the player saves it, and its own slot
+## is the linked one, if that still exists and is not from a newer version.
+func _open_recovered() -> void:
+	_own_slot = ""
+	_own_fingerprint = ""
+	_baseline = ""
+	_holds = AutosaveJob.Holds.HOLDS_OPEN
+	var linked: String = _slots.read_link()
+	if linked.is_empty() or _slots.fingerprint(linked).is_empty():
+		return
+	var kind: SaveResult.Kind = _slots.kind_of(linked)
+	if kind == SaveResult.Kind.NEWER_VERSION:
+		return
+	_own_slot = linked
+	if kind == SaveResult.Kind.OK:
+		_own_fingerprint = _slots.fingerprint(linked)
+
+
+func _drop_autosave() -> Error:
+	var error: Error = _slots.remove_autosave()
+	_holds = AutosaveJob.Holds.NONE if error == OK else AutosaveJob.Holds.GIVEN_UP
 	return error
 
 
@@ -84,10 +240,9 @@ func _save_to(file_name: String) -> SaveResult:
 	if result.is_ok():
 		_slots.forget(file_name)
 		_own_slot = file_name
-		_baseline = _content_hash()
+		_own_fingerprint = _slots.fingerprint(file_name)
+		_baseline = _codec.content_hash(_model)
+		# A leftover is not the open aquarium's: it stays until the player answers.
+		if _holds != AutosaveJob.Holds.NONE and not has_leftover():
+			_drop_autosave()
 	return result
-
-
-func _content_hash() -> String:
-	var encoded: SaveResult = _codec.encode(_model, _COMPARE_STAMP)
-	return encoded.text.sha256_text() if encoded.is_ok() else ""

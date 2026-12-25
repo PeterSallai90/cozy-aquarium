@@ -7,6 +7,12 @@ extends RefCounted
 const SLOT_PREFIX: String = "slot_"
 const SLOT_SUFFIX: String = ".json"
 const TEMP_SUFFIX: String = ".tmp"
+## The one autosave (ADR 0019): an ordinary slot file, never an own slot.
+const AUTOSAVE_FILE: String = "autosave.json"
+## The sidecar that remembers the manual slot of the autosave across restarts.
+const LINK_FILE: String = "autosave.link"
+
+const _LINK_SECTION: String = "autosave"
 
 ## Passed to the reader as the load time: a file without a `modified` key comes back with exactly
 ## this stamp and is treated as undated instead of brand new.
@@ -74,6 +80,65 @@ func kind_of(file_name: String) -> SaveResult.Kind:
 	return _store.read(path_of(file_name), _NO_DATE).kind
 
 
+## SHA-256 of the file's bytes; empty for a missing file.
+func fingerprint(file_name: String) -> String:
+	var path: String = path_of(file_name)
+	return FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
+
+
+## Whether the file loads. The bytes of `known_fingerprint` loaded before, so only other bytes
+## are decoded (ADR 0018 rule 9).
+func loads(file_name: String, known_fingerprint: String) -> bool:
+	var found: String = fingerprint(file_name)
+	if found.is_empty():
+		return false
+	return found == known_fingerprint or kind_of(file_name) == SaveResult.Kind.OK
+
+
+## Makes the autosave as it is now belong to the manual slot `slot_file`; an empty name removes
+## the link.
+func write_link(slot_file: String) -> Error:
+	var path: String = path_of(LINK_FILE)
+	if not SaveStore.is_save_path_allowed(path):
+		return ERR_UNAUTHORIZED
+	if slot_file.is_empty():
+		return _remove(path) if FileAccess.file_exists(path) else OK
+	var config: ConfigFile = ConfigFile.new()
+	config.set_value(_LINK_SECTION, "slot", slot_file)
+	config.set_value(_LINK_SECTION, "sha256", fingerprint(AUTOSAVE_FILE))
+	return config.save(path)
+
+
+## The manual slot of the autosave; empty when there is no link, when it belongs to other bytes
+## than the autosave has now, or when it does not name a plain slot file.
+func read_link() -> String:
+	var path: String = path_of(LINK_FILE)
+	var config: ConfigFile = ConfigFile.new()
+	if not FileAccess.file_exists(path) or config.load(path) != OK:
+		return ""
+	var slot: Variant = config.get_value(_LINK_SECTION, "slot", "")
+	var hash_text: Variant = config.get_value(_LINK_SECTION, "sha256", "")
+	if typeof(slot) != TYPE_STRING or typeof(hash_text) != TYPE_STRING:
+		return ""
+	if String(hash_text).is_empty() or String(hash_text) != fingerprint(AUTOSAVE_FILE):
+		return ""
+	return slot if _is_manual_slot_name(slot) else ""
+
+
+## A lone autosave.json.tmp that loads (left by a crash) becomes the autosave.
+func recover_autosave() -> void:
+	var temp: String = AUTOSAVE_FILE + TEMP_SUFFIX
+	if FileAccess.file_exists(path_of(temp)):
+		_recover(PackedStringArray([temp]))
+
+
+## The game's own delete of the autosave: a file of a newer version stays, and that is no error.
+func remove_autosave() -> Error:
+	if kind_of(AUTOSAVE_FILE) == SaveResult.Kind.NEWER_VERSION:
+		return OK
+	return delete(AUTOSAVE_FILE)
+
+
 ## Drops what is known about a file that was just written.
 func forget(file_name: String) -> void:
 	_cache.erase(file_name)
@@ -100,7 +165,11 @@ func delete(file_name: String) -> Error:
 ## Every file that belongs to the slot, in the order of removal.
 func _files_of(file_name: String) -> PackedStringArray:
 	var path: String = path_of(file_name)
-	return PackedStringArray([path + TEMP_SUFFIX, path])
+	var files: PackedStringArray = PackedStringArray([path + TEMP_SUFFIX])
+	if file_name == AUTOSAVE_FILE:
+		files.append(path_of(LINK_FILE))
+	files.append(path)
+	return files
 
 
 func _remove(path: String) -> Error:
@@ -135,6 +204,7 @@ func _entry(file_name: String) -> Dictionary:
 		return known
 	var info: SaveSlotInfo = SaveSlotInfo.new()
 	info.file_name = file_name
+	info.is_autosave = file_name == AUTOSAVE_FILE
 	var result: SaveResult = _store.read(path, _NO_DATE)
 	info.kind = result.kind
 	if result.is_ok():
@@ -142,6 +212,15 @@ func _entry(file_name: String) -> Dictionary:
 		if result.model.get_modified() != _NO_DATE:
 			info.modified = result.model.get_modified()
 	return {"size": size, "time": time, "info": info}
+
+
+static func _is_manual_slot_name(file_name: String) -> bool:
+	if file_name == AUTOSAVE_FILE or not file_name.ends_with(SLOT_SUFFIX):
+		return false
+	for separator: String in ["/", "\\", ":"]:
+		if file_name.contains(separator):
+			return false
+	return true
 
 
 static func _is_used(base: String, entries: PackedStringArray) -> bool:
