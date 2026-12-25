@@ -74,8 +74,8 @@ func _assert_clear_of_the_list(note_name: String) -> void:
 		var button: Button = node as Button
 		if button.is_visible_in_tree():
 			var covered: bool = note.intersects(button.get_global_rect())
-			var message: String = "%s covers %s" % [note, button.get_global_rect()]
-			assert_bool(covered).override_failure_message(message).is_false()
+			var on_button: String = "%s covers %s" % [note, button.get_global_rect()]
+			assert_bool(covered).override_failure_message(on_button).is_false()
 	var box: Rect2 = (_m.save_list().get_node("Center/Box") as Control).get_global_rect()
 	var message: String = "%s covers the list %s" % [note, box]
 	assert_bool(note.intersects(box)).override_failure_message(message).is_false()
