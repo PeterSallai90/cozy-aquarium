@@ -102,3 +102,7 @@ layout_mode = 1
 layout_mode = 1
 
 [node name="SaveNotice" parent="." instance=ExtResource("5_notice")]
+
+[node name="AutosaveNotice" parent="." instance=ExtResource("5_notice")]
+offset_top = -68.0
+offset_bottom = -68.0

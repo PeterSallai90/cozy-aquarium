@@ -357,6 +357,9 @@ msgstr "The game cannot save there."
 msgid "save.error.write_failed"
 msgstr "The game could not save. Check your disk space."
 
+msgid "save.list.autosave"
+msgstr "Autosave"
+
 msgid "save.list.close"
 msgstr "Close"
 
@@ -386,6 +389,27 @@ msgstr "Load"
 
 msgid "save.load.title"
 msgstr "Load this save?"
+
+msgid "save.recover.body"
+msgstr "If you go on without it, it will be lost."
+
+msgid "save.recover.cancel"
+msgstr "Cancel"
+
+msgid "save.recover.discard"
+msgstr "Go on without it"
+
+msgid "save.recover.open"
+msgstr "Open the autosave"
+
+msgid "save.recover.title"
+msgstr "Unsaved work in the autosave"
+
+msgid "save.status.autosave_blocked"
+msgstr "Autosave is paused: its file is from a newer game. Delete it to turn autosave on again."
+
+msgid "save.status.autosave_failed"
+msgstr "Autosave did not work. Try saving yourself."
 
 msgid "save.status.saved"
 msgstr "Saved"

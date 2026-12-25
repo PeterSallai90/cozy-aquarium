@@ -357,6 +357,9 @@ msgstr "A játék nem tud oda menteni."
 msgid "save.error.write_failed"
 msgstr "A mentés nem sikerült. Ellenőrizd a szabad helyet."
 
+msgid "save.list.autosave"
+msgstr "Automatikus mentés"
+
 msgid "save.list.close"
 msgstr "Bezárás"
 
@@ -386,6 +389,27 @@ msgstr "Betöltés"
 
 msgid "save.load.title"
 msgstr "Betöltöd ezt a mentést?"
+
+msgid "save.recover.body"
+msgstr "Ha nélküle lépsz tovább, elveszik."
+
+msgid "save.recover.cancel"
+msgstr "Mégse"
+
+msgid "save.recover.discard"
+msgstr "Tovább nélküle"
+
+msgid "save.recover.open"
+msgstr "Automatikus mentés megnyitása"
+
+msgid "save.recover.title"
+msgstr "Nem mentett munka az automatikus mentésben"
+
+msgid "save.status.autosave_blocked"
+msgstr "Az automatikus mentés szünetel: a fájlja egy újabb játékverzióból származik. Töröld, hogy újra működjön."
+
+msgid "save.status.autosave_failed"
+msgstr "Az automatikus mentés nem sikerült. Próbálj menteni kézzel."
 
 msgid "save.status.saved"
 msgstr "Elmentve"
