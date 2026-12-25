@@ -11,6 +11,9 @@ signal opening
 signal opened
 signal closed
 
+const NOTICE_TOP_MARGIN: float = 8.0
+const NOTICE_BOTTOM_MARGIN: float = 20.0
+
 var _session: AquariumSession = null
 ## The slot the open question is about.
 var _asked_file: String = ""
@@ -53,6 +56,7 @@ func _ready() -> void:
 	_list.close_requested.connect(_close_list)
 	_dialog.confirmed.connect(_on_confirmed)
 	_dialog.discarded.connect(_on_discarded)
+	_notice.visibility_changed.connect(_place_autosave_notice)
 	_dialog.cancelled.connect(_on_cancelled)
 
 
@@ -125,6 +129,21 @@ func _show_overlay() -> void:
 	_overlay.show()
 	_menu_button.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	opened.emit()
+
+
+## The autosave note shares the place of the other note, below the slot list. While both show,
+## it moves to the top edge: anywhere between them it would cover the list.
+func _place_autosave_notice() -> void:
+	var at_top: bool = _notice.visible
+	var edge: float = 0.0 if at_top else 1.0
+	var offset: float = NOTICE_TOP_MARGIN if at_top else -NOTICE_BOTTOM_MARGIN
+	_autosave_notice.grow_vertical = (
+		Control.GROW_DIRECTION_END if at_top else Control.GROW_DIRECTION_BEGIN
+	)
+	_autosave_notice.anchor_top = edge
+	_autosave_notice.anchor_bottom = edge
+	_autosave_notice.offset_top = offset
+	_autosave_notice.offset_bottom = offset
 
 
 func _focus_or_release(target: Control) -> void:
@@ -230,12 +249,21 @@ func _on_discarded() -> void:
 		_load_slot(_asked_file)
 
 
+## From the list, an unsaved aquarium asks the load question first. At game start a file that
+## cannot be read now stays a leftover, so the question stays open for another try.
 func _open_autosave() -> void:
 	if not _at_start:
-		_load_slot(SaveSlots.AUTOSAVE_FILE)
+		_asked_file = SaveSlots.AUTOSAVE_FILE
+		if _session.question_for_load(_asked_file) == AquariumSession.Question.LOAD:
+			_show_question(SaveQuestionDialog.Kind.LOAD)
+		else:
+			_load_slot(_asked_file)
 		return
 	var result: SaveResult = _session.load_slot(SaveSlots.AUTOSAVE_FILE)
-	close()
+	if not result.is_ok() and _session.has_leftover():
+		_dialog.ask(SaveQuestionDialog.Kind.RECOVER, false, false)
+	else:
+		close()
 	if not result.is_ok():
 		_notice.show_error(result.kind)
 
@@ -245,9 +273,12 @@ func _on_cancelled() -> void:
 
 
 func _load_slot(file_name: String) -> void:
+	var goes_on_without_it: bool = _session.has_leftover() and file_name != SaveSlots.AUTOSAVE_FILE
 	var result: SaveResult = _session.load_slot(file_name)
 	if result.is_ok():
 		close()
+		if goes_on_without_it and _session.has_failed_delete():
+			_notice.show_delete_failed()
 		return
 	_refresh_list()
 	_notice.show_error(result.kind)
