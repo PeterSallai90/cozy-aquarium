@@ -10,7 +10,7 @@ const Fp := preload("res://tests/helpers/fish_panel_rig.gd")
 const Ui := preload("res://tests/helpers/tank_ui_rig.gd")
 const Cam := preload("res://tests/helpers/camera_rig.gd")
 
-const MAIN_SCENE := "res://scenes/main.tscn"
+const MainScene := preload("res://tests/helpers/main_scene.gd")
 
 var _saved_locale: String = ""
 var _language_state: Dictionary = {}
@@ -34,7 +34,7 @@ func after_test() -> void:
 
 
 func _open_main() -> bool:
-	_main = (load(MAIN_SCENE) as PackedScene).instantiate()
+	_main = MainScene.instantiate()
 	_saved_window_size = get_tree().root.size
 	get_tree().root.size = Cam.SIZE_16_9
 	add_child(_main)

@@ -16,7 +16,7 @@ const OVERRIDES: Array[String] = [
 	"\\bmsaa_2d\\b",
 	"\\bscreen_space_aa\\b",
 ]
-const MAIN_SCENE := "res://scenes/main.tscn"
+const MainScene := preload("res://tests/helpers/main_scene.gd")
 
 
 func test_ac35_taa_is_on_by_default() -> void:
@@ -71,8 +71,7 @@ func test_ac38_no_scene_resource_or_script_sets_anti_aliasing_itself() -> void:
 
 
 func test_ac35_the_main_scene_still_instantiates_headless() -> void:
-	var scene: PackedScene = load(MAIN_SCENE) as PackedScene
-	assert_object(scene).is_not_null()
-	var main: Node = scene.instantiate()
+	assert_object(load(MainScene.SCENE) as PackedScene).is_not_null()
+	var main: Node = MainScene.instantiate()
 	assert_object(main).is_not_null()
 	main.free()

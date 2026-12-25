@@ -18,8 +18,9 @@ const RECOLOUR := "res://model/recolour_item_command.gd"
 const LABELS := "res://systems/input/input_labels.gd"
 const HISTORY_SCENE := "res://ui/history/history_controls.tscn"
 const ACTIONS_SCENE := "res://ui/placement/item_actions.tscn"
+const MainScene := preload("res://tests/helpers/main_scene.gd")
 const WORLD_INPUT := "res://systems/input/world_input.gd"
-const MAIN_SCENE := "res://scenes/main.tscn"
+const MAIN_SCENE := MainScene.SCENE
 const AMPHORA: StringName = &"clay_amphora"
 const GESTURE_GROUP: StringName = &"world_gesture_sources"
 

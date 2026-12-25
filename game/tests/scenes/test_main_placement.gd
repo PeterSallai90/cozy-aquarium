@@ -17,7 +17,7 @@ const Api := preload("res://tests/helpers/placement_api.gd")
 const Ui := preload("res://tests/helpers/tank_ui_rig.gd")
 const Browser := preload("res://tests/helpers/item_browser_rig.gd")
 
-const MAIN_SCENE := "res://scenes/main.tscn"
+const MainScene := preload("res://tests/helpers/main_scene.gd")
 const FIRST := "a0000001"
 
 var _saved_locale: String = ""
@@ -44,8 +44,7 @@ func after_test() -> void:
 func _open_main(with_item: bool = false) -> bool:
 	_saved_window_size = get_tree().root.size
 	get_tree().root.size = Rig.WINDOW
-	var scene: PackedScene = load(MAIN_SCENE) as PackedScene
-	_main = scene.instantiate()
+	_main = MainScene.instantiate()
 	add_child(_main)
 	auto_free(_main)
 	await get_tree().process_frame

@@ -11,7 +11,7 @@ const Ui := preload("res://tests/helpers/tank_ui_rig.gd")
 const Sui := preload("res://tests/helpers/substrate_ui_rig.gd")
 const OrbitApi := preload("res://tests/helpers/orbit_api.gd")
 
-const MAIN_SCENE := "res://scenes/main.tscn"
+const MainScene := preload("res://tests/helpers/main_scene.gd")
 const HUGE := 1000000.0
 
 var _saved_locale: String = ""
@@ -36,8 +36,7 @@ func after_test() -> void:
 
 ## Main with the substrate panel open; false (and a failed assert) while a part is missing.
 func _open_main_with_panel() -> bool:
-	var scene: PackedScene = load(MAIN_SCENE) as PackedScene
-	_main = scene.instantiate()
+	_main = MainScene.instantiate()
 	_saved_window_size = get_tree().root.size
 	get_tree().root.size = Cam.SIZE_16_9
 	add_child(_main)

@@ -14,6 +14,7 @@ const Table := preload("res://tests/helpers/tank_table.gd")
 const EngineOutput := preload("res://tests/helpers/engine_output.gd")
 
 const MM := 0.001
+const MainScene := preload("res://tests/helpers/main_scene.gd")
 
 
 func _room(id: StringName = Table.MEDIUM) -> Node3D:
@@ -197,8 +198,7 @@ func test_ac10_nothing_is_below_the_floor_slab_and_only_the_slab_below_the_floor
 
 
 func test_main_scene_instances_the_room_corner() -> void:
-	var scene: PackedScene = load("res://scenes/main.tscn") as PackedScene
-	var main: Node = scene.instantiate()
+	var main: Node = MainScene.instantiate()
 	var corner: Node = main.get_node_or_null("RoomCorner")
 	assert_object(corner).is_not_null()
 	if corner != null:

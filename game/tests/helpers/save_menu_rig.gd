@@ -21,7 +21,7 @@ const Slots := preload("res://tests/helpers/save_slot_rig.gd")
 const SaveFixtures := preload("res://tests/helpers/save_fixtures.gd")
 const RenameCommand := preload("res://tests/helpers/commands/rename_command.gd")
 
-const MAIN_SCENE := "res://scenes/main.tscn"
+const MainScene := preload("res://tests/helpers/main_scene.gd")
 
 var suite: GdUnitTestSuite = null
 var main: Node = null
@@ -42,8 +42,7 @@ func open(test_suite: GdUnitTestSuite, save_folder: String) -> bool:
 	folder = save_folder
 	_saved_window_size = suite.get_tree().root.size
 	suite.get_tree().root.size = Rig.WINDOW
-	main = (load(MAIN_SCENE) as PackedScene).instantiate()
-	main.set("save_folder", folder)
+	main = MainScene.instantiate(folder)
 	if str(main.get("save_folder")) != folder:
 		main.free()
 		main = null
