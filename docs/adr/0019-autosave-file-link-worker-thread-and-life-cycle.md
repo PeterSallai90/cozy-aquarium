@@ -65,6 +65,8 @@ fish, no items in the scene, no rendering) was longer than 16 ms.
    the list renames `.tmp` files, so two users at once are unsafe. Every session call that needs
    them (save, copy, load, delete, list, unsaved, question, leave) first waits for the job and
    applies its outcome. Edits do not wait: the job has its own copy, and the next tick saves them.
+   One piece of the codec is also used outside saving: the main thread formats numbers with
+   `DecimalDouble`, so its cache is behind a mutex.
 6. **The timer is a Node with a step function.** `Autosaver` counts frame time, holds the only
    `INTERVAL_S` and exposes `step(delta_s)` (ADR 0008 rule 6). A due tick that cannot start
    (command, load, unanswered leftover) stays due.

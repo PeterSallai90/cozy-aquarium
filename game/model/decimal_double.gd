@@ -45,6 +45,9 @@ const _MAX_FAST_EXPONENT: int = 22
 const _LARGEST_DOUBLE: float = 1.7976931348623157e308
 
 static var _pow5_cache: Dictionary = {}
+## The cache is shared by every thread: the autosave encodes on a worker while the main thread
+## may format a number (ADR 0019 rule 5).
+static var _pow5_mutex: Mutex = Mutex.new()
 
 
 ## Converts a decimal token to the nearest double. The token must match the JSON number grammar
@@ -317,16 +320,18 @@ static func _big_cmp(a: PackedInt64Array, b: PackedInt64Array) -> int:
 
 ## 5^n, cached.
 static func _pow5(n: int) -> PackedInt64Array:
-	if _pow5_cache.has(n):
-		return _pow5_cache[n]
-	var result: PackedInt64Array = PackedInt64Array([1])
-	var left: int = n
-	while left >= 13:
-		result = _big_mul_small(result, 1220703125)
-		left -= 13
-	var factor: int = 1
-	for i: int in left:
-		factor *= 5
-	result = _big_mul_small(result, factor)
-	_pow5_cache[n] = result
+	_pow5_mutex.lock()
+	var result: PackedInt64Array = _pow5_cache.get(n, PackedInt64Array())
+	if result.is_empty():
+		result = PackedInt64Array([1])
+		var left: int = n
+		while left >= 13:
+			result = _big_mul_small(result, 1220703125)
+			left -= 13
+		var factor: int = 1
+		for i: int in left:
+			factor *= 5
+		result = _big_mul_small(result, factor)
+		_pow5_cache[n] = result
+	_pow5_mutex.unlock()
 	return result
