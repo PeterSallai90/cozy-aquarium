@@ -43,10 +43,11 @@ fish, no items in the scene, no rendering) was longer than 16 ms.
    between the two writes can therefore cost an extra slot but never overwrite the wrong one.
    Delete order: `.tmp` files, link, `.json` last (ADR 0018 rule 3).
 3. **Life cycle.** The session knows what the file holds:
-   - `NONE`: nothing the game must protect or delete (no file, or a damaged or newer one);
+   - `NONE`: the session knows of nothing to protect or delete (no file, a damaged, newer or
+     unreadable one);
    - `HOLDS_OPEN`: work of the open aquarium;
-   - `LEFTOVER`: a file that loads, left from an earlier run, and the player has not answered yet.
-     Nothing writes over it;
+   - `LEFTOVER`: a file that loads and that this session neither wrote nor opened, and the player
+     has not answered yet. Nothing writes over it;
    - `GIVEN_UP`: to be deleted, but the delete failed. It may be overwritten, and the delete is
      tried again at the next tick or on leaving.
 
@@ -54,12 +55,36 @@ fish, no items in the scene, no rendering) was longer than 16 ms.
    gives the leftover up, and when a tick or leaving finds the aquarium saved again. Closing the
    window with unsaved work keeps it. A file of a newer game version is never deleted or written
    over by the game; only the player's Delete removes it.
+
+   **Unreadable is not gone.** A file that exists but cannot be read (a virus scanner or backup
+   tool holds it) proves nothing. `NOT_FOUND` counts as gone only when nothing exists at the path.
+   The game itself never writes over or deletes an unreadable autosave, whatever the state, and
+   being unreadable never ends `LEFTOVER`. There is no fifth state: the file is looked at again
+   whenever it matters.
+
+   **An unknown file is a leftover.** The game writes over an autosave that loads only in
+   `HOLDS_OPEN` or `GIVEN_UP`. In `NONE`, a lone `.tmp` that loads is renamed first, and an
+   `autosave.json` that loads turns the state into `LEFTOVER`. This is checked at session start,
+   by a tick with unsaved work and by `question_for_load()`.
+
+   | Moment | Unreadable file |
+   | --- | --- |
+   | Session start | State `NONE`, no question; found later as an unknown file |
+   | Tick, unsaved work | Nothing written, outcome `FAILED`, state unchanged |
+   | Tick or leaving, saved again | The delete fails: `GIVEN_UP`, tried again |
+   | Open the autosave | The load fails with its error, state stays `LEFTOVER` |
+   | Go on without it | The player's answer counts: the delete fails, `GIVEN_UP`, player told |
+   | The player's Delete | Error shown, state unchanged; gone if the system does delete it |
+   | Leaving with a leftover or in `NONE` | File untouched |
+
 4. **The whole tick runs on `WorkerThreadPool`.** The main thread copies the model
    (`AquariumModel.reset_from` into a fresh one) and starts an `AutosaveJob`. The job judges
-   unsaved, checks for a newer file, writes or deletes, and leaves one outcome. The main thread
-   polls and never waits for it in a frame. Off the main thread the job may use the snapshot,
-   `SaveCodec`, `SaveStore`, `SaveSlots` and file access. It may not touch the live model, the
-   history, Nodes, the EventBus, `tr()` or resources.
+   unsaved, checks the file, writes or deletes, and leaves one outcome. With unsaved work it reports
+   `FAILED` when it may not write because of a leftover or an unreadable file, so the player is
+   told at every interval (`save.status.autosave_failed`). With a leftover and a saved aquarium it
+   does nothing. The main thread polls and never waits for it in a frame. Off the main thread the
+   job may use the snapshot, `SaveCodec`, `SaveStore`, `SaveSlots` and file access. It may not touch
+   the live model, the history, Nodes, the EventBus, `tr()` or resources.
 5. **One user at a time.** While a job runs it alone uses the codec, the store, the slots and the
    save folder. The codec has shared state (`SaveCodec._failure`, `DecimalDouble._pow5_cache`) and
    the list renames `.tmp` files, so two users at once are unsafe. Every session call that needs
@@ -69,12 +94,17 @@ fish, no items in the scene, no rendering) was longer than 16 ms.
    `DecimalDouble`, so its cache is behind a mutex.
 6. **The timer is a Node with a step function.** `Autosaver` counts frame time, holds the only
    `INTERVAL_S` and exposes `step(delta_s)` (ADR 0008 rule 6). A due tick that cannot start
-   (command, load, unanswered leftover) stays due.
+   (command, load) stays due. An unanswered leftover does not hold a tick back: the tick runs,
+   writes nothing and says so (rule 4).
 7. **The recovery question belongs to opening an aquarium.** `question_for_load()` answers
-   `RECOVER` for any aquarium other than the autosave while there is a leftover. Asking at game
-   start is one switch in `main.gd` (`recovery_at_start`) that #223 removes. The start version has
-   no Cancel, and Esc is swallowed without effect: an exception to "one Esc is one step" (ADR 0008
-   rule 19).
+   `RECOVER` for any aquarium other than the autosave while there is a leftover, also one found
+   later in the run; a tick never opens a question. "Open the autosave" in that question asks the
+   load question next when the open aquarium is unsaved. The usual load text ("your changes") is
+   right for the autosave only in `HOLDS_OPEN`; otherwise an aquarium without an own slot that
+   loads gets the "no save" text. Asking at game start is one switch in `main.gd`
+   (`recovery_at_start`) that #223 removes. The start version has no Cancel; when Open fails because
+   the file is unreadable, the question stays open with the error. Esc is swallowed without effect:
+   an exception to "one Esc is one step" (ADR 0008 rule 19).
 
 ## Alternatives considered
 
@@ -86,8 +116,17 @@ fish, no items in the scene, no rendering) was longer than 16 ms.
 - **The link inside the save JSON.** Needs a format version and is excluded by #215 B4.
 - **Cancel the running job instead of waiting.** Saves at most about 80 ms, only when the player
   saves, loads or opens the list in that moment, and adds a half-done state.
+- **A fifth state for an unreadable file.** It would have to be left again at every one of the
+  moments above; looking again gives the same result.
+- **Hold ticks back while a leftover is unanswered.** The player would work on without an autosave
+  and without being told.
 
 ## Consequences
+
+- A leftover found only during play stops the autosave until the player answers, deletes it or
+  opens it. The player is told at every interval and can save by hand.
+- Checked in Godot 4.7.2 on Windows with an exclusive lock: `FileAccess.file_exists` stays true,
+  reading gives `NOT_FOUND`, and both the safe write and the delete fail and leave the file intact.
 
 - A player action that needs the save folder during a running autosave waits for it, about 60 to
   80 ms for a full tank. Save alone already costs 40 to 50 ms, as before.
