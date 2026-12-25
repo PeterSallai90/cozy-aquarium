@@ -1,7 +1,7 @@
 # ADR 0018: Save slot files, the own slot and the unsaved state
 
 - Status: Accepted (pull request for #214; gated by `needs:owner`)
-- Date: 2026-12-23
+- Date: 2026-12-23; Amendment 1 (#215): 2026-12-25
 - Decision log reference: none (no row in the decisions table changes); implements the manual saves
   of D17
 - Issue: #214 (save slots). Used by #215 (autosave), #223 (main menu), #227 (thumbnails) and #229
@@ -61,3 +61,35 @@ removed.
 - The first list of a session costs about 30 ms for each full tank. If that is felt, reading moves
   to a worker thread; the file rules stay.
 - #227 adds its picture to "every file of the slot" (rule 3).
+
+## Amendment 1 (#215, autosave)
+
+- Status: Accepted (pull request for #215; gated by `needs:owner`). Rules 1 to 5, 7 and 8 stay in
+  force; rule 6 is replaced by rule 9.
+- Date: 2026-12-25
+
+### Decision
+
+9. **Unsaved is judged by content and by the own slot file.** The aquarium is unsaved when any of
+   these holds:
+   - there is no baseline: the own slot was deleted, or the aquarium was opened from the autosave
+     (#215 B14), until the next successful save;
+   - it has an own slot whose file is gone or no longer loads (#215 B16);
+   - the hash of its save text, encoded with a fixed `modified` stamp, differs from the baseline
+     taken at the last start, save or load. Fish positions (#229) stay out of this text.
+
+   The file is checked cheaply first: the session remembers the SHA-256 of the own file's bytes
+   from the last save or load. Equal bytes still load, so nothing is decoded. Only other bytes are
+   decoded in full; when they load, the aquarium keeps its state (a file replaced from outside by
+   another one that loads is not detected).
+10. **The session is the only door to the save folder.** The menu lists slots through
+    `AquariumSession.list_slots()`, not through `SaveSlots`, because the session must first end a
+    running autosave (ADR 0019 rule 5).
+
+### Consequences
+
+- The question costs one encode and one file hash, about 20 ms for a full tank, and about 20 to
+  30 ms more when the own file was changed from outside. It is still asked only at a decision; the
+  autosave tick asks it on the worker thread.
+- Size and modified time alone were rejected as the cheap check: a damaged file can keep both
+  (whole-second times), and the hash costs only about 0.5 ms.
