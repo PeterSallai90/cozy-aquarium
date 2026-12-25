@@ -227,3 +227,92 @@ func test_b06_closing_the_window_after_undo_deletes_the_stale_autosave() -> void
 	_m.s.history.undo()
 	await _close_window()
 	assert_array(_m.files()).is_empty()
+
+
+# --- code review round 1: the start question when something fails (M1) --------------------------
+
+
+func _press_start(key: String) -> bool:
+	var button: Button = _button(key)
+	if button == null:
+		return false
+	await _m.click_on(button)
+	return true
+
+
+func _bytes() -> PackedByteArray:
+	return SaveFixtures.read_bytes(_dir.path_join(AUTOSAVE))
+
+
+func test_m1_open_while_unreadable_keeps_the_start_question_so_it_can_be_tried_again() -> void:
+	if not await _leftover():
+		return
+	var bytes: PackedByteArray = _bytes()
+	Rig.lock(_dir, AUTOSAVE)
+	if not await _press_start("save.recover.open"):
+		return
+	assert_bool(_m.shows("save.error.not_found")).is_true()
+	_assert_start_question()
+	assert_bool(WorldInput.is_blocked(get_tree())).is_true()
+	await _m.esc()
+	_assert_start_question()
+	Rig.unlock(_dir, AUTOSAVE)
+	assert_bool(_bytes() == bytes).is_true()
+	if not _m.dialog_open() or not await _press_start("save.recover.open"):
+		return
+	assert_str(_name()).is_equal("Recovered")
+	assert_bool(_m.menu_open()).is_false()
+
+
+func test_m1_the_next_tick_does_not_write_over_a_leftover_that_failed_to_open() -> void:
+	if not await _leftover():
+		return
+	var bytes: PackedByteArray = _bytes()
+	Rig.lock(_dir, AUTOSAVE)
+	if not await _press_start("save.recover.open"):
+		return
+	Rig.unlock(_dir, AUTOSAVE)
+	await _m.rename("Mine")
+	await _m.autosave_now()
+	assert_bool(_bytes() == bytes).is_true()
+	var session: RefCounted = _m.session()
+	assert_bool(session.call("has_leftover")).is_true()
+
+
+func test_m1_go_on_while_unreadable_says_so_and_keeps_the_file_intact() -> void:
+	Slots.write_slot(_dir, "one.json", "one")
+	Slots.write_slot(_dir, AUTOSAVE, "Recovered")
+	Rig.write_link(_dir, "one.json")
+	if not await _start_game():
+		return
+	var files: Dictionary = Slots.snapshot(_dir)
+	Rig.lock(_dir, AUTOSAVE)
+	if not await _press_start("save.recover.discard"):
+		return
+	assert_bool(_m.dialog_open()).is_false()
+	assert_bool(_m.notice_shows("save.error.delete_failed")).is_true()
+	Rig.unlock(_dir, AUTOSAVE)
+	assert_dict(Slots.snapshot(_dir)).is_equal(files)
+	await _m.autosave_now()
+	assert_array(_m.files()).is_equal(["one.json"])
+
+
+func test_b11_open_of_a_damaged_file_at_start_says_so() -> void:
+	if not await _leftover():
+		return
+	Slots.write_damaged(_dir, AUTOSAVE)
+	if not await _press_start("save.recover.open"):
+		return
+	assert_bool(_m.dialog_open()).is_false()
+	assert_bool(_m.notice_shows("save.error.damaged")).is_true()
+
+
+func test_b11_a_delete_that_fails_at_start_says_so() -> void:
+	if not await _leftover():
+		return
+	_m.fail_remove = true
+	if not await _press_start("save.recover.discard"):
+		return
+	assert_bool(_m.dialog_open()).is_false()
+	assert_bool(_m.notice_shows("save.error.delete_failed")).is_true()
+	assert_array(_m.files()).contains([AUTOSAVE])

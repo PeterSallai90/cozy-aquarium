@@ -471,3 +471,23 @@ func test_b16_the_fingerprint_is_the_hash_of_the_files_bytes() -> void:
 		FileAccess.get_sha256(_path("one.json"))
 	)
 	assert_str(slots.call("fingerprint", "none.json")).is_equal("")
+
+
+func test_m1_unreadable_is_something_at_the_path_that_cannot_be_read() -> void:
+	var slots: RefCounted = _autosave_slots()
+	if slots == null:
+		return
+	var there: bool = slots.has_method("is_unreadable")
+	assert_bool(there).override_failure_message("SaveSlots.is_unreadable() is missing").is_true()
+	if not there:
+		return
+	assert_bool(slots.call("is_unreadable", "autosave.json")).is_false()
+	_write_autosave_and_link()
+	assert_bool(slots.call("is_unreadable", "autosave.json")).is_false()
+	DirAccess.remove_absolute(_path("autosave.json"))
+	DirAccess.make_dir_absolute(_path("autosave.json"))
+	assert_bool(slots.call("is_unreadable", "autosave.json")).is_true()
+	Slots.write_damaged(_dir, "damaged.json")
+	Slots.write_newer(_dir, "newer.json")
+	assert_bool(slots.call("is_unreadable", "damaged.json")).is_false()
+	assert_bool(slots.call("is_unreadable", "newer.json")).is_false()

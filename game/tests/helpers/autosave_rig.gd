@@ -38,6 +38,8 @@ var stamp: String = Slots.STAMP
 var refuse_remove: bool = false
 ## The file names of every removal, in order.
 var removed: Array[String] = []
+## The autosave's aquarium name at each removal of the link file.
+var held_at_link_removal: Array[String] = []
 ## The names of the outcomes the session has reported.
 var outcomes: Array[String] = []
 ## What probe() saw, one entry per call: [start_autosave() accepted, the autosave file exists].
@@ -223,6 +225,20 @@ func unblock_write(file_name: String) -> void:
 	SaveFixtures.remove_dir(path(file_name + ".tmp"))
 
 
+## Makes a file unreadable as the plan addition after review round 1 says: the file is moved
+## away and a folder takes its name, so reading gives NOT_FOUND and writing over it fails.
+static func lock(save_folder: String, file_name: String) -> void:
+	var file_path: String = save_folder.path_join(file_name)
+	DirAccess.rename_absolute(file_path, file_path + ".held")
+	DirAccess.make_dir_absolute(file_path)
+
+
+static func unlock(save_folder: String, file_name: String) -> void:
+	var file_path: String = save_folder.path_join(file_name)
+	DirAccess.remove_absolute(file_path)
+	DirAccess.rename_absolute(file_path + ".held", file_path)
+
+
 ## The link file as ADR 0019 writes it, made by hand: it names `slot` and carries the hash of the
 ## autosave as it is now, or `hash_text`.
 static func write_link(save_folder: String, slot: String, hash_text: String = "") -> void:
@@ -252,6 +268,8 @@ func _now() -> String:
 
 func _remove(file_path: String) -> Error:
 	removed.append(file_path.get_file())
+	if file_path.get_file() == LINK:
+		held_at_link_removal.append(stored_name(AUTOSAVE) if exists(AUTOSAVE) else "<no file>")
 	return ERR_CANT_CREATE if refuse_remove else DirAccess.remove_absolute(file_path)
 
 

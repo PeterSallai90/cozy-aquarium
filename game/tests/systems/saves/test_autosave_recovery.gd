@@ -206,9 +206,10 @@ func test_b11_nothing_writes_over_or_deletes_the_leftover_before_an_answer() -> 
 		return
 	var bytes: PackedByteArray = rig.bytes(AUTOSAVE)
 	rig.rename("Mine")
-	assert_str(rig.tick()).is_equal("NOT_STARTED")
+	# ADR 0019 rules 4 and 6: the tick runs, writes nothing and says so.
+	assert_str(rig.tick()).is_equal("FAILED")
 	assert_int(rig.save().kind).is_equal(SaveResult.Kind.OK)
-	assert_str(rig.tick()).is_equal("NOT_STARTED")
+	assert_str(rig.tick()).is_equal("NOTHING")
 	rig.leave()
 	rig.leave(true)
 	assert_bool(rig.bytes(AUTOSAVE) == bytes).is_true()
@@ -505,3 +506,55 @@ func test_b16_an_own_file_replaced_by_one_that_loads_is_not_detected() -> void:
 	assert_bool(rig.unsaved()).is_false()
 	assert_str(rig.asks("other.json")).is_equal("NONE")
 	assert_str(rig.tick()).is_equal("NOTHING")
+
+
+# --- the body for the autosave row (code review round 1, m1) ------------------------------------
+
+
+func test_m1_with_a_leftover_and_no_own_slot_loading_the_autosave_loses_the_aquarium() -> void:
+	var rig: Rig = _leftover_and_other()
+	if rig == null:
+		return
+	rig.rename("Never saved")
+	assert_str(rig.asks(AUTOSAVE)).is_equal("LOAD")
+	assert_bool(rig.loses(AUTOSAVE)).is_true()
+
+
+func test_m1_with_a_leftover_and_an_own_slot_loading_the_autosave_loses_only_changes() -> void:
+	var rig: Rig = _leftover_and_other()
+	if rig == null:
+		return
+	rig.save()
+	rig.rename("Changed")
+	assert_bool(rig.leftover()).is_true()
+	assert_bool(rig.loses(AUTOSAVE)).is_false()
+	DirAccess.remove_absolute(rig.path(rig.own()))
+	assert_bool(rig.loses(AUTOSAVE)).is_true()
+
+
+func _assert_failed_open_ends_the_leftover(kind: SaveResult.Kind) -> void:
+	var rig: Rig = _leftover_and_other()
+	if rig == null:
+		return
+	match kind:
+		SaveResult.Kind.DAMAGED:
+			Slots.write_damaged(_dir, AUTOSAVE)
+		SaveResult.Kind.NEWER_VERSION:
+			Slots.write_newer(_dir, AUTOSAVE)
+		SaveResult.Kind.NOT_FOUND:
+			DirAccess.remove_absolute(rig.path(AUTOSAVE))
+	assert_int(rig.load_slot(AUTOSAVE).kind).is_equal(kind)
+	assert_bool(rig.leftover()).is_false()
+	assert_str(rig.asks("other.json")).is_equal("NONE")
+
+
+func test_b11_opening_a_leftover_that_became_damaged_ends_the_question() -> void:
+	_assert_failed_open_ends_the_leftover(SaveResult.Kind.DAMAGED)
+
+
+func test_b11_opening_a_leftover_that_became_newer_ends_the_question() -> void:
+	_assert_failed_open_ends_the_leftover(SaveResult.Kind.NEWER_VERSION)
+
+
+func test_b11_opening_a_leftover_that_is_gone_ends_the_question() -> void:
+	_assert_failed_open_ends_the_leftover(SaveResult.Kind.NOT_FOUND)

@@ -21,9 +21,53 @@ const NAMES_MAIN_ONLY: Array[String] = [
 	"res://tests/ui/test_version_label.gd",
 ]
 
+## Use the helper's path constant, only in lines that do not make the scene.
+const NAMES_SCENE_CONSTANT: Array[String] = [
+	"res://tests/systems/camera/test_build_camera_routing.gd",
+	"res://tests/systems/camera/test_build_camera_routing_zoom_pan.gd",
+	"res://tests/test_project_antialiasing.gd",
+]
 
+
+## The path and the names that stand for it: a constant called SCENE of any preload, and
+## MAIN_SCENE.
 func _main_needle() -> Array[RegEx]:
-	return SourceScan.compile(PackedStringArray(["scenes/main\\." + "tscn"]))
+	return SourceScan.compile(
+		PackedStringArray(["scenes/main\\." + "tscn", "\\." + "SCENE\\b", "\\bMAIN_" + "SCENE\\b"])
+	)
+
+
+## The lines an allowed file may name the constant in: an existence check, a failure message and
+## a load that is only asserted.
+func _harmless_use() -> Array[RegEx]:
+	return (
+		SourceScan
+		. compile(
+			PackedStringArray(
+				[
+					"ResourceLoader\\.exists\\(",
+					"% MainScene",
+					"as PackedScene\\)\\.is_not_null\\(\\)",
+				]
+			)
+		)
+	)
+
+
+## Whether this code could put main into the tree without the helper.
+func _offends(path: String, code: String) -> bool:
+	if path == MAIN_HELPER:
+		return false
+	if NAMES_MAIN_ONLY.has(path):
+		return not SourceScan.find_matches(code, _adds_main()).is_empty()
+	for line: String in code.split("\n"):
+		if SourceScan.find_matches(line, _main_needle()).is_empty():
+			continue
+		if not NAMES_SCENE_CONSTANT.has(path):
+			return true
+		if SourceScan.find_matches(line, _harmless_use()).is_empty():
+			return true
+	return false
 
 
 func _adds_main() -> Array[RegEx]:
@@ -51,17 +95,26 @@ func test_214_the_scan_flags_the_folder_and_not_the_test_folder() -> void:
 func test_215_only_the_shared_helper_makes_the_main_scene() -> void:
 	var offences: PackedStringArray = PackedStringArray()
 	for path: String in SourceScan.list_scripts("res://tests/", PackedStringArray()):
-		if path == MAIN_HELPER:
-			continue
-		var code: String = SourceScan.strip_comments(SourceScan.read(path))
-		if SourceScan.find_matches(code, _main_needle()).is_empty():
-			continue
-		if (
-			not NAMES_MAIN_ONLY.has(path)
-			or not SourceScan.find_matches(code, _adds_main()).is_empty()
-		):
+		if _offends(path, SourceScan.strip_comments(SourceScan.read(path))):
 			offences.append(path)
 	assert_array(offences).is_empty()
+
+
+## The planted case of code review round 1: the scene is loaded by the helper's constant,
+## instantiated and added, so it would use the player's saves.
+func test_215_the_scan_flags_main_made_by_the_helpers_constant() -> void:
+	var planted: Array[String] = [
+		"var game: Node = load(MainScene." + "SCENE).instantiate()\nadd_child(game)\n",
+		"var scene: PackedScene = load(MainScene." + "SCENE) as PackedScene\n",
+		"add_child((load(Alias." + "SCENE) as PackedScene).instantiate())\n",
+		"add_child(load(Edit.MAIN_" + "SCENE).instantiate())\n",
+		'add_child(load("res://scenes/main.' + 'tscn").instantiate())\n',
+	]
+	var paths: Array[String] = ["res://tests/test_planted.gd"]
+	paths.append_array(NAMES_SCENE_CONSTANT)
+	for code: String in planted:
+		for path: String in paths:
+			assert_bool(_offends(path, code)).override_failure_message(path + ": " + code).is_true()
 
 
 func test_215_the_shared_helper_sets_the_save_folder_before_the_tree() -> void:

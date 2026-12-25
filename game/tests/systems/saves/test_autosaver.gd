@@ -128,15 +128,17 @@ func test_b05_an_interval_that_ends_in_a_load_runs_as_soon_as_it_has_ended() -> 
 	assert_str(_r.stored_name(AUTOSAVE)).is_equal("Changed")
 
 
-func test_b11_a_due_tick_waits_for_the_answer_about_the_leftover() -> void:
+func test_b11_a_tick_fails_without_writing_until_the_leftover_is_answered() -> void:
 	Slots.write_slot(_dir, AUTOSAVE, "Recovered")
 	if not _start():
 		return
 	_r.rename("Mine")
-	assert_bool(_r.advance(INTERVAL)).is_false()
+	assert_bool(_r.advance(INTERVAL)).is_true()
+	assert_int(_r.failed_count).is_equal(1)
 	assert_str(_r.stored_name(AUTOSAVE)).is_equal("Recovered")
 	_r.discard_leftover()
-	assert_bool(_r.advance(0.0)).is_true()
+	_r.advance(INTERVAL)
+	assert_int(_r.failed_count).is_equal(1)
 	assert_str(_r.stored_name(AUTOSAVE)).is_equal("Mine")
 
 
@@ -185,3 +187,45 @@ func test_b10_the_note_does_not_come_again_in_the_same_run() -> void:
 	_r.rename("More")
 	_r.advance(INTERVAL)
 	assert_int(_r.blocked_count).is_equal(1)
+
+
+## The tick falls due before the new aquarium opens: opening it must not clear it.
+func test_b05_a_tick_due_before_the_aquarium_opens_stays_due() -> void:
+	if not _start():
+		return
+	Slots.write_slot(_dir, "other.json", "Other")
+	_r.model.model_reset.connect(_step_inside_a_signal)
+	_r.load_slot("other.json")
+	_r.model.model_reset.disconnect(_step_inside_a_signal)
+	assert_array(_r.probed).is_equal([[false]])
+	_r.rename("Changed")
+	assert_bool(_r.advance(0.0)).is_true()
+	assert_str(_r.stored_name(AUTOSAVE)).is_equal("Changed")
+
+
+func test_m1_an_unanswered_leftover_is_told_at_every_interval_while_unsaved() -> void:
+	Slots.write_slot(_dir, AUTOSAVE, "Recovered")
+	if not _start():
+		return
+	_r.advance(INTERVAL)
+	_r.advance(INTERVAL)
+	assert_int(_r.failed_count).is_equal(0)
+	_r.rename("Mine")
+	for count: int in [1, 2, 3]:
+		_r.advance(INTERVAL)
+		assert_int(_r.failed_count).is_equal(count)
+	assert_str(_r.stored_name(AUTOSAVE)).is_equal("Recovered")
+	assert_bool(_r.leftover()).is_true()
+
+
+func test_m1_an_unreadable_autosave_is_told_at_every_interval() -> void:
+	Slots.write_slot(_dir, AUTOSAVE, "Recovered")
+	Rig.lock(_dir, AUTOSAVE)
+	if not _start():
+		return
+	_r.rename("Mine")
+	for count: int in [1, 2, 3]:
+		_r.advance(INTERVAL)
+		assert_int(_r.failed_count).is_equal(count)
+	Rig.unlock(_dir, AUTOSAVE)
+	assert_str(_r.stored_name(AUTOSAVE)).is_equal("Recovered")

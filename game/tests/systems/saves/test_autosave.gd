@@ -496,3 +496,91 @@ func test_b06_leaving_during_the_write_waits_and_keeps_the_unsaved_work() -> voi
 	_r.leave()
 	assert_bool(_r.is_autosaving()).is_false()
 	assert_str(_r.stored_name(AUTOSAVE)).is_equal("Mine")
+
+
+## Every method that uses the codec or the folder ends the running tick first (ADR 0019 rule 5).
+func _assert_waited() -> void:
+	assert_bool(_r.is_autosaving()).is_false()
+	assert_array(_r.outcomes).is_equal(["WRITTEN"])
+	_r.outcomes.clear()
+	_r.finish()
+
+
+## An aquarium with its own slot, changed, with a tick running.
+func _running_over_an_own_slot() -> bool:
+	if not _r.start(_dir):
+		return false
+	_other_slot()
+	_r.rename("Saved")
+	_r.save()
+	_r.rename("Work")
+	_r.outcomes.clear()
+	return _r.start_autosave()
+
+
+func test_b06_save_over_the_own_slot_waits_for_the_tick() -> void:
+	if not _running_over_an_own_slot():
+		return
+	var own: String = _r.own()
+	assert_int(_r.save().kind).is_equal(SaveResult.Kind.OK)
+	_assert_waited()
+	_assert_no_autosave()
+	assert_str(_r.stored_name(own)).is_equal("Work")
+
+
+func test_b05_delete_waits_for_the_tick() -> void:
+	if not _running_over_an_own_slot():
+		return
+	assert_int(_r.delete_slot("other.json")).is_equal(OK)
+	_assert_waited()
+
+
+func test_b05_the_unsaved_question_waits_for_the_tick() -> void:
+	if not _running_over_an_own_slot():
+		return
+	assert_bool(_r.unsaved()).is_true()
+	_assert_waited()
+
+
+func test_b05_the_load_question_waits_for_the_tick() -> void:
+	if not _running_over_an_own_slot():
+		return
+	assert_str(_r.asks("other.json")).is_equal("LOAD")
+	_assert_waited()
+
+
+func test_b05_the_body_question_waits_for_the_tick() -> void:
+	if not _running_over_an_own_slot():
+		return
+	assert_bool(_r.loses("other.json")).is_false()
+	_assert_waited()
+
+
+# --- the autosave is written before the link (ADR 0019 rule 2) ----------------------------------
+
+
+func test_b04_the_link_is_touched_only_after_the_autosave_is_written() -> void:
+	if not _r.start(_dir):
+		return
+	# A link left behind, which an autosave of an aquarium without a slot removes.
+	Rig.write_link(_dir, "slot_00000001.json", "0".repeat(64))
+	_r.rename("New work")
+	assert_str(_r.tick()).is_equal("WRITTEN")
+	assert_array(_r.held_at_link_removal).is_equal(["New work"])
+
+
+## The delete after a save failed, so the old autosave is still there and the aquarium now has a
+## slot. A write that fails must not link that old autosave to the slot.
+func test_b04_a_failed_write_does_not_link_the_old_autosave_to_the_new_slot() -> void:
+	if not _r.start(_dir):
+		return
+	_r.rename("Old")
+	_r.tick()
+	_r.refuse_remove = true
+	assert_int(_r.save_copy().kind).is_equal(SaveResult.Kind.OK)
+	_r.refuse_remove = false
+	_r.rename("New")
+	_r.block_write(AUTOSAVE)
+	assert_str(_r.tick()).is_equal("FAILED")
+	assert_str(_r.stored_name(AUTOSAVE)).is_equal("Old")
+	assert_bool(_r.exists(LINK)).is_false()

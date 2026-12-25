@@ -462,3 +462,157 @@ func test_b10_loading_beside_a_newer_autosave_asks_no_recovery_question() -> voi
 	await _m.press_load("Other")
 	assert_bool(_m.dialog_open()).is_false()
 	assert_str(_name()).is_equal("Other")
+
+
+# --- code review round 1: Open the autosave from the list with unsaved work (M2, m1) -------------
+
+
+## Leftover, an unsaved aquarium, Load "Other", then "Open the autosave".
+func _open_from_question_while_unsaved(with_own_slot: bool) -> bool:
+	if not await _open_with_leftover():
+		return false
+	if with_own_slot:
+		await _m.open_menu()
+		await _m.choose("menu.game.save")
+		await _m.choose("menu.game.resume")
+	await _m.rename("Changed")
+	await _m.open_list()
+	await _m.press_load("Other")
+	_assert_recovery_question()
+	await _m.answer("save.recover.open")
+	return true
+
+
+func test_m2_open_the_autosave_asks_the_load_question_without_an_own_slot() -> void:
+	if not await _open_from_question_while_unsaved(false):
+		return
+	_assert_load_question("save.load.body_no_slot")
+	assert_str(_name()).is_equal("Changed")
+
+
+func test_m2_open_the_autosave_asks_the_load_question_with_an_own_slot() -> void:
+	if not await _open_from_question_while_unsaved(true):
+		return
+	_assert_load_question("save.load.body")
+	assert_str(_name()).is_equal("Changed")
+
+
+func _assert_refusing_the_load_changes_nothing(use_esc: bool) -> void:
+	if not await _open_from_question_while_unsaved(false):
+		return
+	_assert_load_question("save.load.body_no_slot")
+	if not _m.dialog_open():
+		return
+	var files: Dictionary = Slots.snapshot(_dir)
+	if use_esc:
+		await _m.esc()
+	else:
+		await _m.answer("save.load.cancel")
+	assert_bool(_m.dialog_open()).is_false()
+	assert_bool(_m.list_open()).is_true()
+	assert_str(_name()).is_equal("Changed")
+	assert_int(_m.s.history.get_undo_count()).is_equal(1)
+	assert_dict(Slots.snapshot(_dir)).is_equal(files)
+	await _m.press_load("Other")
+	_assert_recovery_question()
+
+
+func test_m2_cancel_of_that_load_question_changes_nothing() -> void:
+	await _assert_refusing_the_load_changes_nothing(false)
+
+
+func test_m2_esc_of_that_load_question_changes_nothing() -> void:
+	await _assert_refusing_the_load_changes_nothing(true)
+
+
+func test_m2_load_at_that_question_opens_the_autosave_and_keeps_the_file() -> void:
+	if not await _open_from_question_while_unsaved(false):
+		return
+	_assert_load_question("save.load.body_no_slot")
+	if not _m.dialog_open():
+		return
+	await _m.answer("save.load.confirm")
+	assert_str(_name()).is_equal("Recovered")
+	assert_array(_m.files()).contains([AUTOSAVE])
+
+
+func test_m2_a_saved_aquarium_gets_no_extra_question() -> void:
+	if not await _open_with_leftover():
+		return
+	await _m.open_menu()
+	await _m.choose("menu.game.save")
+	await _m.choose("menu.game.load")
+	await _m.press_load("Other")
+	await _m.answer("save.recover.open")
+	assert_bool(_m.dialog_open()).is_false()
+	assert_str(_name()).is_equal("Recovered")
+
+
+func test_m1_the_autosave_row_says_the_aquarium_is_lost_when_it_has_no_slot() -> void:
+	if not await _open_with_leftover():
+		return
+	await _m.rename("Never saved")
+	await _m.open_list()
+	await _m.press_load(_mark())
+	_assert_load_question("save.load.body_no_slot")
+
+
+func test_m1_the_autosave_row_says_changes_are_lost_when_it_has_a_slot() -> void:
+	if not await _open_with_leftover():
+		return
+	await _m.open_menu()
+	await _m.choose("menu.game.save")
+	await _m.choose("menu.game.resume")
+	await _m.rename("Changed")
+	await _m.open_list()
+	await _m.press_load(_mark())
+	_assert_load_question("save.load.body")
+
+
+# --- code review round 1: an unreadable autosave (M1) -------------------------------------------
+
+
+func _leftover_is_there() -> bool:
+	var session: RefCounted = _m.session()
+	return session.call("has_leftover")
+
+
+func test_m1_open_from_the_question_while_unreadable_keeps_the_leftover() -> void:
+	if not await _ask_recovery():
+		return
+	var bytes: PackedByteArray = _bytes(AUTOSAVE)
+	Rig.lock(_dir, AUTOSAVE)
+	await _m.answer("save.recover.open")
+	assert_bool(_m.notice_shows("save.error.not_found")).is_true()
+	assert_bool(_leftover_is_there()).is_true()
+	Rig.unlock(_dir, AUTOSAVE)
+	assert_bool(_bytes(AUTOSAVE) == bytes).is_true()
+	await _m.press_load("Other")
+	_assert_recovery_question()
+	if _m.dialog_open():
+		await _m.answer("save.recover.open")
+		assert_str(_name()).is_equal("Recovered")
+
+
+func test_m1_the_autosave_row_while_unreadable_keeps_the_leftover() -> void:
+	if not await _open_with_leftover():
+		return
+	await _m.open_list()
+	Rig.lock(_dir, AUTOSAVE)
+	await _m.press_load(_mark())
+	assert_bool(_m.notice_shows("save.error.not_found")).is_true()
+	assert_bool(_leftover_is_there()).is_true()
+	Rig.unlock(_dir, AUTOSAVE)
+	await _m.press_load("Other")
+	_assert_recovery_question()
+
+
+func test_m1_go_on_from_the_list_while_unreadable_keeps_the_file_intact() -> void:
+	if not await _ask_recovery():
+		return
+	var bytes: PackedByteArray = _bytes(AUTOSAVE)
+	Rig.lock(_dir, AUTOSAVE)
+	await _m.answer("save.recover.discard")
+	assert_str(_name()).is_equal("Other")
+	Rig.unlock(_dir, AUTOSAVE)
+	assert_bool(_bytes(AUTOSAVE) == bytes).is_true()
