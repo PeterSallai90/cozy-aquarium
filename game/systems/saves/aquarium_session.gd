@@ -39,9 +39,7 @@ func _init(
 	_slots = slots
 	_store = store
 	_baseline = _codec.content_hash(_model)
-	_slots.recover_autosave()
-	if _slots.kind_of(SaveSlots.AUTOSAVE_FILE) == SaveResult.Kind.OK:
-		_holds = AutosaveJob.Holds.LEFTOVER
+	_find_unknown_autosave()
 
 
 ## The file name of the slot the aquarium came from or was saved to; empty without one.
@@ -59,17 +57,18 @@ func is_unsaved() -> bool:
 ## An unanswered leftover comes first, for every slot but the autosave itself.
 func question_for_load(file_name: String) -> Question:
 	finish_autosave()
+	_find_unknown_autosave()
 	if has_leftover() and file_name != SaveSlots.AUTOSAVE_FILE:
 		return Question.RECOVER
 	return Question.LOAD if is_unsaved() else Question.NONE
 
 
 ## True when giving up the open aquarium for `file_name` (empty: for no slot) loses it as a whole,
-## because it has no own slot file that loads. False for the autosave and the own slot itself,
-## whose question keeps the usual text (#215 B13, #214 A17).
+## because it has no own slot file that loads. False for the own slot itself and for the autosave
+## that holds the open aquarium, whose question keeps the usual text (#215 B13, #214 A17).
 func loses_aquarium(file_name: String = "") -> bool:
 	finish_autosave()
-	if file_name == SaveSlots.AUTOSAVE_FILE:
+	if file_name == SaveSlots.AUTOSAVE_FILE and _holds == AutosaveJob.Holds.HOLDS_OPEN:
 		return false
 	if _own_slot.is_empty():
 		return true
@@ -111,11 +110,12 @@ func load_slot(file_name: String) -> SaveResult:
 		if not from_autosave and _holds != AutosaveJob.Holds.NONE:
 			_drop_autosave()
 	elif from_autosave and _holds == AutosaveJob.Holds.LEFTOVER:
-		# A file that turned out not to load leaves nothing to ask about.
+		# A file that turned out not to load leaves nothing to ask about; an unreadable one is
+		# still there and may load later.
 		var broken: Array[SaveResult.Kind] = [
 			SaveResult.Kind.DAMAGED, SaveResult.Kind.NEWER_VERSION
 		]
-		if broken.has(result.kind) or _slots.fingerprint(file_name).is_empty():
+		if broken.has(result.kind) or not _slots.has_entry(file_name):
 			_holds = AutosaveJob.Holds.NONE
 	_loading = was_loading
 	return result
@@ -147,6 +147,11 @@ func has_leftover() -> bool:
 	return _holds == AutosaveJob.Holds.LEFTOVER
 
 
+## A file the game gave up could not be deleted yet; it is tried again.
+func has_failed_delete() -> bool:
+	return _holds == AutosaveJob.Holds.GIVEN_UP
+
+
 ## "Go on without it". The leftover is given up even when the delete fails; it is tried again.
 func discard_leftover() -> Error:
 	finish_autosave()
@@ -165,10 +170,10 @@ func leave(give_up: bool = false) -> void:
 				_drop_autosave()
 
 
-## Starts one autosave tick. False, and nothing happens, while a command or a load runs, while a
-## leftover is unanswered or while a tick is already running.
+## Starts one autosave tick. False, and nothing happens, while a command or a load runs or while
+## a tick is already running. With a leftover the tick runs and writes nothing.
 func start_autosave() -> bool:
-	if _job != null or _loading or _history.is_busy() or has_leftover():
+	if _job != null or _loading or _history.is_busy():
 		return false
 	var copy: AquariumModel = AquariumModel.new()
 	copy.reset_from(_model)
@@ -227,6 +232,16 @@ func _open_recovered() -> void:
 	_own_slot = linked
 	if kind == SaveResult.Kind.OK:
 		_own_fingerprint = _slots.fingerprint(linked)
+
+
+## An autosave that loads and that this session neither wrote nor opened is a leftover: one from
+## an earlier run, or one that was unreadable or missing until now.
+func _find_unknown_autosave() -> void:
+	if _holds != AutosaveJob.Holds.NONE:
+		return
+	_slots.recover_autosave()
+	if _slots.kind_of(SaveSlots.AUTOSAVE_FILE) == SaveResult.Kind.OK:
+		_holds = AutosaveJob.Holds.LEFTOVER
 
 
 func _drop_autosave() -> Error:

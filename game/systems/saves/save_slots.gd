@@ -80,6 +80,18 @@ func kind_of(file_name: String) -> SaveResult.Kind:
 	return _store.read(path_of(file_name), _NO_DATE).kind
 
 
+## Whether a file or a folder is at the name, readable or not.
+func has_entry(file_name: String) -> bool:
+	var path: String = path_of(file_name)
+	return FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path)
+
+
+## Something is there but cannot be read, for example while another program holds the file. That
+## proves nothing about its content, so it never counts as gone (ADR 0019 rule 3).
+func is_unreadable(file_name: String) -> bool:
+	return has_entry(file_name) and kind_of(file_name) == SaveResult.Kind.NOT_FOUND
+
+
 ## SHA-256 of the file's bytes; empty for a missing file.
 func fingerprint(file_name: String) -> String:
 	var path: String = path_of(file_name)
@@ -133,7 +145,10 @@ func recover_autosave() -> void:
 
 
 ## The game's own delete of the autosave: a file of a newer version stays, and that is no error.
+## An unreadable one stays too, with its link, and that is an error: it is tried again later.
 func remove_autosave() -> Error:
+	if is_unreadable(AUTOSAVE_FILE):
+		return ERR_FILE_CANT_READ
 	if kind_of(AUTOSAVE_FILE) == SaveResult.Kind.NEWER_VERSION:
 		return OK
 	return delete(AUTOSAVE_FILE)

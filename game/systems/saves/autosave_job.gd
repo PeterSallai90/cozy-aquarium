@@ -104,13 +104,31 @@ static func is_unsaved(
 ## Worker thread.
 func _work() -> void:
 	if not is_unsaved(_model, _codec, _slots, _own_slot, _own_fingerprint, _baseline):
-		if _holds != Holds.NONE:
+		# A leftover is not the open aquarium's: it stays until the player answers.
+		if _holds == Holds.HOLDS_OPEN or _holds == Holds.GIVEN_UP:
 			_drop_autosave()
 		return
-	if _slots.kind_of(SaveSlots.AUTOSAVE_FILE) == SaveResult.Kind.NEWER_VERSION:
+	# An autosave that loads is written over only when this session wrote or opened it, or gave it
+	# up (ADR 0019 rule 3).
+	var unknown: bool = _holds == Holds.NONE or _holds == Holds.LEFTOVER
+	if unknown:
+		_slots.recover_autosave()
+	var kind: SaveResult.Kind = _slots.kind_of(SaveSlots.AUTOSAVE_FILE)
+	if kind == SaveResult.Kind.NOT_FOUND and _slots.has_entry(SaveSlots.AUTOSAVE_FILE):
+		_outcome = Outcome.FAILED
+		return
+	if kind == SaveResult.Kind.NEWER_VERSION:
 		_outcome = Outcome.BLOCKED
 		_holds = Holds.NONE
 		return
+	if kind == SaveResult.Kind.OK and unknown:
+		_outcome = Outcome.FAILED
+		_holds = Holds.LEFTOVER
+		return
+	_write()
+
+
+func _write() -> void:
 	var result: SaveResult = _store.save(_model, _slots.path_of(SaveSlots.AUTOSAVE_FILE))
 	if not result.is_ok():
 		_outcome = Outcome.FAILED

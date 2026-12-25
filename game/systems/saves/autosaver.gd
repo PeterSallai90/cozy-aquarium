@@ -27,7 +27,7 @@ func _process(delta: float) -> void:
 	step(delta)
 
 
-## A due tick that cannot start (a command, a load, an unanswered leftover) stays due.
+## A due tick that cannot start (a command, a load) stays due.
 func step(delta_s: float) -> void:
 	_session.poll_autosave()
 	_elapsed_s += delta_s
