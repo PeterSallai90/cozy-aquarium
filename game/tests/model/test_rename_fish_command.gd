@@ -51,16 +51,16 @@ func test_f02_do_changes_only_the_nickname_with_one_signal() -> void:
 
 
 func test_u01_undo_and_redo_restore_the_exact_values_also_empty_and_over_long() -> void:
-	for before: String in ["", "  two\r\nlines  ", "x".repeat(100)]:
+	for previous: String in ["", "  two\r\nlines  ", "x".repeat(100)]:
 		var fish: FishInstance = _model.get_fish(FISH).copy()
-		fish.nickname = before
+		fish.nickname = previous
 		_model.apply_replace_fish(fish)
 		var command: Command = _rename("Nemo")
 		if command == null:
 			return
 		assert_bool(_history.execute(command)).is_true()
 		assert_bool(_history.undo()).is_true()
-		assert_str(_nickname()).is_equal(before)
+		assert_str(_nickname()).is_equal(previous)
 		assert_bool(_history.redo()).is_true()
 		assert_str(_nickname()).is_equal("Nemo")
 		_history.undo()
@@ -95,10 +95,10 @@ func test_f04_an_unchanged_value_and_an_unknown_uid_are_refused() -> void:
 		var command: Command = _rename(arguments[0], arguments[1])
 		if command == null:
 			return
-		var before: Dictionary = ModelState.snapshot(_model)
+		var previous: Dictionary = ModelState.snapshot(_model)
 		var recorder: Recorder = Recorder.new()
 		recorder.watch(_model)
 		assert_bool(_history.execute(command)).is_false()
 		assert_array(Array(recorder.names())).is_empty()
-		assert_dict(ModelState.snapshot(_model)).is_equal(before)
+		assert_dict(ModelState.snapshot(_model)).is_equal(previous)
 		assert_int(_history.get_undo_count()).is_equal(0)

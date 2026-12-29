@@ -38,14 +38,14 @@ func test_a02_do_changes_only_the_name_with_one_signal() -> void:
 
 
 func test_u01_undo_and_redo_restore_the_exact_values_also_empty_and_over_long() -> void:
-	for before: String in ["", "  two\r\nlines  ", "x".repeat(100)]:
-		_model.apply_set_name(before)
+	for previous: String in ["", "  two\r\nlines  ", "x".repeat(100)]:
+		_model.apply_set_name(previous)
 		var command: Command = _rename("Lagoon")
 		if command == null:
 			return
 		assert_bool(_history.execute(command)).is_true()
 		assert_bool(_history.undo()).is_true()
-		assert_str(_model.get_aquarium_name()).is_equal(before)
+		assert_str(_model.get_aquarium_name()).is_equal(previous)
 		assert_bool(_history.redo()).is_true()
 		assert_str(_model.get_aquarium_name()).is_equal("Lagoon")
 		_history.undo()

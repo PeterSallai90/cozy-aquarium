@@ -7,12 +7,12 @@ extends GdUnitTestSuite
 const Names := preload("res://tests/helpers/name_api.gd")
 
 
-func _fit(before: String, inserted: String, after: String = "") -> String:
-	return str(Names.rules(&"fit", [before, inserted, after]))
+func _fit(head: String, inserted: String, tail: String = "") -> String:
+	return str(Names.rules(&"fit", [head, inserted, tail]))
 
 
-func _insert(inserted: String, before: String) -> String:
-	return str(Names.rules(&"clean_insert", [inserted, before]))
+func _insert(inserted: String, head: String) -> String:
+	return str(Names.rules(&"clean_insert", [inserted, head]))
 
 
 func _x(count: int) -> String:

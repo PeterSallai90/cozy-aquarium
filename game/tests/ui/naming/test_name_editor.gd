@@ -53,17 +53,17 @@ func _field_closed_unchanged(stored: String, what: String) -> void:
 
 
 func _focus_is(expected: Control, what: String) -> void:
-	var owner: Control = _rig.focus()
+	var focused: Control = _rig.focus()
 	var message: String = (
 		"%s, %s: the focus is on %s, expected %s"
 		% [
 			_rig.subject,
 			what,
-			String(owner.name) if owner != null else "nothing",
+			String(focused.name) if focused != null else "nothing",
 			String(expected.name) if expected != null else "nothing",
 		]
 	)
-	assert_bool(owner == expected).override_failure_message(message).is_true()
+	assert_bool(focused == expected).override_failure_message(message).is_true()
 
 
 # --- strings ------------------------------------------------------------------------------------
@@ -174,12 +174,12 @@ func test_r2_typing_in_the_panel_stops_at_40() -> void:
 func test_r4_r5_any_script_and_a_duplicate_name_are_stored_as_typed() -> void:
 	for subject: String in Ren.SUBJECTS:
 		var text: String = "Other" if subject == Ren.FISH_SUBJECT else "My aquarium"
-		for name: String in [text, "Őrült " + Names.chr_of(0x9B5A) + Names.chr_of(0x1F420)]:
+		for sample: String in [text, "Őrült " + Names.chr_of(0x9B5A) + Names.chr_of(0x1F420)]:
 			if not await _open(subject) or not await _rig.start():
 				return
-			await _rig.type(name)
+			await _rig.type(sample)
 			await _rig.enter()
-			assert_str(_rig.stored()).is_equal(name)
+			assert_str(_rig.stored()).is_equal(sample)
 
 
 # --- F3, F3a, F3b: cancelling -------------------------------------------------------------------
@@ -346,9 +346,9 @@ func _cycle(start: Control, shift: bool) -> Array[Control]:
 	start.grab_focus()
 	for step: int in 60:
 		await _rig.key(KEY_TAB, false, shift)
-		var owner: Control = _rig.focus()
-		visited.append(owner)
-		if owner == start:
+		var focused: Control = _rig.focus()
+		visited.append(focused)
+		if focused == start:
 			break
 	return visited
 
@@ -417,14 +417,14 @@ func test_f05_an_empty_field_clears_the_name_with_one_command() -> void:
 
 func test_u01_undo_and_redo_update_every_place_in_the_panel() -> void:
 	for subject: String in Ren.SUBJECTS:
-		for before: String in ["", "Old"]:
-			if not await _open(subject, before) or not await _rig.start():
+		for previous: String in ["", "Old"]:
+			if not await _open(subject, previous) or not await _rig.start():
 				return
 			await _rig.confirm_text("New")
 			_rig.history.undo()
 			await _rig.frames()
-			assert_str(_rig.stored()).is_equal(before)
-			_rig.assert_shows(_rig.default_name() if before.is_empty() else before)
+			assert_str(_rig.stored()).is_equal(previous)
+			_rig.assert_shows(_rig.default_name() if previous.is_empty() else previous)
 			_rig.history.redo()
 			await _rig.frames()
 			assert_str(_rig.stored()).is_equal("New")
