@@ -83,7 +83,7 @@ func _ready() -> void:
 	_browser.setup(_model, _items, _item_source)
 	_fish_panel.setup(_model, _history, _fish)
 	_substrate_chooser.setup(_model, _substrates)
-	_details.setup(_model, _catalog)
+	_details.setup(_model, _catalog, _history)
 	_open_button.pressed.connect(_on_open_pressed)
 	_details_button.pressed.connect(_on_details_pressed)
 	_substrate_button.pressed.connect(_on_substrate_pressed)

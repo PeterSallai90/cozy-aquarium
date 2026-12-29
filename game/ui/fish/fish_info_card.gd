@@ -9,7 +9,9 @@ var _fish: FishInstance = null
 var _species: FishSpecies = null
 var _has_subject: bool = false
 
-@onready var _fish_name: Label = $FishNameLabel
+@onready var _name_row: Control = $NameRow
+@onready var _fish_name: Label = $NameRow/FishNameLabel
+@onready var _editor: NameEditor = $NameRow/NameEditor
 @onready var _common: Label = $CommonNameLabel
 @onready var _latin: Label = $LatinLabel
 @onready var _description: Label = $DescriptionLabel
@@ -22,6 +24,7 @@ var _has_subject: bool = false
 
 
 func _ready() -> void:
+	_editor.set_name_label(_fish_name)
 	refresh()
 
 
@@ -42,14 +45,21 @@ func show_fish(fish: FishInstance, species: FishSpecies) -> void:
 	refresh()
 
 
+## The rename control of the fish's name; its subject is the fish uid.
+func get_name_editor() -> NameEditor:
+	return _editor
+
+
 ## Sets every text again, for example after a language change.
 func refresh() -> void:
 	if not is_node_ready():
 		return
+	_refresh_editor()
 	visible = _has_subject
 	if not _has_subject:
 		return
-	_fish_name.visible = _fish != null
+	_name_row.visible = _fish != null
+	_fish_name.visible = _fish != null and not _editor.is_open()
 	if _fish != null:
 		var full: String = FishNameText.one_line(FishNameText.shown_name(_fish, self))
 		_fish_name.text = FishNameText.display(full)
@@ -70,6 +80,17 @@ func refresh() -> void:
 	_zone_row.visible = not zone.is_empty()
 	_zone_caption.text = tr("fish.card.zone")
 	_zone_value.text = zone
+
+
+## A species card has no Rename: an open field closes before the editor hides.
+func _refresh_editor() -> void:
+	if _fish == null or not _has_subject:
+		_editor.show_name("", "", "")
+		_editor.visible = false
+		return
+	_editor.visible = true
+	var key: String = FishDefaultName.key_for(_fish.uid)
+	_editor.show_name(_fish.uid, _fish.nickname, tr(key))
 
 
 func _show_unknown() -> void:

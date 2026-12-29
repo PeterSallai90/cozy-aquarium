@@ -46,6 +46,8 @@ func _ready() -> void:
 	custom_minimum_size.x = PANEL_WIDTH
 	_add.pressed.connect(_on_add_pressed)
 	_close.pressed.connect(close_requested.emit)
+	_card.get_name_editor().rename_requested.connect(_on_rename_requested)
+	_card.get_name_editor().open_changed.connect(_wire_focus)
 	EventBus.language_changed.connect(_on_language_changed)
 	visibility_changed.connect(_on_visibility_changed)
 	visibility_changed.connect(_queue_fit)
@@ -137,7 +139,6 @@ func _ensure_built() -> void:
 	for fish: FishInstance in _model.get_fish_list():
 		_add_row(fish, _rows_box.get_child_count())
 	_apply_texts()
-	_wire_focus()
 
 
 func _make_species_button(id: StringName, group: ButtonGroup) -> Button:
@@ -260,6 +261,7 @@ func _update_card() -> void:
 		_card.show_fish(fish, _species.get_definition(fish.species_id))
 	else:
 		_card.show_species(_species.get_definition(_species_id))
+	_wire_focus()
 	_queue_fit()
 
 
@@ -285,6 +287,13 @@ func _on_add_pressed() -> void:
 		return
 	var fish: FishInstance = AddFishCommand.make_fish(_uids.generate(_model), definition, _rng)
 	_history.execute(AddFishCommand.new(_model, fish))
+
+
+## The editor's command: the model's fish_changed closes the field. A busy history leaves it open.
+func _on_rename_requested(nickname: String) -> void:
+	if _history == null or _history.is_busy() or _shown_uid.is_empty():
+		return
+	_history.execute(RenameFishCommand.new(_model, _shown_uid, nickname))
 
 
 func _on_remove_pressed(uid: String) -> void:
@@ -322,7 +331,6 @@ func _on_fish_added(uid: String, index: int) -> void:
 		return
 	_add_row(fish, index)
 	_update_state()
-	_wire_focus()
 	_scroll_to.call_deferred(uid)
 
 
@@ -330,10 +338,12 @@ func _on_fish_removed(uid: String, _index: int) -> void:
 	if not _built:
 		return
 	_remove_row(uid)
+	var editing_it: bool = _shown_uid == uid and _card.get_name_editor().has_focus_inside()
 	if _shown_uid == uid:
 		_shown_uid = ""
 	_update_state()
-	_wire_focus()
+	if editing_it:
+		focus_start()
 
 
 func _on_fish_changed(uid: String, _index: int) -> void:
@@ -348,14 +358,19 @@ func _on_fish_changed(uid: String, _index: int) -> void:
 func _on_model_reset() -> void:
 	if not _built:
 		return
+	var editor: NameEditor = _card.get_name_editor()
+	var was_editing: bool = editor.has_focus_inside()
+	editor.close()
 	for uid: String in _rows.keys():
 		_remove_row(uid)
 	for fish: FishInstance in _model.get_fish_list():
 		_add_row(fish, _rows_box.get_child_count())
-	if not _shown_uid.is_empty() and _model.get_fish(_shown_uid) == null:
+	var fish_gone: bool = not _shown_uid.is_empty() and _model.get_fish(_shown_uid) == null
+	if fish_gone:
 		_shown_uid = ""
 	_update_state()
-	_wire_focus()
+	if fish_gone and was_editing:
+		focus_start()
 
 
 ## Scrolls the new row into view once the layout knows its place.
@@ -374,12 +389,13 @@ func _scroll_to(uid: String) -> void:
 # --- focus ---
 
 
-## Tab and Shift+Tab run through the species, Add, every row (name, then Remove) and Close, and
-## wrap inside the panel.
+## Tab and Shift+Tab run through the species, the card's name controls, Add, every row (name, then
+## Remove) and Close, and wrap inside the panel.
 func _wire_focus() -> void:
 	var order: Array[Control] = []
 	for id: StringName in _species.get_ids():
 		order.append(_species_buttons[id])
+	order.append_array(_card.get_name_editor().get_focus_controls())
 	if not _add.disabled:
 		order.append(_add)
 	for row: Node in _rows_box.get_children():

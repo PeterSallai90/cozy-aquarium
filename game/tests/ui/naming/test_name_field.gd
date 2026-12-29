@@ -176,6 +176,19 @@ func test_r2_a_paste_in_the_middle_inserts_only_what_fits() -> void:
 	assert_str(_field.text).is_equal("xxxab" + _x(35))
 
 
+func test_r2_ctrl_z_takes_back_a_paste_and_ctrl_y_brings_it_again() -> void:
+	for start: String in ["", "Nemo "]:
+		if not await _open(start):
+			return
+		await _paste("Dory")
+		Names.key(get_viewport(), KEY_Z, 0, true)
+		await _frame()
+		assert_str(_field.text).is_equal(start)
+		Names.key(get_viewport(), KEY_Y, 0, true)
+		await _frame()
+		assert_str(_field.text).is_equal(start + "Dory")
+
+
 # --- over-long loaded names -------------------------------------------------------------------
 
 
