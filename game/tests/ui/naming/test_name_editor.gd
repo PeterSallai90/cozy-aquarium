@@ -138,6 +138,21 @@ func test_f02_enter_stores_the_cleaned_name_with_one_command_and_updates_the_pan
 		_rig.assert_shows("Nemo")
 
 
+func test_m1_shift_enter_confirms_like_enter_also_on_the_keypad() -> void:
+	for subject: String in Ren.SUBJECTS:
+		for keycode: Key in [KEY_ENTER, KEY_KP_ENTER]:
+			if not await _open(subject, "Old") or not await _rig.start():
+				return
+			await _rig.type("Nemo")
+			await _rig.key(keycode, false, true)
+			var message: String = "%s, Shift+%s" % [subject, OS.get_keycode_string(keycode)]
+			assert_bool(_rig.is_field_open()).override_failure_message(message).is_false()
+			assert_str(_rig.stored()).override_failure_message(message).is_equal("Nemo")
+			var steps: int = _rig.history.get_undo_count()
+			assert_int(steps).override_failure_message(message).is_equal(1)
+			_focus_is(_rig.rename_button(), message)
+
+
 func test_f02_done_confirms_like_enter() -> void:
 	for subject: String in Ren.SUBJECTS:
 		if not await _open(subject) or not await _rig.start():

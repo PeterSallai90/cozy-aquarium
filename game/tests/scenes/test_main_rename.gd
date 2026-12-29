@@ -182,8 +182,21 @@ func test_u02_keys_in_the_field_act_only_on_the_text() -> void:
 	for keycode: Key in [KEY_LEFT, KEY_DELETE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 		await rig.key(keycode)
 	assert_str(rig.field().text).is_equal("Oldqer")
-	await rig.key(KEY_Z, true)
-	await rig.key(KEY_Y, true)
+	# Ctrl+Z goes back to the opened text and no further, Ctrl+Y forward to the typed one.
+	var undone: Array[String] = []
+	for press: int in 10:
+		await rig.key(KEY_Z, true)
+		undone.append(rig.field().text)
+	var message: String = "Ctrl+Z gave %s" % [undone]
+	assert_str(undone[0]).override_failure_message(message).is_not_equal("Oldqer")
+	assert_str(undone[-1]).override_failure_message(message).is_equal("Old")
+	var reached: int = undone.find("Old")
+	if reached >= 0:
+		for text: String in undone.slice(reached):
+			assert_str(text).override_failure_message(message).is_equal("Old")
+	for press: int in 10:
+		await rig.key(KEY_Y, true)
+	assert_str(rig.field().text).is_equal("Oldqer")
 	for frame: int in 10:
 		await get_tree().process_frame
 	assert_bool(rig.is_field_open()).is_true()

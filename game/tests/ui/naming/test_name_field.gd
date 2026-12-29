@@ -247,6 +247,18 @@ func test_f02_enter_submits_and_escape_cancels() -> void:
 	assert_str(_field.text).is_equal("Nemo")
 
 
+func test_m1_shift_enter_submits_like_enter_also_on_the_keypad() -> void:
+	for keycode: Key in [KEY_ENTER, KEY_KP_ENTER]:
+		if not await _open("Nemo"):
+			return
+		Names.key(get_viewport(), keycode, 0, false, true)
+		await _frame()
+		var message: String = "Shift+%s" % OS.get_keycode_string(keycode)
+		assert_int(_submitted.size()).override_failure_message(message).is_equal(1)
+		assert_int(_cancelled.size()).override_failure_message(message).is_equal(0)
+		assert_str(_field.text).override_failure_message(message).is_equal("Nemo")
+
+
 func test_f03_losing_the_focus_neither_submits_nor_cancels() -> void:
 	if not await _open("Nemo"):
 		return
