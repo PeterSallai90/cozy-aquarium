@@ -112,7 +112,7 @@ func _on_rename_pressed() -> void:
 		return
 	_set_open(true)
 	_opened_text = "" if _is_blank_name(_stored) else NameRules.single_line(_stored)
-	_field.text = _opened_text
+	_field.open_with(_opened_text)
 	_field.grab_focus()
 	_field.edit()
 	_field.select_all()
