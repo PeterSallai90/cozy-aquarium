@@ -188,25 +188,35 @@ func test_ac12_escape_closes_the_panel_and_returns_the_focus_to_the_details_butt
 	_same_focus(Ui.details_button(_controls))
 
 
-func test_ac12_tab_and_shift_tab_stay_on_close() -> void:
+## #69 F3d replaces the #117 rule that Close is the only focus stop: the panel also holds Rename.
+func test_ac12_tab_and_shift_tab_stay_inside_the_panel() -> void:
 	if not await _open_details():
 		return
 	var close: Button = Ui.details_close_button(_controls)
-	Ui.tap(_controls, KEY_TAB)
-	await _wait()
-	_same_focus(close)
-	Ui.tap(_controls, KEY_TAB, true)
-	await _wait()
-	_same_focus(close)
+	var rename: Button = Ui.details(_controls).find_child("RenameButton", true, false) as Button
+	assert_object(rename).override_failure_message("no RenameButton (#69)").is_not_null()
+	if rename == null:
+		return
+	for shift: bool in [false, true]:
+		Ui.tap(_controls, KEY_TAB, shift)
+		await _wait()
+		_same_focus(rename)
+		Ui.tap(_controls, KEY_TAB, shift)
+		await _wait()
+		_same_focus(close)
 	assert_bool(Ui.details_open(_controls)).is_true()
 
 
-func test_ac12_the_close_button_is_the_only_focusable_control_of_the_panel() -> void:
+func test_ac12_close_and_rename_are_the_only_focusable_shown_controls() -> void:
 	if not await _open_details():
 		return
+	var rename: Node = Ui.details(_controls).find_child("RenameButton", true, false)
+	assert_object(rename).override_failure_message("no RenameButton (#69)").is_not_null()
 	for node: Node in Ui.details(_controls).find_children("*", "Control", true, false):
 		var control: Control = node as Control
-		if control == Ui.details_close_button(_controls):
+		if control == Ui.details_close_button(_controls) or control == rename:
+			continue
+		if not control.is_visible_in_tree():
 			continue
 		(
 			assert_int(control.focus_mode)

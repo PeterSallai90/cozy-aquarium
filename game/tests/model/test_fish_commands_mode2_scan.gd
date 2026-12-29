@@ -1,7 +1,8 @@
 extends GdUnitTestSuite
 ## #36 Mode 2 untouched (owner: developer): the add and remove commands and the fish panel code
 ## never read or write a Mode 2 catalog field (BA decision "Mode 2 untouched"). A source scan of
-## game/model/add_fish_command.gd, remove_fish_command.gd and game/ui/fish/*.gd for the field names.
+## game/model/add_fish_command.gd, remove_fish_command.gd, the rename commands (#69) and
+## game/ui/fish/*.gd for the field names.
 ## Comments are not scanned. The files must exist: a missing file fails the test instead of
 ## passing an empty scan.
 
@@ -20,7 +21,10 @@ const FIELDS: PackedStringArray = [
 	"incompatible_with",
 ]
 const MODEL_FILES: PackedStringArray = [
-	"res://model/add_fish_command.gd", "res://model/remove_fish_command.gd"
+	"res://model/add_fish_command.gd",
+	"res://model/remove_fish_command.gd",
+	"res://model/rename_fish_command.gd",
+	"res://model/rename_aquarium_command.gd",
 ]
 const UI_DIR := "res://ui/fish"
 const REQUIRED_UI: PackedStringArray = [
