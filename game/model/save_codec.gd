@@ -12,6 +12,8 @@ extends RefCounted
 const FORMAT_VERSION: int = 1
 const MAX_FILE_BYTES: int = 16 * 1024 * 1024
 const _BOM: PackedByteArray = [0xEF, 0xBB, 0xBF]
+## content_hash() writes this stamp in place of the save time.
+const _COMPARE_STAMP: String = "2000-01-01T00:00:00Z"
 
 var _current_version: int = FORMAT_VERSION
 var _migrations: Dictionary = {}
@@ -54,6 +56,13 @@ func encode(model: AquariumModel, modified_utc: String) -> SaveResult:
 			SaveResult.Kind.INTERNAL, "the file would be larger than the reader limit"
 		)
 	return SaveResult.with_text(file_text)
+
+
+## A hash of everything a save would hold but its time: equal hashes, equal content. Empty when
+## the model cannot be written.
+func content_hash(model: AquariumModel) -> String:
+	var encoded: SaveResult = encode(model, _COMPARE_STAMP)
+	return encoded.text.sha256_text() if encoded.is_ok() else ""
 
 
 ## Decodes the bytes of a file: size limit, one optional leading BOM, strict UTF-8, then decode().

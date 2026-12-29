@@ -356,6 +356,9 @@ msgstr ""
 msgid "save.error.write_failed"
 msgstr ""
 
+msgid "save.list.autosave"
+msgstr ""
+
 msgid "save.list.close"
 msgstr ""
 
@@ -384,6 +387,27 @@ msgid "save.load.confirm"
 msgstr ""
 
 msgid "save.load.title"
+msgstr ""
+
+msgid "save.recover.body"
+msgstr ""
+
+msgid "save.recover.cancel"
+msgstr ""
+
+msgid "save.recover.discard"
+msgstr ""
+
+msgid "save.recover.open"
+msgstr ""
+
+msgid "save.recover.title"
+msgstr ""
+
+msgid "save.status.autosave_blocked"
+msgstr ""
+
+msgid "save.status.autosave_failed"
 msgstr ""
 
 msgid "save.status.saved"

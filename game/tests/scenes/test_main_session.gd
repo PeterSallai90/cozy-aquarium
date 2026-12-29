@@ -7,7 +7,7 @@ extends GdUnitTestSuite
 const Sub := preload("res://tests/helpers/substrate_api.gd")
 const Ui := preload("res://tests/helpers/tank_ui_rig.gd")
 
-const MAIN_SCENE := "res://scenes/main.tscn"
+const MainScene := preload("res://tests/helpers/main_scene.gd")
 
 var _saved_locale: String = ""
 var _language_state: Dictionary = {}
@@ -24,8 +24,7 @@ func after_test() -> void:
 
 
 func _open_main() -> bool:
-	var scene: PackedScene = load(MAIN_SCENE) as PackedScene
-	_main = scene.instantiate()
+	_main = MainScene.instantiate()
 	add_child(_main)
 	auto_free(_main)
 	await get_tree().process_frame

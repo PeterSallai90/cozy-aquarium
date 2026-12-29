@@ -12,7 +12,7 @@ const Rig := preload("res://tests/helpers/placement_rig.gd")
 const Ui := preload("res://tests/helpers/tank_ui_rig.gd")
 const Browser := preload("res://tests/helpers/item_browser_rig.gd")
 
-const MAIN_SCENE := "res://scenes/main.tscn"
+const MainScene := preload("res://tests/helpers/main_scene.gd")
 const WINDOW := Vector2i(1152, 648)
 const VASE := "a0000002"
 const EIGHT: Array[Color] = [
@@ -54,8 +54,7 @@ func after_test() -> void:
 func _open_main() -> bool:
 	_saved_window_size = get_tree().root.size
 	get_tree().root.size = WINDOW
-	var scene: PackedScene = load(MAIN_SCENE) as PackedScene
-	_main = scene.instantiate()
+	_main = MainScene.instantiate()
 	add_child(_main)
 	auto_free(_main)
 	await get_tree().process_frame

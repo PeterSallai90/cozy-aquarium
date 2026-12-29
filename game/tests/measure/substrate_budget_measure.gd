@@ -72,7 +72,7 @@ const Table := preload("res://tests/helpers/tank_table.gd")
 
 const WIDTH := 1920
 const HEIGHT := 1080
-const MAIN_SCENE := "res://scenes/main.tscn"
+const MainScene := preload("res://tests/helpers/main_scene.gd")
 const LARGE: StringName = &"tank_large_1"
 const TANKS: Array[StringName] = [&"tank_small_1", &"tank_medium_1", &"tank_large_1"]
 const TYPES: Array[StringName] = [
@@ -229,7 +229,7 @@ func _setup(mode: String) -> void:
 	RenderingServer.viewport_set_measure_render_time(_rid, true)
 	_result["taa"] = root.use_taa
 	_substrates = SubstrateCatalog.load_dir()
-	_main = (load(MAIN_SCENE) as PackedScene).instantiate()
+	_main = MainScene.instantiate()
 	root.add_child(_main)
 	await _settle()
 	_model = _main.call("get_model") as AquariumModel

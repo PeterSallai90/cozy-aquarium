@@ -68,6 +68,29 @@ const REMOVED: Array[String] = [
 	"save.revert.confirm",
 	"save.revert.cancel",
 ]
+const AUTOSAVE_STRINGS: Dictionary = {
+	"save.list.autosave": ["Autosave", "Automatikus mentés"],
+	"save.status.autosave_failed":
+	[
+		"Autosave did not work. Try saving yourself.",
+		"Az automatikus mentés nem sikerült. Próbálj menteni kézzel."
+	],
+	"save.status.autosave_blocked":
+	[
+		"Autosave is paused: its file is from a newer game. Delete it to turn autosave on again.",
+		(
+			"Az automatikus mentés szünetel: a fájlja egy újabb játékverzióból származik. "
+			+ "Töröld, hogy újra működjön."
+		)
+	],
+	"save.recover.title":
+	["Unsaved work in the autosave", "Nem mentett munka az automatikus mentésben"],
+	"save.recover.body":
+	["If you go on without it, it will be lost.", "Ha nélküle lépsz tovább, elveszik."],
+	"save.recover.open": ["Open the autosave", "Automatikus mentés megnyitása"],
+	"save.recover.discard": ["Go on without it", "Tovább nélküle"],
+	"save.recover.cancel": ["Cancel", "Mégse"],
+}
 
 
 func _assert_language(file: String, column: int) -> void:
@@ -100,3 +123,22 @@ func test_a08_the_replaced_questions_keys_are_in_no_localization_file() -> void:
 			if text.contains('"%s"' % key):
 				found.append("%s: %s" % [file, key])
 	assert_array(found).override_failure_message("still present: %s" % [found]).is_empty()
+
+
+func _assert_autosave_strings(file: String, column: int) -> void:
+	var translation: Translation = load("res://localization/%s" % file) as Translation
+	var wrong: PackedStringArray = PackedStringArray()
+	for key: String in AUTOSAVE_STRINGS:
+		var text: String = String(translation.get_message(key))
+		if text != AUTOSAVE_STRINGS[key][column]:
+			wrong.append("%s: '%s'" % [key, text])
+	assert_array(wrong).override_failure_message("%s: %s" % [file, wrong]).is_empty()
+
+
+func test_215_every_autosave_key_has_the_english_text_of_the_issue() -> void:
+	assert_int(AUTOSAVE_STRINGS.size()).is_equal(8)
+	_assert_autosave_strings("en.po", 0)
+
+
+func test_215_every_autosave_key_has_the_hungarian_text_of_the_issue() -> void:
+	_assert_autosave_strings("hu.po", 1)

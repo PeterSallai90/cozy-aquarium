@@ -13,7 +13,7 @@ extends GdUnitTestSuite
 const Edit := preload("res://tests/helpers/edit_api.gd")
 const Ui := preload("res://tests/helpers/tank_ui_rig.gd")
 
-const MAIN_SCENE := "res://scenes/main.tscn"
+const MainScene := preload("res://tests/helpers/main_scene.gd")
 const WINDOW := Vector2i(1152, 648)
 const PO_DIR := "res://localization"
 const KEYS: Array[String] = [
@@ -65,8 +65,7 @@ func _po_entry(path: String, key: String) -> String:
 func _open_main() -> bool:
 	_saved_window_size = get_tree().root.size
 	get_tree().root.size = WINDOW
-	var scene: PackedScene = load(MAIN_SCENE) as PackedScene
-	_main = scene.instantiate()
+	_main = MainScene.instantiate()
 	add_child(_main)
 	auto_free(_main)
 	await get_tree().process_frame

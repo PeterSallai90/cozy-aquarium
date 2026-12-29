@@ -13,7 +13,7 @@ const Browser := preload("res://tests/helpers/item_browser_rig.gd")
 const Fp := preload("res://tests/helpers/fish_panel_rig.gd")
 const Api := preload("res://tests/helpers/fish_api.gd")
 
-const MAIN_SCENE := "res://scenes/main.tscn"
+const MainScene := preload("res://tests/helpers/main_scene.gd")
 
 var _saved_locale: String = ""
 var _language_state: Dictionary = {}
@@ -39,7 +39,7 @@ func after_test() -> void:
 func _open_main() -> bool:
 	_saved_window_size = get_tree().root.size
 	get_tree().root.size = Rig.WINDOW
-	_main = (load(MAIN_SCENE) as PackedScene).instantiate()
+	_main = MainScene.instantiate()
 	add_child(_main)
 	auto_free(_main)
 	await get_tree().process_frame

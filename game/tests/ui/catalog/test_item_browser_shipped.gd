@@ -18,6 +18,7 @@ const Ui := preload("res://tests/helpers/tank_ui_rig.gd")
 const EngineOutput := preload("res://tests/helpers/engine_output.gd")
 
 const STARTER_IDS: Array[String] = ["river_stone", "driftwood_branch", "clay_amphora"]
+const MainScene := preload("res://tests/helpers/main_scene.gd")
 const STARTER_NAMES_EN: Array[String] = ["River stone", "Driftwood branch", "Clay amphora"]
 const STARTER_NAMES_HU: Array[String] = ["Folyami kő", "Uszadékfa ág", "Agyag amfora"]
 const CATEGORY_OF: Dictionary[String, String] = {
@@ -110,7 +111,7 @@ func test_ac24_the_shipped_panel_can_be_opened_closed_and_reopened() -> void:
 
 
 func test_ac24_main_shows_the_panel_without_an_item_catalog_injected() -> void:
-	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	var main: Node = MainScene.instantiate()
 	add_child(main)
 	auto_free(main)
 	await get_tree().process_frame

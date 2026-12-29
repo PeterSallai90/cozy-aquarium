@@ -13,7 +13,7 @@ const Ui := preload("res://tests/helpers/tank_ui_rig.gd")
 const Table := preload("res://tests/helpers/tank_table.gd")
 const OrbitApi := preload("res://tests/helpers/orbit_api.gd")
 
-const MAIN_SCENE := "res://scenes/main.tscn"
+const MainScene := preload("res://tests/helpers/main_scene.gd")
 
 var _saved_locale: String = ""
 var _language_state: Dictionary = {}
@@ -40,12 +40,11 @@ func after_test() -> void:
 
 func _open_main() -> bool:
 	(
-		assert_bool(ResourceLoader.exists(MAIN_SCENE))
-		. override_failure_message("main scene missing: %s" % MAIN_SCENE)
+		assert_bool(ResourceLoader.exists(MainScene.SCENE))
+		. override_failure_message("main scene missing: %s" % MainScene.SCENE)
 		. is_true()
 	)
-	var scene: PackedScene = load(MAIN_SCENE) as PackedScene
-	_main = scene.instantiate()
+	_main = MainScene.instantiate()
 	_saved_window_size = get_tree().root.size
 	get_tree().root.size = Cam.SIZE_16_9
 	add_child(_main)
