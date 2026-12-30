@@ -540,7 +540,8 @@ func test_f10_a_damaged_slot_can_be_chosen_and_a_newer_one_cannot() -> void:
 # --- F12: a failed new save ---------------------------------------------------------------------
 
 
-func test_f12_a_failed_new_save_shows_the_error_and_the_picker_stays() -> void:
+## #242 G18: it is the name step that stays open.
+func test_f12_a_failed_new_save_shows_the_error_and_the_name_step_stays() -> void:
 	if not await _open_with_own():
 		return
 	var files: Dictionary = Slots.snapshot(_dir)
@@ -551,13 +552,13 @@ func test_f12_a_failed_new_save_shows_the_error_and_the_picker_stays() -> void:
 		return
 	assert_bool(_m.notice_shows("save.error.internal")).is_true()
 	assert_bool(_m.shows("save.status.saved")).is_false()
-	assert_bool(_m.picker_open()).is_true()
+	assert_bool(_m.name_step_open()).is_true()
 	assert_str(_m.own_slot()).is_equal(OWN)
 	assert_bool(_m.unsaved()).is_true()
 	assert_dict(Slots.snapshot(_dir)).is_equal(files)
 
 
-func test_f12_a_new_save_that_cannot_be_written_keeps_the_picker_open() -> void:
+func test_f12_a_new_save_that_cannot_be_written_keeps_the_name_step_open() -> void:
 	SaveFixtures.write_text(_dir.path_join("file"), "not a folder")
 	if not await _m.open(self, _dir.path_join("file")):
 		return
@@ -565,7 +566,7 @@ func test_f12_a_new_save_that_cannot_be_written_keeps_the_picker_open() -> void:
 	if not await _m.open_picker("menu.game.save") or not await _m.choose_new():
 		return
 	assert_bool(_m.notice_shows("save.error.write_failed")).is_true()
-	assert_bool(_m.picker_open()).is_true()
+	assert_bool(_m.name_step_open()).is_true()
 	assert_str(_m.own_slot()).is_equal("")
 	assert_bool(_m.unsaved()).is_true()
 
@@ -669,7 +670,8 @@ func test_f13_down_and_up_go_through_all_rows_the_disabled_one_included() -> voi
 	_assert_reached(up, wanted, "Up")
 
 
-func test_f13_enter_on_new_save_saves() -> void:
+## #242 G5, G6: Enter on New save opens the name step, Enter in its field saves.
+func test_f13_enter_on_new_save_and_enter_in_the_name_step_saves() -> void:
 	if not await _open():
 		return
 	await _m.rename("Mine")
@@ -677,5 +679,10 @@ func test_f13_enter_on_new_save_saves() -> void:
 		return
 	_m.s.tap(KEY_ENTER)
 	await _m.frames()
+	assert_bool(_m.name_step_open()).is_true()
+	assert_int(_m.files().size()).is_equal(0)
+	_m.s.tap(KEY_ENTER)
+	await _m.frames()
 	assert_int(_m.files().size()).is_equal(1)
+	assert_bool(_m.name_step_open()).is_false()
 	assert_bool(_m.picker_open()).is_false()

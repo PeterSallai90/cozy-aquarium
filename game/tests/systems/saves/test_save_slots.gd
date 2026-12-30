@@ -325,11 +325,22 @@ func test_a18_delete_removes_the_tmp_first_then_the_json_and_nothing_else() -> v
 	Slots.write_slot(_dir, "slot_00000001.json", "gone")
 	Slots.write_slot(_dir, "slot_00000002.json", "stays")
 	SaveFixtures.write_text(_path("slot_00000001.json.tmp"), "leftover")
+	# #242 G22: the label files of the slot go too, before the .json.
+	SaveFixtures.write_text(_path("slot_00000001.label.tmp"), "leftover")
+	SaveFixtures.write_text(_path("slot_00000001.label"), '{"label": "gone"}\n')
 	assert_bool(Slots.succeeded(slots.call("delete", "slot_00000001.json"))).is_true()
 	assert_array(SaveFixtures.listing(_dir)).is_equal(["slot_00000002.json"])
-	var tmp_at: int = _removed.find("slot_00000001.json.tmp")
-	var json_at: int = _removed.find("slot_00000001.json")
-	assert_bool(tmp_at >= 0 and json_at > tmp_at).override_failure_message(str(_removed)).is_true()
+	(
+		assert_array(_removed)
+		. is_equal(
+			[
+				"slot_00000001.json.tmp",
+				"slot_00000001.label.tmp",
+				"slot_00000001.label",
+				"slot_00000001.json",
+			]
+		)
+	)
 
 
 func test_a18_a_deleted_slot_does_not_come_back() -> void:

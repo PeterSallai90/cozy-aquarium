@@ -19,6 +19,9 @@ extends RefCounted
 ## without it.
 ## Buttons are found by the text they show, and texts are read from all visible Labels and
 ## Buttons, so no other node name matters.
+## #242: Overlay also holds "SaveNameStep", which New save opens, with "TitleLabel", "NameField",
+## the button menu.game.save and the button save.slot.cancel. A SaveRow holds "NameLabel",
+## "AquariumLabel", the button "RenameSaveButton" and a NameEditor.
 
 const Rig := preload("res://tests/helpers/placement_rig.gd")
 const Session := preload("res://tests/helpers/placement_session.gd")
@@ -191,7 +194,7 @@ static func buttons(root: Node, key: String) -> Array[Button]:
 func menu_entry(key: String) -> Button:
 	for button: Button in buttons(overlay(), key):
 		var inside: bool = false
-		for other: Control in [save_list(), settings_screen(), dialog(), picker()]:
+		for other: Control in [save_list(), settings_screen(), dialog(), picker(), name_step()]:
 			inside = inside or (other != null and other.is_ancestor_of(button))
 		if not inside:
 			return button
@@ -339,8 +342,86 @@ func picker_button(key: String) -> Button:
 	return found[0] if not found.is_empty() else null
 
 
-func choose_new() -> bool:
-	return expect_picker() and await activate(picker_button("save.slot.new"), "New save")
+## New save, then the name step (#242): `label` goes into its field, then Save.
+func choose_new(label: String = "") -> bool:
+	if not await open_name_step():
+		return false
+	var field: LineEdit = step_field()
+	if field == null:
+		_fail("the name step has no NameField")
+		return false
+	if not label.is_empty():
+		field.text = label
+	return await activate(step_button("menu.game.save"), "Save of the name step")
+
+
+## Presses New save; true when the name step is open, else the test fails.
+func open_name_step() -> bool:
+	if not expect_picker() or not await activate(picker_button("save.slot.new"), "New save"):
+		return false
+	if name_step_open():
+		return true
+	_fail("New save opened no SaveNameStep")
+	return false
+
+
+func name_step() -> Control:
+	return part("SaveNameStep")
+
+
+func name_step_open() -> bool:
+	return is_shown("SaveNameStep")
+
+
+func step_field() -> LineEdit:
+	if name_step() == null:
+		return null
+	return name_step().find_child("NameField", true, false) as LineEdit
+
+
+## The one button of the name step with the text; null when there is none.
+func step_button(key: String) -> Button:
+	if name_step() == null:
+		return null
+	var found: Array[Button] = buttons(name_step(), key)
+	return found[0] if not found.is_empty() else null
+
+
+# --- the rows with two names (#242) ---------------------------------------------------------
+
+
+## The rows of the slot list, in order.
+func list_rows() -> Array[SaveRow]:
+	var result: Array[SaveRow] = []
+	if save_list() == null:
+		return result
+	for node: Node in save_list().find_children("*", "PanelContainer", true, false):
+		if node is SaveRow and not node.is_queued_for_deletion():
+			result.append(node as SaveRow)
+	return result
+
+
+## The row of the list whose first name line is `name_text`; null (failed test) when none is.
+func list_row(name_text: String) -> SaveRow:
+	var seen: Array[String] = []
+	for row: SaveRow in list_rows():
+		seen.append(line_text(row, "NameLabel"))
+		if seen.back() == name_text:
+			return row
+	_fail("no list row is named '%s' in %s" % [name_text, seen])
+	return null
+
+
+static func line(row: Node, node_name: String) -> Label:
+	return row.find_child(node_name, true, false) as Label
+
+
+## What the line shows; "<missing>" without the node, "<hidden>" while it is not visible.
+static func line_text(row: Node, node_name: String) -> String:
+	var label: Label = line(row, node_name)
+	if label == null:
+		return "<missing>"
+	return shown(label) if label.is_visible_in_tree() else "<hidden>"
 
 
 ## The first save of an aquarium without an own slot: Save, then New save.
