@@ -7,6 +7,9 @@ extends GdUnitTestSuite
 ## - Hungarian with a bronze corydoras selected (the second-longest Hungarian description);
 ## - Hungarian with an angelfish selected (the longest Hungarian description).
 ## The panel rects are read after the layout has settled.
+## #69: the same window with the name field open. Every control of the panel stays inside the
+## window and the panel, in English and Hungarian, with a full tank; how the panel finds the room
+## is not prescribed.
 
 const Fp := preload("res://tests/helpers/fish_panel_rig.gd")
 const Ui := preload("res://tests/helpers/tank_ui_rig.gd")
@@ -14,6 +17,30 @@ const Api := preload("res://tests/helpers/fish_api.gd")
 const WINDOW := Vector2i(1152, 648)
 const TOLERANCE: float = 1.0
 const SETTLE_FRAMES: int = 6
+
+## #69: the open name field.
+## A control one pixel below the window is outside it, so there is less slack than TOLERANCE.
+const EDGE: float = 0.5
+const OPEN_PARTS: Array[String] = [
+	"NameField",
+	"DoneButton",
+	"CancelButton",
+	"AddButton",
+	"CloseButton",
+	"InfoCard",
+	"SpeciesScroll",
+	"TankScroll",
+]
+## The controls that must not cover each other.
+const APART: Array[String] = [
+	"SpeciesScroll",
+	"NameField",
+	"DoneButton",
+	"CancelButton",
+	"AddButton",
+	"TankScroll",
+	"CloseButton",
+]
 
 var _saved_locale: String = ""
 var _language_state: Dictionary = {}
@@ -276,3 +303,121 @@ func test_181_ac23_edge_the_last_row_of_the_scrolling_list_can_be_selected_and_a
 	var scroll: Control = Fp.control(_controls, "SpeciesScroll")
 	var screen: Rect2 = Rect2(Vector2.ZERO, Vector2(WINDOW))
 	_inside("hu SpeciesScroll", scroll, screen)
+
+
+# --- #69 F1: the panel with the name field open ------------------------------------------------
+
+
+func _open_name_field() -> bool:
+	var rename: Button = Fp.control(_controls, "RenameButton") as Button
+	assert_object(rename).override_failure_message("no RenameButton").is_not_null()
+	if rename == null:
+		return false
+	await Fp.click(self, rename)
+	await Fp.frames(self, SETTLE_FRAMES)
+	var field: Control = Fp.control(_controls, "NameField")
+	var shown: bool = field != null and field.is_visible_in_tree()
+	assert_bool(shown).override_failure_message("Rename opened no NameField").is_true()
+	return shown
+
+
+func _check_open_fit(label: String) -> void:
+	var screen: Rect2 = Rect2(Vector2.ZERO, Vector2(WINDOW)).grow(EDGE)
+	var panel: Control = Fp.panel_of(_controls)
+	var panel_rect: Rect2 = panel.get_global_rect()
+	(
+		assert_bool(screen.encloses(panel_rect))
+		. override_failure_message("%s: the panel %s leaves the window" % [label, panel_rect])
+		. is_true()
+	)
+	var outside: Array[String] = []
+	for part_name: String in OPEN_PARTS:
+		var part: Control = Fp.control(_controls, part_name)
+		if part == null or not part.is_visible_in_tree():
+			outside.append("%s is missing or hidden" % part_name)
+			continue
+		var rect: Rect2 = part.get_global_rect()
+		if not screen.encloses(rect) or not panel_rect.grow(EDGE).encloses(rect):
+			outside.append("%s y %.0f..%.0f" % [part_name, rect.position.y, rect.end.y])
+	(
+		assert_array(outside)
+		. override_failure_message(
+			"%s: outside the window (height %d) or the panel: %s" % [label, WINDOW.y, outside]
+		)
+		. is_empty()
+	)
+	_check_apart(label)
+	_check_lists(label)
+
+
+func _check_apart(label: String) -> void:
+	var covering: Array[String] = []
+	for first: int in APART.size():
+		for second: int in range(first + 1, APART.size()):
+			var one: Control = Fp.control(_controls, APART[first])
+			var other: Control = Fp.control(_controls, APART[second])
+			if one == null or other == null:
+				continue
+			if one.get_global_rect().grow(-EDGE).intersects(other.get_global_rect().grow(-EDGE)):
+				covering.append("%s/%s" % [APART[first], APART[second]])
+	(
+		assert_array(covering)
+		. override_failure_message("%s: controls cover each other: %s" % [label, covering])
+		. is_empty()
+	)
+
+
+## Room made for the field must not take a whole list away: each still shows one row.
+func _check_lists(label: String) -> void:
+	var rows: Dictionary = {
+		"SpeciesScroll": Fp.species_button(_controls, Api.IDS[0]),
+		"TankScroll": Fp.name_button(_controls, Fp.row_uids(_controls)[0]),
+	}
+	for scroll_name: String in rows:
+		var scroll: Control = Fp.control(_controls, scroll_name)
+		var row: Control = rows[scroll_name]
+		(
+			assert_float(scroll.size.y)
+			. override_failure_message(
+				"%s: %s is %.0f high, less than a row" % [label, scroll_name, scroll.size.y]
+			)
+			. is_greater_equal(row.size.y - EDGE)
+		)
+
+
+## Ten fish, the first one on the card, then Rename.
+func _check_field_opened_on_a_full_tank(locale: String, species: StringName) -> void:
+	if not await _open(locale, species):
+		return
+	await _select_first_row()
+	if not await _open_name_field():
+		return
+	_check_open_fit("%s %s" % [locale, species])
+
+
+func test_69_f1_the_open_field_and_every_control_stay_in_the_window_in_english() -> void:
+	await _check_field_opened_on_a_full_tank("en", &"angelfish")
+
+
+func test_69_f1_the_open_field_and_every_control_stay_in_the_window_in_hungarian() -> void:
+	await _check_field_opened_on_a_full_tank("hu", &"angelfish")
+
+
+func test_69_f1_the_open_field_fits_with_a_bronze_corydoras_in_hungarian() -> void:
+	await _check_field_opened_on_a_full_tank("hu", &"bronze_corydoras")
+
+
+## F3c: the field stays open while fish are added, so the panel must still fit then.
+func test_69_f3c_fish_added_while_the_field_is_open_leave_every_control_in_the_window() -> void:
+	if not await _open_panel("hu"):
+		return
+	await Fp.select_species(self, _controls, &"angelfish")
+	await Fp.click(self, Fp.add_button(_controls))
+	await _select_first_row()
+	if not await _open_name_field():
+		return
+	for _press: int in 9:
+		await Fp.click(self, Fp.add_button(_controls))
+	await Fp.frames(self, SETTLE_FRAMES)
+	assert_int(_model.get_fish_count()).is_equal(10)
+	_check_open_fit("hu fish added while open")
