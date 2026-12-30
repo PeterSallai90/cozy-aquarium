@@ -1,11 +1,12 @@
 # ADR 0018: Save slot files, the own slot and the unsaved state
 
 - Status: Accepted (pull request for #214; gated by `needs:owner`)
-- Date: 2026-12-23; Amendment 1 (#215): 2026-12-25; Amendment 2 (#241): 2026-12-30
+- Date: 2026-12-23; Amendment 1 (#215): 2026-12-25; Amendment 2 (#241): 2026-12-30;
+  Amendment 3 (#242): 2026-12-30
 - Decision log reference: none (no row in the decisions table changes); implements the manual saves
   of D17
-- Issue: #214 (save slots). Used by #215 (autosave), #223 (main menu), #227 (thumbnails) and #229
-  (fish positions). Shared words and rules: #38.
+- Issue: #214 (save slots). Used by #215 (autosave), #223 (main menu), #227 (thumbnails), #229
+  (fish positions) and #242 (save labels). Shared words and rules: #38.
 
 ## Context
 
@@ -136,3 +137,71 @@ can change.
 
 - A replace costs one decode more than Save, about 20 to 30 ms for a full tank, once per press.
 - #227 and #242 replace or remove their sidecar files in the same place.
+
+## Amendment 3 (#242, save labels)
+
+- Status: Accepted (pull request for #242; gated by `needs:owner`). Rules 1 to 5 and 7 to 12 stay
+  in force; rules 3 and 11 also cover the label file.
+- Date: 2026-12-30
+
+### Context
+
+A manual save can have a label, a name of its own apart from the aquarium name. Renaming a save must
+not change its content, its `modified` stamp or whether the open aquarium counts as saved. A label
+must never end up on other content, also when a replace fails or is interrupted.
+
+### Decision
+
+13. **The label is a sidecar file.** The label of `<name>.json` is in `<name>.label` in the same
+    folder: UTF-8 JSON, written with `SaveStore.write_atomic`, for example
+    `{"label": "Before the big rocks"}`. No file means no label. The save file, its keys and
+    `format_version` do not change. Only `SaveLabels` (`game/systems/saves/`) reads and writes label files; it belongs to
+    `SaveSlots`.
+    - A label file that is missing, unreadable, larger than 64 KiB or not in this form counts as no
+      label, and listing never changes it. A readable label is kept as it is stored, also when it
+      breaks the name rules.
+    - The label is read at every listing and is not part of what rule 4 keeps in memory.
+    - The autosave never has a label. Only a manual slot that loads shows one.
+14. **A label belongs to the file name, and during a replace to the old bytes.** Saving to the own
+    slot leaves the label file alone, so the label stays. Before another slot is replaced, its label
+    file gets a second key, `only_for`, with the SHA-256 of the save file as it is then. A label with
+    `only_for` counts only while the save file has that hash.
+    - The write succeeds: the label no longer counts, and its file is removed. If that fails, the
+      file has no effect.
+    - The write fails: the old bytes are still there, the label counts, and `only_for` is taken out
+      again.
+    - The game stops in between: the hash decides, whichever bytes are there.
+    - The label file cannot be read or marked: the slot is not written (`WRITE_FAILED`).
+    - Before the own slot is written, a leftover `only_for` is resolved: taken out when the hash
+      fits, else the label file is removed.
+15. **A new save writes its label first.** If the label cannot be written, no save is made. If the
+    save then fails, the label file is removed. One that is left over does no harm: rule 1 never
+    gives its id to another slot.
+16. **A rename writes only the label file.** `AquariumSession.rename_slot()` first ends a running
+    autosave (rule 10), then reads the save again and refuses one that does not load. An empty label
+    removes the file. It is no Command and touches no model, history, own slot, baseline or autosave.
+
+    Delete removes the label file before the `.json` (rule 3).
+
+### Alternatives considered
+
+- **An optional key in the save file.** One file, and label and content always change together. But
+  every rename would write the whole aquarium again, the hash of the own file and the content hash
+  would need exceptions so that a rename leaves the aquarium saved, and the format would need a new
+  version that older builds refuse, for a text that is no part of the aquarium.
+- **Always tie the label to the hash of the save file**, as `autosave.link` does. Every Save would
+  then have to write the label again, and a stop between the two writes would lose it.
+- **Remove the label before a replace.** A failed write would leave the old content without its
+  label.
+- **One file with all labels.** A second truth about the folder, as the index file above, and one
+  damaged file would lose every label.
+- **`ConfigFile`, as for `autosave.link`.** A file that does not parse raises engine errors. The
+  strict reader `SaveJson` does not.
+
+### Consequences
+
+- A save copied by hand to another PC keeps its label only when both files are copied.
+- A save file replaced outside the game keeps the label of its name.
+- If `only_for` cannot be taken out before the own slot is written, the save goes on and the label
+  is lost. This needs an earlier failed or interrupted replace and a second failed write.
+- Listing reads one small file more for each slot that has a label.
