@@ -56,8 +56,12 @@ func _save() -> SaveResult:
 	return _session.call("save")
 
 
-func _save_copy() -> SaveResult:
-	return _session.call("save_copy")
+func _save_new() -> SaveResult:
+	var there: bool = _session.has_method("save_new")
+	assert_bool(there).override_failure_message("save_new() is missing").is_true()
+	if not there:
+		return SaveResult.failure(SaveResult.Kind.INTERNAL, "no save_new")
+	return _session.call("save_new")
 
 
 func _load(file_name: String) -> SaveResult:
@@ -97,7 +101,7 @@ func _files() -> Array[String]:
 	return result
 
 
-# --- A2, A3: save and save a copy -------------------------------------------------------------
+# --- A2, A3: save and save as new -------------------------------------------------------------
 
 
 func test_a02_the_first_save_writes_one_new_slot_and_keeps_the_undo_history() -> void:
@@ -134,14 +138,14 @@ func test_a03_save_overwrites_the_own_slot() -> void:
 	assert_str(_own()).is_equal(own)
 
 
-func test_a03_save_a_copy_makes_a_new_slot_and_later_saves_go_to_the_copy() -> void:
+func test_a03_save_as_new_makes_a_new_slot_and_later_saves_go_to_the_copy() -> void:
 	if not _start():
 		return
 	_rename("Original")
 	_save()
 	var original: String = _own()
 	var bytes: PackedByteArray = SaveFixtures.read_bytes(_dir.path_join(original))
-	assert_int(_save_copy().kind).is_equal(SaveResult.Kind.OK)
+	assert_int(_save_new().kind).is_equal(SaveResult.Kind.OK)
 	var copy: String = _own()
 	assert_str(copy).is_not_equal(original)
 	assert_int(_files().size()).is_equal(2)
@@ -151,10 +155,10 @@ func test_a03_save_a_copy_makes_a_new_slot_and_later_saves_go_to_the_copy() -> v
 	assert_bool(SaveFixtures.read_bytes(_dir.path_join(original)) == bytes).is_true()
 
 
-func test_a03_save_a_copy_without_an_own_slot_makes_the_first_slot() -> void:
+func test_a03_save_as_new_without_an_own_slot_makes_the_first_slot() -> void:
 	if not _start():
 		return
-	assert_int(_save_copy().kind).is_equal(SaveResult.Kind.OK)
+	assert_int(_save_new().kind).is_equal(SaveResult.Kind.OK)
 	assert_array(_files()).is_equal([_own()])
 
 
@@ -322,7 +326,7 @@ func test_a12_a_failed_first_save_links_no_slot_and_stays_unsaved() -> void:
 	assert_int(_save().kind).is_equal(SaveResult.Kind.WRITE_FAILED)
 	assert_str(_own()).is_equal("")
 	assert_bool(_unsaved()).is_true()
-	assert_int(_save_copy().kind).is_equal(SaveResult.Kind.WRITE_FAILED)
+	assert_int(_save_new().kind).is_equal(SaveResult.Kind.WRITE_FAILED)
 	assert_str(_own()).is_equal("")
 	assert_array(_files()).is_equal(["not_a_folder"])
 
@@ -342,14 +346,14 @@ func test_a12_a_failed_save_keeps_the_old_content_the_link_and_unsaved() -> void
 	assert_bool(SaveFixtures.read_bytes(_dir.path_join(own)) == bytes).is_true()
 
 
-func test_a12_a_failed_save_a_copy_keeps_the_old_slot_as_own_slot() -> void:
+func test_a12_a_failed_save_as_new_keeps_the_old_slot_as_own_slot() -> void:
 	if not _start():
 		return
 	_save()
 	var own: String = _own()
 	_rename("New")
 	_stamp = "not a stamp"
-	assert_int(_save_copy().kind).is_equal(SaveResult.Kind.INTERNAL)
+	assert_int(_save_new().kind).is_equal(SaveResult.Kind.INTERNAL)
 	assert_str(_own()).is_equal(own)
 	assert_bool(_unsaved()).is_true()
 	assert_array(_files()).is_equal([own])

@@ -14,6 +14,9 @@ extends RefCounted
 ##   save.load.cancel (focused) and save.load.confirm.
 ## #215: main has the injectable recovery_at_start (the rig sets false unless a test asks for the
 ## start question), get_session() and the node "Autosaver".
+## #241: Overlay also holds "SaveSlotPicker". Its rows are SaveRow nodes with one "Save here"
+## button each. open() does not ask for the picker, so that only the tests that need it fail
+## without it.
 ## Buttons are found by the text they show, and texts are read from all visible Labels and
 ## Buttons, so no other node name matters.
 
@@ -188,8 +191,8 @@ static func buttons(root: Node, key: String) -> Array[Button]:
 func menu_entry(key: String) -> Button:
 	for button: Button in buttons(overlay(), key):
 		var inside: bool = false
-		for other: Control in [save_list(), settings_screen(), dialog()]:
-			inside = inside or other.is_ancestor_of(button)
+		for other: Control in [save_list(), settings_screen(), dialog(), picker()]:
+			inside = inside or (other != null and other.is_ancestor_of(button))
 		if not inside:
 			return button
 	return null
@@ -292,6 +295,107 @@ func dialog_buttons() -> Array[String]:
 		if control is Button:
 			result.append(shown(control))
 	return result
+
+
+# --- the slot picker (#241) -----------------------------------------------------------------
+
+
+func picker() -> Control:
+	return part("SaveSlotPicker")
+
+
+func picker_open() -> bool:
+	return is_shown("SaveSlotPicker")
+
+
+## True when the picker is open; else the test fails.
+func expect_picker() -> bool:
+	if picker_open():
+		return true
+	_fail("the slot picker is not open")
+	return false
+
+
+## Focuses the button and presses it, as a player does, so that the focus has somewhere to
+## come back to.
+func activate(button: Button, what: String = "button") -> bool:
+	if button != null and button.is_visible_in_tree() and not button.disabled:
+		button.grab_focus()
+	return await press(button, what)
+
+
+## Opens the picker from the menu, by "Save as…" or, without an own slot, by Save.
+func open_picker(key: String = "menu.game.save_as") -> bool:
+	if not menu_open():
+		await open_menu()
+	return await activate(menu_entry(key), "menu entry %s" % key) and expect_picker()
+
+
+## The one button of the picker with the text; null when there is none.
+func picker_button(key: String) -> Button:
+	if picker() == null:
+		return null
+	var found: Array[Button] = buttons(picker(), key)
+	return found[0] if not found.is_empty() else null
+
+
+func choose_new() -> bool:
+	return expect_picker() and await activate(picker_button("save.slot.new"), "New save")
+
+
+## The first save of an aquarium without an own slot: Save, then New save.
+func first_save() -> bool:
+	return await choose("menu.game.save") and await choose_new()
+
+
+func picker_cancel() -> bool:
+	return expect_picker() and await activate(picker_button("save.slot.cancel"), "picker Cancel")
+
+
+## One entry per row of the picker, in list order: {"row", "choose"}.
+func picker_rows() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if picker() == null:
+		return result
+	for button: Button in buttons(picker(), "save.slot.choose"):
+		var row: Node = button
+		while row != picker() and not row is SaveRow:
+			row = row.get_parent()
+		result.append({"row": row as Control, "choose": button})
+	return result
+
+
+## The row of the picker that shows the text; empty (and a failed test) when none does.
+func picker_row(text: String) -> Dictionary:
+	for entry: Dictionary in picker_rows():
+		if has_text(entry["row"] as Control, text):
+			return entry
+	var seen: Array[String] = texts(picker()) if picker() != null else []
+	_fail("no picker row shows '%s' in %s" % [text, seen])
+	return {}
+
+
+## Presses "Save here" of the row that shows the text.
+func choose_slot(text: String) -> bool:
+	if not expect_picker():
+		return false
+	var entry: Dictionary = picker_row(text)
+	return not entry.is_empty() and await activate(entry["choose"], "Save here of %s" % text)
+
+
+func focus_owner() -> Control:
+	return menu.get_viewport().gui_get_focus_owner()
+
+
+## The own slot of the session; "" without one.
+func own_slot() -> String:
+	var used: RefCounted = session()
+	return "" if used == null else str(used.call("get_own_slot"))
+
+
+func unsaved() -> bool:
+	var used: RefCounted = session()
+	return used != null and used.call("is_unsaved")
 
 
 # --- autosave (#215) ------------------------------------------------------------------------

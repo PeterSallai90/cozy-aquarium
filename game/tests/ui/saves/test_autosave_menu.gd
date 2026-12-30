@@ -323,7 +323,8 @@ func test_b13_after_undo_the_autosave_loads_with_no_question() -> void:
 	if not await _open():
 		return
 	await _m.open_menu()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return
 	await _m.choose("menu.game.resume")
 	await _m.rename("Work")
 	await _m.autosave_now()
@@ -351,7 +352,8 @@ func test_b06_save_in_the_menu_removes_the_autosave_from_the_list() -> void:
 	await _m.rename("Mine")
 	await _m.autosave_now()
 	await _m.open_menu()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return
 	await _m.choose("menu.game.load")
 	assert_int(_m.rows().size()).is_equal(2)
 	assert_bool(_m.has_text(_m.save_list(), _mark())).is_false()
@@ -366,7 +368,8 @@ func _saved_then_broken(remove: bool) -> String:
 		return ""
 	await _m.rename("Mine")
 	await _m.open_menu()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return ""
 	await _m.choose("menu.game.resume")
 	var made: Array[String] = _m.new_files(["other.json"])
 	assert_int(made.size()).is_equal(1)
@@ -473,7 +476,8 @@ func _open_from_question_while_unsaved(with_own_slot: bool) -> bool:
 		return false
 	if with_own_slot:
 		await _m.open_menu()
-		await _m.choose("menu.game.save")
+		if not await _m.first_save():
+			return false
 		await _m.choose("menu.game.resume")
 	await _m.rename("Changed")
 	await _m.open_list()
@@ -540,7 +544,8 @@ func test_m2_a_saved_aquarium_gets_no_extra_question() -> void:
 	if not await _open_with_leftover():
 		return
 	await _m.open_menu()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return
 	await _m.choose("menu.game.load")
 	await _m.press_load("Other")
 	await _m.answer("save.recover.open")
@@ -561,7 +566,8 @@ func test_m1_the_autosave_row_says_changes_are_lost_when_it_has_a_slot() -> void
 	if not await _open_with_leftover():
 		return
 	await _m.open_menu()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return
 	await _m.choose("menu.game.resume")
 	await _m.rename("Changed")
 	await _m.open_list()

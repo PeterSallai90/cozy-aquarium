@@ -1,6 +1,7 @@
 # gdlint: disable=max-public-methods
 extends GdUnitTestSuite
 ## #214: the in-game menu in the real main scene (A1 entries and blocking, A2, A3, A12).
+## #241: "Save as…" replaced "Save a copy" (F1), and the first Save goes through the picker.
 
 const Menu := preload("res://tests/helpers/save_menu_rig.gd")
 const Slots := preload("res://tests/helpers/save_slot_rig.gd")
@@ -12,7 +13,7 @@ const Factory := preload("res://tests/helpers/factory.gd")
 const ENTRIES: Array[String] = [
 	"menu.game.resume",
 	"menu.game.save",
-	"menu.game.save_copy",
+	"menu.game.save_as",
 	"menu.game.load",
 	"settings.open_button",
 ]
@@ -47,6 +48,20 @@ func test_a01_the_menu_button_opens_the_menu_with_its_five_entries() -> void:
 	assert_bool(WorldInput.is_blocked(get_tree())).is_true()
 	for key: String in ENTRIES:
 		assert_object(_m.menu_entry(key)).override_failure_message(key).is_not_null()
+
+
+func test_f01_the_menu_offers_save_and_save_as_and_no_save_a_copy() -> void:
+	if not await _m.open(self, _dir):
+		return
+	await _m.open_menu()
+	var save_as: Button = _m.menu_entry("menu.game.save_as")
+	assert_object(_m.menu_entry("menu.game.save")).is_not_null()
+	assert_object(save_as).override_failure_message("no Save as… entry").is_not_null()
+	if save_as != null:
+		assert_str(Menu.shown(save_as)).is_equal("Save as…")
+	for text: String in Menu.texts(_m.overlay()):
+		assert_str(text).is_not_equal("Save a copy")
+		assert_str(text).is_not_equal("menu.game.save_copy")
 
 
 func test_a01_resume_closes_the_menu_and_frees_the_room() -> void:
@@ -183,13 +198,14 @@ func test_a01_tab_stays_inside_the_menu() -> void:
 			return
 
 
-func test_a02_save_writes_a_new_slot_and_shows_a_saved_note() -> void:
+func test_a02_the_first_save_writes_a_new_slot_and_shows_a_saved_note() -> void:
 	if not await _m.open(self, _dir):
 		return
 	await _m.rename("Mine")
 	await _m.open_menu()
 	assert_bool(_m.shows("save.status.saved")).is_false()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return
 	assert_int(_m.files().size()).is_equal(1)
 	assert_str(_m.stored_name(_m.files()[0])).is_equal("Mine")
 	assert_bool(_m.notice_shows("save.status.saved")).is_true()
@@ -198,16 +214,18 @@ func test_a02_save_writes_a_new_slot_and_shows_a_saved_note() -> void:
 	assert_int(_m.part("SaveNotice").mouse_filter).is_equal(Control.MOUSE_FILTER_IGNORE)
 
 
-func test_a03_save_overwrites_and_save_a_copy_adds_a_slot_that_later_saves_use() -> void:
+func test_a03_save_overwrites_and_save_as_adds_a_slot_that_later_saves_use() -> void:
 	if not await _m.open(self, _dir):
 		return
 	await _m.rename("One")
 	await _m.open_menu()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return
 	var first: Array[String] = _m.files()
 	await _m.choose("menu.game.save")
 	assert_array(_m.files()).is_equal(first)
-	await _m.choose("menu.game.save_copy")
+	if not await _m.open_picker() or not await _m.choose_new():
+		return
 	var copies: Array[String] = _m.new_files(first)
 	assert_int(copies.size()).is_equal(1)
 	if copies.size() != 1:
@@ -225,7 +243,8 @@ func test_a12_a_failed_save_tells_the_player_until_the_menu_closes() -> void:
 	if not await _m.open(self, _dir):
 		return
 	await _m.open_menu()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return
 	if _m.files().size() != 1:
 		assert_int(_m.files().size()).is_equal(1)
 		return

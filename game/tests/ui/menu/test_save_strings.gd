@@ -8,7 +8,7 @@ const STRINGS: Dictionary = {
 	"menu.game.open_button": ["Menu", "Menü"],
 	"menu.game.resume": ["Resume", "Vissza az akváriumhoz"],
 	"menu.game.save": ["Save", "Mentés"],
-	"menu.game.save_copy": ["Save a copy", "Másolat mentése"],
+	"menu.game.save_as": ["Save as…", "Mentés másként…"],
 	"menu.game.load": ["Load", "Betöltés"],
 	"save.default_name": ["My aquarium", "Akváriumom"],
 	"save.list.title": ["Saved aquariums", "Mentett akváriumok"],
@@ -67,7 +67,29 @@ const REMOVED: Array[String] = [
 	"save.revert.body",
 	"save.revert.confirm",
 	"save.revert.cancel",
+	"menu.game.save_copy",
 ]
+## #241 "New strings and assets".
+const PICKER_STRINGS: Dictionary = {
+	"save.slot.title": ["Where to save?", "Hova mentsem?"],
+	"save.slot.new": ["New save", "Új mentés"],
+	"save.slot.current": ["Current save", "Jelenlegi mentés"],
+	"save.slot.choose": ["Save here", "Mentés ide"],
+	"save.slot.cancel": ["Cancel", "Mégse"],
+	"save.replace.title": ["Replace this save?", "Felülírod ezt a mentést?"],
+	"save.replace.body":
+	[
+		'"{name}" ({date}) will be replaced. This cannot be undone.',
+		"„{name}” ({date}) felülíródik. Ez nem vonható vissza."
+	],
+	"save.replace.body_damaged":
+	[
+		"This save is damaged. Saving here replaces it.",
+		"Ez a mentés sérült. Ha ide mentesz, felülírod."
+	],
+	"save.replace.confirm": ["Replace", "Felülírás"],
+	"save.replace.cancel": ["Cancel", "Mégse"],
+}
 const AUTOSAVE_STRINGS: Dictionary = {
 	"save.list.autosave": ["Autosave", "Automatikus mentés"],
 	"save.status.autosave_failed":
@@ -114,7 +136,7 @@ func test_a11_every_save_key_has_the_hungarian_text_of_the_issue() -> void:
 
 
 func test_a08_the_replaced_questions_keys_are_in_no_localization_file() -> void:
-	assert_int(REMOVED.size()).is_equal(9)
+	assert_int(REMOVED.size()).is_equal(10)
 	var found: PackedStringArray = PackedStringArray()
 	for file: String in ["en.po", "hu.po", "messages.pot"]:
 		var text: String = FileAccess.get_file_as_string("res://localization/%s" % file)
@@ -142,3 +164,22 @@ func test_215_every_autosave_key_has_the_english_text_of_the_issue() -> void:
 
 func test_215_every_autosave_key_has_the_hungarian_text_of_the_issue() -> void:
 	_assert_autosave_strings("hu.po", 1)
+
+
+func _assert_picker_strings(file: String, column: int) -> void:
+	var translation: Translation = load("res://localization/%s" % file) as Translation
+	var wrong: PackedStringArray = PackedStringArray()
+	for key: String in PICKER_STRINGS:
+		var text: String = String(translation.get_message(key))
+		if text != PICKER_STRINGS[key][column]:
+			wrong.append("%s: '%s'" % [key, text])
+	assert_array(wrong).override_failure_message("%s: %s" % [file, wrong]).is_empty()
+
+
+func test_241_every_picker_key_has_the_english_text_of_the_issue() -> void:
+	assert_int(PICKER_STRINGS.size()).is_equal(10)
+	_assert_picker_strings("en.po", 0)
+
+
+func test_241_every_picker_key_has_the_hungarian_text_of_the_issue() -> void:
+	_assert_picker_strings("hu.po", 1)

@@ -39,7 +39,8 @@ func _open() -> bool:
 func _saved_then_changed() -> String:
 	await _m.rename("Mine")
 	await _m.open_menu()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return ""
 	var made: Array[String] = _m.new_files(["other.json"])
 	assert_int(made.size()).is_equal(1)
 	if made.size() != 1:
@@ -157,7 +158,8 @@ func test_a20_a_saved_aquarium_loads_without_a_question() -> void:
 		return
 	await _m.rename("Mine")
 	await _m.open_menu()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return
 	await _m.choose("menu.game.load")
 	await _m.press_load("Other")
 	assert_bool(_m.dialog_open()).is_false()
@@ -255,7 +257,8 @@ func test_a09_after_deleting_its_own_slot_the_aquarium_stays_open_and_unsaved() 
 		return
 	await _m.rename("Mine")
 	await _m.open_menu()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return
 	await _m.choose("menu.game.load")
 	await _m.press_delete("Mine")
 	await _m.answer("save.delete.confirm")
@@ -295,8 +298,10 @@ func test_a11_write_failed_has_its_text() -> void:
 	if not await _m.open(self, _dir.path_join("file")):
 		return
 	await _m.open_menu()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return
 	assert_bool(_m.notice_shows("save.error.write_failed")).is_true()
+	assert_bool(_m.picker_open()).is_true()
 
 
 func test_a11_path_refused_has_its_text_and_writes_nothing() -> void:
@@ -304,8 +309,10 @@ func test_a11_path_refused_has_its_text_and_writes_nothing() -> void:
 	if not await _m.open(self, folder):
 		return
 	await _m.open_menu()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return
 	assert_bool(_m.notice_shows("save.error.path_refused")).is_true()
+	assert_bool(_m.picker_open()).is_true()
 	assert_bool(DirAccess.dir_exists_absolute(folder)).is_false()
 
 
@@ -317,6 +324,8 @@ func test_a11_internal_has_its_text_and_writes_nothing() -> void:
 	# A variant the writer refuses.
 	_m.s.model.get_fish_at(0).variant = 256
 	await _m.open_menu()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return
 	assert_bool(_m.notice_shows("save.error.internal")).is_true()
+	assert_bool(_m.picker_open()).is_true()
 	assert_array(_m.files()).is_empty()

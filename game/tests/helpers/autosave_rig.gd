@@ -144,8 +144,19 @@ func save() -> SaveResult:
 	return session.call("save")
 
 
-func save_copy() -> SaveResult:
-	return session.call("save_copy")
+func save_new() -> SaveResult:
+	if not session.has_method("save_new"):
+		_fail("AquariumSession.save_new() is missing")
+		return SaveResult.failure(SaveResult.Kind.INTERNAL, "no save_new")
+	return session.call("save_new")
+
+
+## #241: saves over an existing slot.
+func save_to(file_name: String, shown_damaged: bool = false) -> SaveResult:
+	if not session.has_method("save_to"):
+		_fail("AquariumSession.save_to() is missing")
+		return SaveResult.failure(SaveResult.Kind.INTERNAL, "no save_to")
+	return session.call("save_to", file_name, shown_damaged)
 
 
 func load_slot(file_name: String) -> SaveResult:

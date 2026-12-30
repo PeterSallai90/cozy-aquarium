@@ -70,7 +70,8 @@ func test_a03_a_row_offers_only_load_and_delete() -> void:
 	if not await _m.open(self, _dir):
 		return
 	await _m.open_menu()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return
 	await _m.choose("menu.game.load")
 	var rows: Array[Dictionary] = _m.rows()
 	assert_int(rows.size()).is_equal(4)
@@ -171,7 +172,8 @@ func test_a06_the_empty_text_is_gone_once_a_save_exists() -> void:
 		return
 	assert_bool(_m.shows("save.list.empty")).is_true()
 	await _m.esc()
-	await _m.choose("menu.game.save")
+	if not await _m.first_save():
+		return
 	await _m.choose("menu.game.load")
 	assert_bool(_m.shows("save.list.empty")).is_false()
 	assert_int(_m.rows().size()).is_equal(1)
