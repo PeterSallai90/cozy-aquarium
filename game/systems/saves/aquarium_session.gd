@@ -80,14 +80,33 @@ func loses_aquarium(file_name: String = "") -> bool:
 func save() -> SaveResult:
 	finish_autosave()
 	if _own_slot.is_empty() or _slots.kind_of(_own_slot) == SaveResult.Kind.NEWER_VERSION:
-		return save_copy()
+		return save_new()
 	return _save_to(_own_slot)
 
 
 ## Writes a new slot, which becomes the own slot.
-func save_copy() -> SaveResult:
+func save_new() -> SaveResult:
 	finish_autosave()
 	return _save_to(_slots.new_file_name())
+
+
+## Saves over an existing slot, which becomes the own slot (ADR 0018 Amendment 2). The file is read
+## again first: a newer, unreadable or deleted one is not written, except that a removed own file
+## is made again. `shown_damaged` says that the player agreed to replace a damaged save: another
+## slot that loads again by now is not written (LOADS_AGAIN). The autosave is never a target.
+func save_to(file_name: String, shown_damaged: bool = false) -> SaveResult:
+	finish_autosave()
+	if file_name == SaveSlots.AUTOSAVE_FILE:
+		return SaveResult.failure(SaveResult.Kind.INTERNAL, "the autosave is no slot to save to")
+	var refusal: SaveResult.Kind = _refusal(file_name, shown_damaged)
+	if refusal != SaveResult.Kind.OK:
+		# The list goes by size and time: it could go on showing what the file held before.
+		_slots.forget(file_name)
+		return SaveResult.failure(refusal, "the slot is not written over")
+	# Before the write, so that no crash leaves a link to the replaced content (ADR 0019 rule 8).
+	if file_name != _own_slot and _slots.unlink(file_name) != OK:
+		return SaveResult.failure(SaveResult.Kind.WRITE_FAILED, "the autosave link stays")
+	return _save_to(file_name)
 
 
 ## Replaces the aquarium by the slot; on any failure nothing changes. After a success the order
@@ -248,6 +267,20 @@ func _drop_autosave() -> Error:
 	var error: Error = _slots.remove_autosave()
 	_holds = AutosaveJob.Holds.NONE if error == OK else AutosaveJob.Holds.GIVEN_UP
 	return error
+
+
+## OK when save_to() may write over what the file holds now.
+func _refusal(file_name: String, shown_damaged: bool) -> SaveResult.Kind:
+	var own: bool = file_name == _own_slot
+	var found: SaveResult.Kind = _slots.kind_of(file_name)
+	match found:
+		SaveResult.Kind.OK:
+			return SaveResult.Kind.LOADS_AGAIN if shown_damaged and not own else found
+		SaveResult.Kind.DAMAGED:
+			return SaveResult.Kind.OK
+		SaveResult.Kind.NOT_FOUND:
+			return SaveResult.Kind.OK if own and not _slots.has_entry(file_name) else found
+	return found
 
 
 func _save_to(file_name: String) -> SaveResult:

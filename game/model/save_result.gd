@@ -5,8 +5,10 @@ extends RefCounted
 ## NOT_FOUND means "not found or unreadable". INTERNAL is a programming error (a model the writer
 ## refuses, a bad argument or a re-entrant call): nothing was touched and nothing was written.
 ## detail is for developers only and is never shown to the player.
+## LOADS_AGAIN is no error to show: only AquariumSession.save_to() returns it, for a save that was
+## damaged when the player was asked and loads now.
 
-enum Kind { OK, NOT_FOUND, DAMAGED, NEWER_VERSION, PATH_REFUSED, WRITE_FAILED, INTERNAL }
+enum Kind {OK, NOT_FOUND, DAMAGED, NEWER_VERSION, PATH_REFUSED, WRITE_FAILED, INTERNAL, LOADS_AGAIN}
 
 var kind: Kind = Kind.INTERNAL
 ## Set only by a successful decode.
