@@ -1,9 +1,9 @@
 class_name GameMenu
 extends Control
 ## The in-game menu (#214): the Menu button and, over a dimmer that blocks the world (ADR 0008
-## Amendment 3), the menu page, the slot list, the slot picker (#241), a settings screen and the
-## question dialog. One Esc is one step back. It asks the AquariumSession to save, load and delete;
-## the fish swim on.
+## Amendment 3), the menu page, the slot list, the slot picker (#241) with the name step of a new
+## save (#242), a settings screen and the question dialog. One Esc is one step back. It asks the
+## AquariumSession to save, load, rename and delete; the fish swim on.
 ## It also shows the recovery question of an autosave (#215) and the two autosave notes.
 
 ## Before the overlay shows: the panels of the HUD close now.
@@ -16,6 +16,8 @@ const NOTICE_TOP_MARGIN: float = 8.0
 const NOTICE_BOTTOM_MARGIN: float = 20.0
 
 var _session: AquariumSession = null
+## Only read, for the placeholder of the name step.
+var _model: AquariumModel = null
 ## The slot the open question is about.
 var _asked_file: String = ""
 ## The save the replace question is about, as the question showed it.
@@ -37,6 +39,7 @@ var _at_start: bool = false
 @onready var _settings_button: Button = $Overlay/MenuPage/Box/Layout/SettingsButton
 @onready var _list: SaveList = $Overlay/SaveList
 @onready var _picker: SaveSlotPicker = $Overlay/SaveSlotPicker
+@onready var _name_step: SaveNameStep = $Overlay/SaveNameStep
 @onready var _settings: Control = $Overlay/SettingsScreen
 @onready var _dialog: SaveQuestionDialog = $Overlay/SaveQuestionDialog
 @onready var _notice: SaveNotice = $SaveNotice
@@ -45,8 +48,9 @@ var _at_start: bool = false
 
 
 ## Before the node enters the tree.
-func setup(session: AquariumSession) -> void:
+func setup(session: AquariumSession, model: AquariumModel) -> void:
 	_session = session
+	_model = model
 
 
 func _ready() -> void:
@@ -60,6 +64,9 @@ func _ready() -> void:
 	_list.load_requested.connect(_on_load_requested)
 	_list.delete_requested.connect(_on_delete_requested)
 	_list.close_requested.connect(_close_list)
+	_list.rename_requested.connect(_on_rename_requested)
+	_name_step.confirmed.connect(_on_name_confirmed)
+	_name_step.cancelled.connect(_close_name_step)
 	_picker.new_requested.connect(_on_new_requested)
 	_picker.slot_requested.connect(_on_slot_requested)
 	_picker.cancel_requested.connect(_close_picker)
@@ -109,6 +116,7 @@ func close() -> void:
 	_overlay.hide()
 	_list.hide()
 	_picker.hide()
+	_name_step.hide()
 	_settings.close()
 	_notice.clear()
 	_menu_button.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
@@ -125,10 +133,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	# At game start only a button answers (#215 B12): the dialog ignores cancel() then.
 	if _dialog.is_active():
 		_dialog.cancel()
+	elif _name_step.visible:
+		_close_name_step()
 	elif _picker.visible:
 		_close_picker()
 	elif _list.visible:
-		_close_list()
+		# A field with the focus reads Esc itself; from anywhere else it is cancelled here.
+		if not _list.cancel_rename():
+			_close_list()
 	else:
 		close()
 
@@ -139,6 +151,7 @@ func _show_overlay() -> void:
 	_notice.clear()
 	_list.hide()
 	_picker.hide()
+	_name_step.hide()
 	_overlay.show()
 	_menu_button.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	opened.emit()
@@ -207,14 +220,46 @@ func _on_picker_saved() -> void:
 	_notice.show_saved()
 
 
+## A new save is named first, or left without a name (#242 G5).
 func _on_new_requested() -> void:
 	_notice.clear()
-	var result: SaveResult = _session.save_new()
+	_picker.hide()
+	_name_step.open(_model.get_aquarium_name())
+
+
+func _on_name_confirmed(label: String) -> void:
+	_notice.clear()
+	var result: SaveResult = _session.save_new(label)
 	if result.is_ok():
+		_name_step.hide()
 		_on_picker_saved()
 		return
 	_notice.show_error(result.kind)
+	_name_step.focus_field()
+
+
+## Back to the picker without writing: by Cancel or by Esc.
+func _close_name_step() -> void:
+	_notice.clear()
+	_name_step.hide()
+	_picker.show()
 	_picker.focus_new()
+
+
+## A save that does not load any more rebuilds the list; a label that cannot be written leaves the
+## row as it was (#242 G19, G20).
+func _on_rename_requested(file_name: String, label: String) -> void:
+	_notice.clear()
+	var result: SaveResult = _session.rename_slot(file_name, label)
+	match result.kind:
+		SaveResult.Kind.OK:
+			_list.set_label(file_name, label)
+			return
+		SaveResult.Kind.DAMAGED, SaveResult.Kind.NEWER_VERSION, SaveResult.Kind.NOT_FOUND:
+			_refresh_list()
+		_:
+			_list.cancel_rename()
+	_notice.show_error(result.kind)
 
 
 ## The current save is written at once; any other is asked about first (#241 F6, F7).

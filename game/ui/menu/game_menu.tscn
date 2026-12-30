@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://ui/saves/save_notice.tscn" id="5_notice"]
 [ext_resource type="Theme" path="res://ui/theme/menu_theme.tres" id="6_theme"]
 [ext_resource type="PackedScene" path="res://ui/saves/save_slot_picker.tscn" id="7_picker"]
+[ext_resource type="PackedScene" path="res://ui/saves/save_name_step.tscn" id="8_name"]
 
 [node name="GameMenu" type="Control"]
 layout_mode = 3
@@ -96,6 +97,10 @@ visible = false
 layout_mode = 1
 
 [node name="SaveSlotPicker" parent="Overlay" instance=ExtResource("7_picker")]
+visible = false
+layout_mode = 1
+
+[node name="SaveNameStep" parent="Overlay" instance=ExtResource("8_name")]
 visible = false
 layout_mode = 1
 

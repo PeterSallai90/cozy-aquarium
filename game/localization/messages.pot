@@ -389,6 +389,9 @@ msgstr ""
 msgid "save.load.title"
 msgstr ""
 
+msgid "save.name.title"
+msgstr ""
+
 msgid "save.recover.body"
 msgstr ""
 

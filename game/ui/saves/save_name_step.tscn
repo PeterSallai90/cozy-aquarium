@@ -1,0 +1,61 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/saves/save_name_step.gd" id="1_script"]
+[ext_resource type="Theme" path="res://ui/theme/menu_theme.tres" id="2_theme"]
+[ext_resource type="Script" path="res://ui/naming/name_field.gd" id="3_field"]
+
+[node name="SaveNameStep" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_script")
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Box" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(640, 0)
+layout_mode = 2
+
+[node name="Layout" type="VBoxContainer" parent="Center/Box"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TitleLabel" type="Label" parent="Center/Box/Layout"]
+layout_mode = 2
+theme_type_variation = &"MenuTitleLabel"
+text = "save.name.title"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="NameField" type="LineEdit" parent="Center/Box/Layout"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+auto_translate_mode = 2
+script = ExtResource("3_field")
+
+[node name="Buttons" type="HBoxContainer" parent="Center/Box/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="SaveButton" type="Button" parent="Center/Box/Layout/Buttons"]
+custom_minimum_size = Vector2(160, 0)
+layout_mode = 2
+text = "menu.game.save"
+
+[node name="CancelButton" type="Button" parent="Center/Box/Layout/Buttons"]
+custom_minimum_size = Vector2(160, 0)
+layout_mode = 2
+text = "save.slot.cancel"

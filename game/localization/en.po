@@ -390,6 +390,9 @@ msgstr "Load"
 msgid "save.load.title"
 msgstr "Load this save?"
 
+msgid "save.name.title"
+msgstr "Name this save (optional)"
+
 msgid "save.recover.body"
 msgstr "If you go on without it, it will be lost."
 
