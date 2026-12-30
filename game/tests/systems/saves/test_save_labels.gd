@@ -292,6 +292,40 @@ func test_g18_settle_takes_a_fitting_mark_out_and_removes_a_stale_label() -> voi
 	assert_bool(FileAccess.file_exists(_path(FILE))).is_false()
 
 
+func test_g18_bind_fails_on_a_locked_save_and_leaves_the_label_file() -> void:
+	var labels: RefCounted = _start()
+	if labels == null:
+		return
+	Labels.write(_dir, SLOT, "Keep")
+	var file_bytes: PackedByteArray = SaveFixtures.read_bytes(_path(FILE))
+	Rig.lock(_dir, SLOT)
+	var error: Error = labels.call("bind", SLOT)
+	Rig.unlock(_dir, SLOT)
+	assert_int(error).is_not_equal(OK)
+	assert_bool(SaveFixtures.read_bytes(_path(FILE)) == file_bytes).is_true()
+
+
+func test_g18_settle_keeps_a_bound_label_while_the_save_is_locked() -> void:
+	var labels: RefCounted = _start()
+	if labels == null:
+		return
+	Labels.write(_dir, SLOT, "Keep", _save_hash())
+	Rig.lock(_dir, SLOT)
+	labels.call("settle", SLOT)
+	Rig.unlock(_dir, SLOT)
+	assert_str(_read(labels)).is_equal("Keep")
+
+
+func test_g18_settle_removes_a_bound_label_when_nothing_is_at_the_save_path() -> void:
+	var labels: RefCounted = _start()
+	if labels == null:
+		return
+	Labels.write(_dir, SLOT, "Stale", _save_hash())
+	DirAccess.remove_absolute(_path(SLOT))
+	labels.call("settle", SLOT)
+	assert_bool(FileAccess.file_exists(_path(FILE))).is_false()
+
+
 func test_g22_remove_is_ok_without_a_file_and_reports_a_refused_removal() -> void:
 	var labels: RefCounted = _start()
 	if labels == null:
