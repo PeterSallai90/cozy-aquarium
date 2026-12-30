@@ -44,24 +44,35 @@ func write(slot_file: String, label: String) -> Error:
 
 
 ## Ties the label to the bytes the save file has now, before they are replaced. OK when there is no
-## label to tie; an error when the file is there but cannot be read or written.
+## label to tie; an error when the label file cannot be read or written, or the save cannot be
+## hashed. The label file is then unchanged.
 func bind(slot_file: String) -> Error:
 	var content: Dictionary = {}
 	var error: Error = _load(slot_file, content)
 	# A mark that is there already is of other content: tying it again would revive its label.
 	if error != OK or content.is_empty() or content.has(_ONLY_FOR_KEY):
 		return error
-	content[_ONLY_FOR_KEY] = _save_hash(slot_file)
+	var save_hash: String = _save_hash(slot_file)
+	if save_hash.is_empty():
+		return ERR_FILE_CANT_READ
+	content[_ONLY_FOR_KEY] = save_hash
 	return _store(slot_file, content)
 
 
-## Takes a fitting only_for out; a label file whose mark does not fit is removed. A failure is left:
-## a mark that stays is judged by its hash.
+## Takes a fitting only_for out; a label file whose mark does not fit is removed. A failure is left,
+## and so is a mark while the save is there but cannot be hashed: a mark that stays is judged by its
+## hash.
 func settle(slot_file: String) -> void:
 	var content: Dictionary = {}
 	if _load(slot_file, content) != OK or not content.has(_ONLY_FOR_KEY):
 		return
-	if content[_ONLY_FOR_KEY] == _save_hash(slot_file):
+	var save_hash: String = _save_hash(slot_file)
+	var path: String = _folder.path_join(slot_file)
+	# A locked save has no hash: that does not make it other content.
+	var is_there: bool = FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path)
+	if save_hash.is_empty() and is_there:
+		return
+	if content[_ONLY_FOR_KEY] == save_hash:
 		write(slot_file, content[_LABEL_KEY])
 	else:
 		remove(slot_file)
