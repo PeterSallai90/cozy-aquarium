@@ -1,7 +1,7 @@
 # ADR 0019: Autosave file, link, worker thread and life cycle
 
 - Status: Accepted (pull request for #215; gated by `needs:owner`)
-- Date: 2026-12-25
+- Date: 2026-12-25; Amendment 1 (#241): 2026-12-30
 - Decision log reference: none (no row in the decisions table changes); implements the autosave of
   D17
 - Issue: #215 (autosave). Used by #223 (main menu), #227 (thumbnails) and #49 (performance). Shared
@@ -133,3 +133,37 @@ fish, no items in the scene, no rendering) was longer than 16 ms.
 - New code that reads or writes saves goes through `AquariumSession`.
 - #227 adds its picture to the files of the autosave slot; the picture is taken on the main thread.
 - #49 verifies the frame limit with rendering.
+
+## Amendment 1 (#241, replacing a slot)
+
+- Status: Accepted (pull request for #241; gated by `needs:owner`). Rules 1 to 7 stay in force,
+  with one change to rule 2: where there is no link, Save opens the slot picker instead of making a
+  new slot.
+- Date: 2026-12-30
+
+### Context
+
+With #241 a slot can get the content of another aquarium. An autosave left from an earlier run may
+be linked to that slot. Opening it later and pressing Save would write over the new content without
+a question.
+
+### Decision
+
+8. **The link goes before the slot is replaced.** Before `AquariumSession.save_to()` writes a slot
+   that is not the own slot, `SaveSlots.unlink()` removes `autosave.link` if it names that slot.
+   - The hash in the link is not checked. While the autosave is unreadable the hash cannot match,
+     but the link would count again as soon as the file can be read.
+   - When the link cannot be removed or read, the slot is not written and the save fails with
+     `WRITE_FAILED`.
+   - The autosave itself stays.
+
+### Alternatives considered
+
+- **Remove the link after the write.** A crash or a failed delete between the two would leave the
+  wrong link in place. With the link removed first, the worst case is that the player is asked for
+  a slot once more.
+
+### Consequences
+
+- When the write fails after the link was removed, the autosave has lost its slot. Its work is
+  safe, and Save asks where to put it.

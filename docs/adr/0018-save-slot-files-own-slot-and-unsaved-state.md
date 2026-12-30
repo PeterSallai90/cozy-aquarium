@@ -1,7 +1,7 @@
 # ADR 0018: Save slot files, the own slot and the unsaved state
 
 - Status: Accepted (pull request for #214; gated by `needs:owner`)
-- Date: 2026-12-23; Amendment 1 (#215): 2026-12-25
+- Date: 2026-12-23; Amendment 1 (#215): 2026-12-25; Amendment 2 (#241): 2026-12-30
 - Decision log reference: none (no row in the decisions table changes); implements the manual saves
   of D17
 - Issue: #214 (save slots). Used by #215 (autosave), #223 (main menu), #227 (thumbnails) and #229
@@ -93,3 +93,39 @@ removed.
   autosave tick asks it on the worker thread.
 - Size and modified time alone were rejected as the cheap check: a damaged file can keep both
   (whole-second times), and the hash costs only about 0.5 ms.
+
+## Amendment 2 (#241, choosing the slot)
+
+- Status: Accepted (pull request for #241; gated by `needs:owner`). Rules 1 to 5 and 7 to 10 stay
+  in force.
+- Date: 2026-12-30
+
+### Context
+
+Until #241 a save wrote only the own slot or a new one. The slot picker lets the player save over
+any manual slot. Between showing the list and the answer to the replace question, the chosen file
+can change.
+
+### Decision
+
+11. **Another slot is replaced only by `AquariumSession.save_to()`.** The menu calls it for the
+    current save, or after the player confirmed the replace question. It reads the file again just
+    before writing:
+
+    | The file now | The own slot | Another slot |
+    | --- | --- | --- |
+    | Loads, or is damaged | Written | Written |
+    | Newer game version | Refused | Refused |
+    | There, but cannot be read | Refused | Refused |
+    | Gone | Written again in place | Refused |
+
+    A refusal changes nothing: no file, own slot or unsaved state. The autosave is never a target.
+    Links are handled first (ADR 0019 rule 8).
+12. **Without an own slot the menu asks where to save.** The menu opens the picker instead of
+    calling `save()`. Rule 7 stays: when the own slot holds a newer file, Save makes a new slot
+    without the picker.
+
+### Consequences
+
+- A replace costs one decode more than Save, about 20 to 30 ms for a full tank, once per press.
+- #227 and #242 replace or remove their sidecar files in the same place.
