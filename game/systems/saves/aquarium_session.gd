@@ -81,13 +81,22 @@ func save() -> SaveResult:
 	finish_autosave()
 	if _own_slot.is_empty() or _slots.kind_of(_own_slot) == SaveResult.Kind.NEWER_VERSION:
 		return save_new()
+	_slots.get_labels().settle(_own_slot)
 	return _save_to(_own_slot)
 
 
-## Writes a new slot, which becomes the own slot.
-func save_new() -> SaveResult:
+## Writes a new slot, which becomes the own slot. Its label is written first: without it no save is
+## made, and a save that fails takes it away again (ADR 0018 rule 15).
+func save_new(label: String = "") -> SaveResult:
 	finish_autosave()
-	return _save_to(_slots.new_file_name())
+	var file_name: String = _slots.new_file_name()
+	var labels: SaveLabels = _slots.get_labels()
+	if not label.is_empty() and labels.write(file_name, label) != OK:
+		return SaveResult.failure(SaveResult.Kind.WRITE_FAILED, "the label could not be written")
+	var result: SaveResult = _save_to(file_name)
+	if not result.is_ok() and not label.is_empty():
+		labels.remove(file_name)
+	return result
 
 
 ## Saves over an existing slot, which becomes the own slot (ADR 0018 Amendment 2). The file is read
@@ -103,10 +112,42 @@ func save_to(file_name: String, shown_damaged: bool = false) -> SaveResult:
 		# The list goes by size and time: it could go on showing what the file held before.
 		_slots.forget(file_name)
 		return SaveResult.failure(refusal, "the slot is not written over")
-	# Before the write, so that no crash leaves a link to the replaced content (ADR 0019 rule 8).
-	if file_name != _own_slot and _slots.unlink(file_name) != OK:
+	var labels: SaveLabels = _slots.get_labels()
+	if file_name == _own_slot:
+		labels.settle(file_name)
+		return _save_to(file_name)
+	# Both before the write, so that no crash leaves the replaced content's label or link to the new
+	# content (ADR 0018 rule 14, ADR 0019 rule 8).
+	if labels.bind(file_name) != OK:
+		return SaveResult.failure(SaveResult.Kind.WRITE_FAILED, "the label cannot be marked")
+	if _slots.unlink(file_name) != OK:
+		labels.settle(file_name)
 		return SaveResult.failure(SaveResult.Kind.WRITE_FAILED, "the autosave link stays")
-	return _save_to(file_name)
+	var result: SaveResult = _save_to(file_name)
+	if result.is_ok():
+		labels.remove(file_name)
+	else:
+		labels.settle(file_name)
+	return result
+
+
+## Gives a manual save that loads a new label; an empty one removes it (ADR 0018 rule 16). The label
+## is stored as given. Only the label file is written: no Command, and the open aquarium, its own
+## slot and the autosave stay as they are.
+func rename_slot(file_name: String, label: String) -> SaveResult:
+	finish_autosave()
+	if file_name == SaveSlots.AUTOSAVE_FILE:
+		return SaveResult.failure(SaveResult.Kind.INTERNAL, "the autosave has no label")
+	var found: SaveResult.Kind = _slots.kind_of(file_name)
+	if found != SaveResult.Kind.OK:
+		_slots.forget(file_name)
+		return SaveResult.failure(found, "the slot does not load")
+	match _slots.get_labels().write(file_name, label):
+		OK:
+			return SaveResult.success()
+		ERR_UNAUTHORIZED:
+			return SaveResult.failure(SaveResult.Kind.PATH_REFUSED, "the folder is not allowed")
+	return SaveResult.failure(SaveResult.Kind.WRITE_FAILED, "the label could not be written")
 
 
 ## Replaces the aquarium by the slot; on any failure nothing changes. After a success the order
