@@ -395,16 +395,16 @@ func test_f05_new_save_keeps_a_leftover_from_an_earlier_run() -> void:
 # --- F6: the current save -----------------------------------------------------------------------
 
 
-func _assert_current_save_written(before: String) -> void:
+func _assert_current_save_written(state: String) -> void:
 	if not await _open_with_own():
 		return
-	if before == "damaged":
+	if state == "damaged":
 		Slots.write_damaged(_dir, OWN)
 	var names: Array[String] = _m.files()
 	if not await _m.open_picker():
 		return
 	var mark: String = _translated("save.slot.current")
-	if before == "removed":
+	if state == "removed":
 		DirAccess.remove_absolute(_dir.path_join(OWN))
 	if not await _m.choose_slot(mark):
 		return
