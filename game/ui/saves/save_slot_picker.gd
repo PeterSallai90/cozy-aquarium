@@ -34,6 +34,7 @@ func show_slots(slots: Array[SaveSlotInfo], own_slot: String) -> void:
 		row.setup_choice(info, info.file_name == own_slot)
 		row.choose_pressed.connect(func(chosen: SaveSlotInfo) -> void: slot_requested.emit(chosen))
 		_rows.add_child(row)
+		row.get_choose_button().focus_entered.connect(_reveal.bind(row))
 	_wire_focus()
 	show()
 	_scroll.scroll_vertical = 0
@@ -48,18 +49,21 @@ func focus_new() -> void:
 func focus_slot(file_name: String) -> void:
 	for row: Node in _rows.get_children():
 		if (row as SaveRow).get_file_name() == file_name:
-			var button: Button = (row as SaveRow).get_choose_button()
-			button.grab_focus()
-			_reveal(button)
+			(row as SaveRow).get_choose_button().grab_focus()
 			return
 	focus_new()
 
 
-## Rows that were just made have no place yet, so the list scrolls to them a frame later.
-func _reveal(button: Button) -> void:
+## Scrolls the whole row into view, not only its button, so that all its text can be read. Rows
+## that were just made have no place yet, so it is done again a frame later. A pointer press leaves
+## the list where it is: a button that moved away before the release would lose the click.
+func _reveal(row: SaveRow) -> void:
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return
+	_scroll.ensure_control_visible(row)
 	await get_tree().process_frame
-	if is_instance_valid(button) and button.has_focus():
-		_scroll.ensure_control_visible(button)
+	if is_instance_valid(row) and row.get_choose_button().has_focus():
+		_scroll.ensure_control_visible(row)
 
 
 ## One column from "New save" through the rows to Cancel: each arrow moves one step, disabled rows

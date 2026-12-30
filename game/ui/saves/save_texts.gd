@@ -48,6 +48,8 @@ func replace_body(info: SaveSlotInfo) -> String:
 		return tr("save.replace.body_damaged")
 	var shown_name: String = aquarium_label(info.aquarium_name)
 	if shown_name.length() > NameRules.MAX_LENGTH:
-		shown_name = NameRules.clean(shown_name) + "…"
+		# Nothing is left when all of the first characters are invisible.
+		var cut: String = NameRules.clean(shown_name)
+		shown_name = tr("save.default_name") if cut.is_empty() else cut + "…"
 	# The date goes in first: format() replaces in this order, and a name may look like "{date}".
 	return tr("save.replace.body").format({"date": date_label(info.modified), "name": shown_name})
