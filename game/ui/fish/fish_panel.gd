@@ -30,6 +30,8 @@ var _shown_uid: String = ""
 var _species_buttons: Dictionary[StringName, Button] = {}
 var _rows: Dictionary[String, Control] = {}
 var _fit_queued: bool = false
+var _scroll_uid: String = ""
+var _scroll_frames: int = 0
 
 @onready var _species_scroll: ScrollContainer = $Layout/SpeciesScroll
 @onready var _species_box: VBoxContainer = $Layout/SpeciesScroll/SpeciesList
@@ -47,7 +49,7 @@ func _ready() -> void:
 	_add.pressed.connect(_on_add_pressed)
 	_close.pressed.connect(close_requested.emit)
 	_card.get_name_editor().rename_requested.connect(_on_rename_requested)
-	_card.get_name_editor().open_changed.connect(_wire_focus)
+	_card.get_name_editor().open_changed.connect(_on_name_open_changed)
 	EventBus.language_changed.connect(_on_language_changed)
 	visibility_changed.connect(_on_visibility_changed)
 	visibility_changed.connect(_queue_fit)
@@ -289,6 +291,18 @@ func _on_add_pressed() -> void:
 	_history.execute(AddFishCommand.new(_model, fish))
 
 
+## The field takes room from the lists, so the shown fish's row, when it is in view, stays there.
+func _on_name_open_changed() -> void:
+	_wire_focus()
+	var row: Control = _rows.get(_shown_uid) as Control
+	if not _card.get_name_editor().is_open() or row == null:
+		return
+	var view: Rect2 = _scroll.get_global_rect()
+	var place: Rect2 = row.get_global_rect()
+	if place.position.y >= view.position.y and place.end.y <= view.end.y:
+		_scroll_to.call_deferred(_shown_uid)
+
+
 ## The editor's command: the model's fish_changed closes the field. A busy history leaves it open.
 func _on_rename_requested(nickname: String) -> void:
 	if _history == null or _history.is_busy() or _shown_uid.is_empty():
@@ -373,16 +387,24 @@ func _on_model_reset() -> void:
 		focus_start()
 
 
-## Scrolls the new row into view once the layout knows its place.
+## Scrolls the row into view once the layout knows its place, two frames on. A signal connection
+## and not an await: it goes with the panel when the panel is freed first.
 func _scroll_to(uid: String) -> void:
-	await get_tree().process_frame
-	if not is_instance_valid(self) or not is_inside_tree():
+	if not is_inside_tree():
 		return
-	await get_tree().process_frame
-	if not is_instance_valid(self) or not is_inside_tree():
+	_scroll_uid = uid
+	_scroll_frames = 2
+	if not get_tree().process_frame.is_connected(_on_scroll_frame):
+		get_tree().process_frame.connect(_on_scroll_frame)
+
+
+func _on_scroll_frame() -> void:
+	_scroll_frames -= 1
+	if _scroll_frames > 0:
 		return
-	var row: Control = _rows.get(uid) as Control
-	if row != null and is_instance_valid(row) and row.is_inside_tree():
+	(Engine.get_main_loop() as SceneTree).process_frame.disconnect(_on_scroll_frame)
+	var row: Control = _rows.get(_scroll_uid) as Control
+	if is_inside_tree() and row != null and row.is_inside_tree():
 		_scroll.ensure_control_visible(row)
 
 
@@ -421,6 +443,8 @@ func _queue_fit() -> void:
 
 ## Caps the heights of the species list and the in-tank list so the panel fits the window; each
 ## list scrolls when taller. The in-tank list keeps a share first, the species list takes the rest.
+## When even those shares do not fit (the open name field), the in-tank list gives way first, then
+## the species list, each down to one row. A window too short even for that keeps the shares.
 func _fit_scroll() -> void:
 	_fit_queued = false
 	if not is_inside_tree():
@@ -437,7 +461,22 @@ func _fit_scroll() -> void:
 	var species_height: float = clampf(
 		species_content, 0.0, maxf(available - reserved, MIN_SPECIES_HEIGHT)
 	)
-	_species_scroll.custom_minimum_size.y = species_height
-	_scroll.custom_minimum_size.y = clampf(
+	var tank_height: float = clampf(
 		tank_content, 0.0, maxf(available - species_height, MIN_SCROLL_HEIGHT)
 	)
+	var excess: float = maxf(species_height + tank_height - available, 0.0)
+	var tank_spare: float = tank_height - _row_height(_rows_box)
+	var species_spare: float = species_height - _row_height(_species_box)
+	if excess > tank_spare + species_spare:
+		excess = 0.0
+	var tank_cut: float = minf(excess, tank_spare)
+	var species_cut: float = minf(excess - tank_cut, species_spare)
+	_species_scroll.custom_minimum_size.y = species_height - species_cut
+	_scroll.custom_minimum_size.y = tank_height - tank_cut
+
+
+## The height of one row of a list, 0 for an empty list.
+func _row_height(list: VBoxContainer) -> float:
+	if list.get_child_count() == 0:
+		return 0.0
+	return (list.get_child(0) as Control).get_combined_minimum_size().y
