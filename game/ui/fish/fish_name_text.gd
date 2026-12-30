@@ -7,24 +7,19 @@ extends RefCounted
 ## Longest text shaped in a row or on the card; a longer name is cut and ends with an ellipsis.
 const MAX_SHOWN_CHARS: int = 256
 
-const _BREAKS: PackedStringArray = ["\r\n", "\n", "\r", " ", " "]
 
-
-## The nickname, or the translation of the derived default-name key when the nickname is empty.
-## `translator` is any Object, normally the Node that shows the name.
+## The nickname, or the translation of the derived default-name key when the nickname shows as
+## nothing. `translator` is any Object, normally the Node that shows the name.
 static func shown_name(fish: FishInstance, translator: Object) -> String:
-	if not fish.nickname.is_empty():
+	if not NameRules.is_blank(NameRules.single_line(fish.nickname)):
 		return fish.nickname
 	var key: String = FishDefaultName.key_for(fish.uid)
 	return translator.tr(key)
 
 
-## The text on one line: every line break (CRLF counts once) becomes one space.
+## The text on one line: every line break and tab (CRLF counts once) becomes one space.
 static func one_line(text: String) -> String:
-	var result: String = text
-	for separator: String in _BREAKS:
-		result = result.replace(separator, " ")
-	return result
+	return NameRules.single_line(text)
 
 
 ## One line, and cut to MAX_SHOWN_CHARS with an ellipsis when longer. For labels and buttons;

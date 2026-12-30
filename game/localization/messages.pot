@@ -500,6 +500,9 @@ msgstr ""
 msgid "tank.chooser.title"
 msgstr ""
 
+msgid "tank.details.aquarium_name"
+msgstr ""
+
 msgid "tank.details.close"
 msgstr ""
 
@@ -570,6 +573,15 @@ msgid "ui.item.delete"
 msgstr ""
 
 msgid "ui.item.delete.tooltip"
+msgstr ""
+
+msgid "ui.rename.button"
+msgstr ""
+
+msgid "ui.rename.cancel"
+msgstr ""
+
+msgid "ui.rename.confirm"
 msgstr ""
 
 msgid "ui.version.label"

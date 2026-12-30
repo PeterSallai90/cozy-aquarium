@@ -163,3 +163,18 @@ func test_default_directory_rules_still_exclude_the_addons() -> void:
 	assert_bool(rules is Dictionary).is_true()
 	var rule_map: Dictionary = rules
 	assert_int(int(rule_map.get("res://addons", -1))).is_equal(0)
+
+
+# --- Name rules in the exported game (#69, R1 step 4) -------------------------------------------
+
+
+func test_69_r1_the_export_includes_the_text_server_data() -> void:
+	# Without it an exported build treats every code point as its own character. Tests run in the
+	# editor build and cannot see that, so the setting itself is pinned.
+	var config: ConfigFile = _project_file()
+	var key: String = "locale/include_text_server_data"
+	(
+		assert_bool(config.get_value("internationalization", key, false) == true)
+		. override_failure_message("game/project.godot needs [internationalization] %s=true" % key)
+		. is_true()
+	)

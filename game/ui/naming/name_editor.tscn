@@ -1,0 +1,33 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/naming/name_editor.gd" id="1_script"]
+[ext_resource type="Script" path="res://ui/naming/name_field.gd" id="2_field"]
+
+[node name="NameEditor" type="VBoxContainer"]
+size_flags_horizontal = 8
+mouse_filter = 2
+script = ExtResource("1_script")
+
+[node name="RenameButton" type="Button" parent="."]
+layout_mode = 2
+text = "ui.rename.button"
+
+[node name="NameField" type="LineEdit" parent="."]
+visible = false
+layout_mode = 2
+auto_translate_mode = 2
+script = ExtResource("2_field")
+
+[node name="Buttons" type="HBoxContainer" parent="."]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+alignment = 2
+
+[node name="DoneButton" type="Button" parent="Buttons"]
+layout_mode = 2
+text = "ui.rename.confirm"
+
+[node name="CancelButton" type="Button" parent="Buttons"]
+layout_mode = 2
+text = "ui.rename.cancel"

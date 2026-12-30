@@ -501,6 +501,9 @@ msgstr "Change tank"
 msgid "tank.chooser.title"
 msgstr "Choose your tank"
 
+msgid "tank.details.aquarium_name"
+msgstr "Aquarium name"
+
 msgid "tank.details.close"
 msgstr "Close"
 
@@ -572,6 +575,15 @@ msgstr "Delete"
 
 msgid "ui.item.delete.tooltip"
 msgstr "Delete the selected item (%s)"
+
+msgid "ui.rename.button"
+msgstr "Rename"
+
+msgid "ui.rename.cancel"
+msgstr "Cancel"
+
+msgid "ui.rename.confirm"
+msgstr "Done"
 
 msgid "ui.version.label"
 msgstr "v%s"

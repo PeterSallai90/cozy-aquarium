@@ -30,6 +30,8 @@ var _shown_uid: String = ""
 var _species_buttons: Dictionary[StringName, Button] = {}
 var _rows: Dictionary[String, Control] = {}
 var _fit_queued: bool = false
+var _scroll_uid: String = ""
+var _scroll_frames: int = 0
 
 @onready var _species_scroll: ScrollContainer = $Layout/SpeciesScroll
 @onready var _species_box: VBoxContainer = $Layout/SpeciesScroll/SpeciesList
@@ -46,6 +48,8 @@ func _ready() -> void:
 	custom_minimum_size.x = PANEL_WIDTH
 	_add.pressed.connect(_on_add_pressed)
 	_close.pressed.connect(close_requested.emit)
+	_card.get_name_editor().rename_requested.connect(_on_rename_requested)
+	_card.get_name_editor().open_changed.connect(_on_name_open_changed)
 	EventBus.language_changed.connect(_on_language_changed)
 	visibility_changed.connect(_on_visibility_changed)
 	visibility_changed.connect(_queue_fit)
@@ -137,7 +141,6 @@ func _ensure_built() -> void:
 	for fish: FishInstance in _model.get_fish_list():
 		_add_row(fish, _rows_box.get_child_count())
 	_apply_texts()
-	_wire_focus()
 
 
 func _make_species_button(id: StringName, group: ButtonGroup) -> Button:
@@ -260,6 +263,7 @@ func _update_card() -> void:
 		_card.show_fish(fish, _species.get_definition(fish.species_id))
 	else:
 		_card.show_species(_species.get_definition(_species_id))
+	_wire_focus()
 	_queue_fit()
 
 
@@ -285,6 +289,25 @@ func _on_add_pressed() -> void:
 		return
 	var fish: FishInstance = AddFishCommand.make_fish(_uids.generate(_model), definition, _rng)
 	_history.execute(AddFishCommand.new(_model, fish))
+
+
+## The field takes room from the lists, so the shown fish's row, when it is in view, stays there.
+func _on_name_open_changed() -> void:
+	_wire_focus()
+	var row: Control = _rows.get(_shown_uid) as Control
+	if not _card.get_name_editor().is_open() or row == null:
+		return
+	var view: Rect2 = _scroll.get_global_rect()
+	var place: Rect2 = row.get_global_rect()
+	if place.position.y >= view.position.y and place.end.y <= view.end.y:
+		_scroll_to.call_deferred(_shown_uid)
+
+
+## The editor's command: the model's fish_changed closes the field. A busy history leaves it open.
+func _on_rename_requested(nickname: String) -> void:
+	if _history == null or _history.is_busy() or _shown_uid.is_empty():
+		return
+	_history.execute(RenameFishCommand.new(_model, _shown_uid, nickname))
 
 
 func _on_remove_pressed(uid: String) -> void:
@@ -322,7 +345,6 @@ func _on_fish_added(uid: String, index: int) -> void:
 		return
 	_add_row(fish, index)
 	_update_state()
-	_wire_focus()
 	_scroll_to.call_deferred(uid)
 
 
@@ -330,10 +352,12 @@ func _on_fish_removed(uid: String, _index: int) -> void:
 	if not _built:
 		return
 	_remove_row(uid)
+	var editing_it: bool = _shown_uid == uid and _card.get_name_editor().has_focus_inside()
 	if _shown_uid == uid:
 		_shown_uid = ""
 	_update_state()
-	_wire_focus()
+	if editing_it:
+		focus_start()
 
 
 func _on_fish_changed(uid: String, _index: int) -> void:
@@ -348,38 +372,52 @@ func _on_fish_changed(uid: String, _index: int) -> void:
 func _on_model_reset() -> void:
 	if not _built:
 		return
+	var editor: NameEditor = _card.get_name_editor()
+	var was_editing: bool = editor.has_focus_inside()
+	editor.close()
 	for uid: String in _rows.keys():
 		_remove_row(uid)
 	for fish: FishInstance in _model.get_fish_list():
 		_add_row(fish, _rows_box.get_child_count())
-	if not _shown_uid.is_empty() and _model.get_fish(_shown_uid) == null:
+	var fish_gone: bool = not _shown_uid.is_empty() and _model.get_fish(_shown_uid) == null
+	if fish_gone:
 		_shown_uid = ""
 	_update_state()
-	_wire_focus()
+	if fish_gone and was_editing:
+		focus_start()
 
 
-## Scrolls the new row into view once the layout knows its place.
+## Scrolls the row into view once the layout knows its place, two frames on. A signal connection
+## and not an await: it goes with the panel when the panel is freed first.
 func _scroll_to(uid: String) -> void:
-	await get_tree().process_frame
-	if not is_instance_valid(self) or not is_inside_tree():
+	if not is_inside_tree():
 		return
-	await get_tree().process_frame
-	if not is_instance_valid(self) or not is_inside_tree():
+	_scroll_uid = uid
+	_scroll_frames = 2
+	if not get_tree().process_frame.is_connected(_on_scroll_frame):
+		get_tree().process_frame.connect(_on_scroll_frame)
+
+
+func _on_scroll_frame() -> void:
+	_scroll_frames -= 1
+	if _scroll_frames > 0:
 		return
-	var row: Control = _rows.get(uid) as Control
-	if row != null and is_instance_valid(row) and row.is_inside_tree():
+	(Engine.get_main_loop() as SceneTree).process_frame.disconnect(_on_scroll_frame)
+	var row: Control = _rows.get(_scroll_uid) as Control
+	if is_inside_tree() and row != null and row.is_inside_tree():
 		_scroll.ensure_control_visible(row)
 
 
 # --- focus ---
 
 
-## Tab and Shift+Tab run through the species, Add, every row (name, then Remove) and Close, and
-## wrap inside the panel.
+## Tab and Shift+Tab run through the species, the card's name controls, Add, every row (name, then
+## Remove) and Close, and wrap inside the panel.
 func _wire_focus() -> void:
 	var order: Array[Control] = []
 	for id: StringName in _species.get_ids():
 		order.append(_species_buttons[id])
+	order.append_array(_card.get_name_editor().get_focus_controls())
 	if not _add.disabled:
 		order.append(_add)
 	for row: Node in _rows_box.get_children():
@@ -405,6 +443,8 @@ func _queue_fit() -> void:
 
 ## Caps the heights of the species list and the in-tank list so the panel fits the window; each
 ## list scrolls when taller. The in-tank list keeps a share first, the species list takes the rest.
+## When even those shares do not fit (the open name field), the in-tank list gives way first, then
+## the species list, each down to one row. A window too short even for that keeps the shares.
 func _fit_scroll() -> void:
 	_fit_queued = false
 	if not is_inside_tree():
@@ -421,7 +461,22 @@ func _fit_scroll() -> void:
 	var species_height: float = clampf(
 		species_content, 0.0, maxf(available - reserved, MIN_SPECIES_HEIGHT)
 	)
-	_species_scroll.custom_minimum_size.y = species_height
-	_scroll.custom_minimum_size.y = clampf(
+	var tank_height: float = clampf(
 		tank_content, 0.0, maxf(available - species_height, MIN_SCROLL_HEIGHT)
 	)
+	var excess: float = maxf(species_height + tank_height - available, 0.0)
+	var tank_spare: float = tank_height - _row_height(_rows_box)
+	var species_spare: float = species_height - _row_height(_species_box)
+	if excess > tank_spare + species_spare:
+		excess = 0.0
+	var tank_cut: float = minf(excess, tank_spare)
+	var species_cut: float = minf(excess - tank_cut, species_spare)
+	_species_scroll.custom_minimum_size.y = species_height - species_cut
+	_scroll.custom_minimum_size.y = tank_height - tank_cut
+
+
+## The height of one row of a list, 0 for an empty list.
+func _row_height(list: VBoxContainer) -> float:
+	if list.get_child_count() == 0:
+		return 0.0
+	return (list.get_child(0) as Control).get_combined_minimum_size().y

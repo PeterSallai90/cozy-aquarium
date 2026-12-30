@@ -3,8 +3,6 @@ extends RefCounted
 ## The player texts of the saves that are built at run time (#214). An instance, because tr()
 ## belongs to an Object and the keys must be literal in tr() for generate_pot.py.
 
-const _LINE_BREAKS: PackedInt32Array = [0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x85, 0x2028, 0x2029]
-
 
 ## The text of a failed save or load.
 func error_text(kind: SaveResult.Kind) -> String:
@@ -29,11 +27,8 @@ func delete_failed_text() -> String:
 	return tr("save.error.delete_failed")
 
 
-## The stored aquarium name on one line, or the default label for an empty one. The stored name
-## is not changed.
+## The stored aquarium name on one line, or the default label for one that shows as nothing. The
+## stored name is not changed.
 func aquarium_label(stored_name: String) -> String:
-	var line: String = stored_name.replace("\r\n", " ")
-	for code: int in _LINE_BREAKS:
-		line = line.replace(String.chr(code), " ")
-	line = line.strip_edges()
-	return line if not line.is_empty() else tr("save.default_name")
+	var line: String = NameRules.single_line(stored_name)
+	return tr("save.default_name") if NameRules.is_blank(line) else NameRules.trim(line)

@@ -501,6 +501,9 @@ msgstr "Akvárium cseréje"
 msgid "tank.chooser.title"
 msgstr "Válaszd ki az akváriumot"
 
+msgid "tank.details.aquarium_name"
+msgstr "Akvárium neve"
+
 msgid "tank.details.close"
 msgstr "Bezárás"
 
@@ -572,6 +575,15 @@ msgstr "Törlés"
 
 msgid "ui.item.delete.tooltip"
 msgstr "A kijelölt elem törlése (%s)"
+
+msgid "ui.rename.button"
+msgstr "Átnevezés"
+
+msgid "ui.rename.cancel"
+msgstr "Mégse"
+
+msgid "ui.rename.confirm"
+msgstr "Kész"
 
 msgid "ui.version.label"
 msgstr "v%s"
