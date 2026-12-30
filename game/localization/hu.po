@@ -309,8 +309,8 @@ msgstr "Vissza az akváriumhoz"
 msgid "menu.game.save"
 msgstr "Mentés"
 
-msgid "menu.game.save_copy"
-msgstr "Másolat mentése"
+msgid "menu.game.save_as"
+msgstr "Mentés másként…"
 
 msgid "number.unknown"
 msgstr "Ismeretlen"
@@ -404,6 +404,36 @@ msgstr "Automatikus mentés megnyitása"
 
 msgid "save.recover.title"
 msgstr "Nem mentett munka az automatikus mentésben"
+
+msgid "save.replace.body"
+msgstr "„{name}” ({date}) felülíródik. Ez nem vonható vissza."
+
+msgid "save.replace.body_damaged"
+msgstr "Ez a mentés sérült. Ha ide mentesz, felülírod."
+
+msgid "save.replace.cancel"
+msgstr "Mégse"
+
+msgid "save.replace.confirm"
+msgstr "Felülírás"
+
+msgid "save.replace.title"
+msgstr "Felülírod ezt a mentést?"
+
+msgid "save.slot.cancel"
+msgstr "Mégse"
+
+msgid "save.slot.choose"
+msgstr "Mentés ide"
+
+msgid "save.slot.current"
+msgstr "Jelenlegi mentés"
+
+msgid "save.slot.new"
+msgstr "Új mentés"
+
+msgid "save.slot.title"
+msgstr "Hova mentsem?"
 
 msgid "save.status.autosave_blocked"
 msgstr "Az automatikus mentés szünetel: a fájlja egy újabb játékverzióból származik. Töröld, hogy újra működjön."

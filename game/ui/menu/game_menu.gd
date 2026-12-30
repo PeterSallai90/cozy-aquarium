@@ -1,8 +1,9 @@
 class_name GameMenu
 extends Control
 ## The in-game menu (#214): the Menu button and, over a dimmer that blocks the world (ADR 0008
-## Amendment 3), the menu page, the slot list, a settings screen and the question dialog. One Esc
-## is one step back. It asks the AquariumSession to save, load and delete; the fish swim on.
+## Amendment 3), the menu page, the slot list, the slot picker (#241), a settings screen and the
+## question dialog. One Esc is one step back. It asks the AquariumSession to save, load and delete;
+## the fish swim on.
 ## It also shows the recovery question of an autosave (#215) and the two autosave notes.
 
 ## Before the overlay shows: the panels of the HUD close now.
@@ -17,6 +18,10 @@ const NOTICE_BOTTOM_MARGIN: float = 20.0
 var _session: AquariumSession = null
 ## The slot the open question is about.
 var _asked_file: String = ""
+## The save the replace question is about, as the question showed it.
+var _asked_info: SaveSlotInfo = null
+## Save or "Save as…", whichever opened the picker.
+var _picker_opener: Button = null
 var _return_focus: Control = null
 var _asked_focus: Control = null
 ## The recovery question of the game start is open: it has no way back.
@@ -27,10 +32,11 @@ var _at_start: bool = false
 @onready var _page: Control = $Overlay/MenuPage
 @onready var _resume: Button = $Overlay/MenuPage/Box/Layout/ResumeButton
 @onready var _save: Button = $Overlay/MenuPage/Box/Layout/SaveButton
-@onready var _save_copy: Button = $Overlay/MenuPage/Box/Layout/SaveCopyButton
+@onready var _save_as: Button = $Overlay/MenuPage/Box/Layout/SaveAsButton
 @onready var _load: Button = $Overlay/MenuPage/Box/Layout/LoadButton
 @onready var _settings_button: Button = $Overlay/MenuPage/Box/Layout/SettingsButton
 @onready var _list: SaveList = $Overlay/SaveList
+@onready var _picker: SaveSlotPicker = $Overlay/SaveSlotPicker
 @onready var _settings: Control = $Overlay/SettingsScreen
 @onready var _dialog: SaveQuestionDialog = $Overlay/SaveQuestionDialog
 @onready var _notice: SaveNotice = $SaveNotice
@@ -47,13 +53,16 @@ func _ready() -> void:
 	_menu_button.pressed.connect(open)
 	_resume.pressed.connect(close)
 	_save.pressed.connect(_on_save_pressed)
-	_save_copy.pressed.connect(_on_save_copy_pressed)
+	_save_as.pressed.connect(_on_save_as_pressed)
 	_load.pressed.connect(_on_load_pressed)
 	_settings_button.pressed.connect(_on_settings_pressed)
 	_settings.closed.connect(_on_settings_closed)
 	_list.load_requested.connect(_on_load_requested)
 	_list.delete_requested.connect(_on_delete_requested)
 	_list.close_requested.connect(_close_list)
+	_picker.new_requested.connect(_on_new_requested)
+	_picker.slot_requested.connect(_on_slot_requested)
+	_picker.cancel_requested.connect(_close_picker)
 	_dialog.confirmed.connect(_on_confirmed)
 	_dialog.discarded.connect(_on_discarded)
 	_notice.visibility_changed.connect(_place_autosave_notice)
@@ -99,6 +108,7 @@ func close() -> void:
 	_dialog.dismiss()
 	_overlay.hide()
 	_list.hide()
+	_picker.hide()
 	_settings.close()
 	_notice.clear()
 	_menu_button.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
@@ -115,6 +125,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	# At game start only a button answers (#215 B12): the dialog ignores cancel() then.
 	if _dialog.is_active():
 		_dialog.cancel()
+	elif _picker.visible:
+		_close_picker()
 	elif _list.visible:
 		_close_list()
 	else:
@@ -126,6 +138,7 @@ func _show_overlay() -> void:
 	_return_focus = get_viewport().gui_get_focus_owner()
 	_notice.clear()
 	_list.hide()
+	_picker.hide()
 	_overlay.show()
 	_menu_button.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	opened.emit()
@@ -153,21 +166,82 @@ func _focus_or_release(target: Control) -> void:
 		get_viewport().gui_release_focus()
 
 
+## Without an own slot the player chooses where to save (#241 F3).
 func _on_save_pressed() -> void:
 	_notice.clear()
-	_report_save(_session.save())
-
-
-func _on_save_copy_pressed() -> void:
-	_notice.clear()
-	_report_save(_session.save_copy())
-
-
-func _report_save(result: SaveResult) -> void:
+	if _session.get_own_slot().is_empty():
+		_open_picker(_save)
+		return
+	var result: SaveResult = _session.save()
 	if result.is_ok():
 		_notice.show_saved()
 	else:
 		_notice.show_error(result.kind)
+
+
+func _on_save_as_pressed() -> void:
+	_notice.clear()
+	_open_picker(_save_as)
+
+
+func _open_picker(opener: Button) -> void:
+	_picker_opener = opener
+	_page.hide()
+	_refresh_picker()
+
+
+func _refresh_picker() -> void:
+	_picker.show_slots(_session.list_slots(), _session.get_own_slot())
+
+
+## Back to the menu page: by Cancel, by Esc or after a save.
+func _close_picker() -> void:
+	_notice.clear()
+	_picker.hide()
+	_page.show()
+	_focus_or_release(_picker_opener)
+
+
+func _on_picker_saved() -> void:
+	_close_picker()
+	_notice.show_saved()
+
+
+func _on_new_requested() -> void:
+	_notice.clear()
+	var result: SaveResult = _session.save_new()
+	if result.is_ok():
+		_on_picker_saved()
+		return
+	_notice.show_error(result.kind)
+	_picker.focus_new()
+
+
+## The current save is written at once; any other is asked about first (#241 F6, F7).
+func _on_slot_requested(info: SaveSlotInfo) -> void:
+	_notice.clear()
+	if info.file_name == _session.get_own_slot():
+		_save_to(info.file_name, false)
+		return
+	_asked_info = info
+	_dialog.ask_replace(info)
+
+
+func _save_to(file_name: String, shown_damaged: bool) -> void:
+	var result: SaveResult = _session.save_to(file_name, shown_damaged)
+	match result.kind:
+		SaveResult.Kind.OK:
+			_on_picker_saved()
+		SaveResult.Kind.LOADS_AGAIN:
+			# No note: the player is asked again, by name and date, when the row is chosen.
+			_refresh_picker()
+			_picker.focus_slot(file_name)
+		SaveResult.Kind.NEWER_VERSION, SaveResult.Kind.NOT_FOUND:
+			_refresh_picker()
+			_notice.show_error(result.kind)
+		_:
+			_notice.show_error(result.kind)
+			_picker.focus_slot(file_name)
 
 
 func _on_load_pressed() -> void:
@@ -233,6 +307,9 @@ func _on_confirmed() -> void:
 			_load_slot(_asked_file)
 		SaveQuestionDialog.Kind.RECOVER:
 			_open_autosave()
+		SaveQuestionDialog.Kind.REPLACE:
+			_notice.clear()
+			_save_to(_asked_info.file_name, _asked_info.kind == SaveResult.Kind.DAMAGED)
 
 
 ## Go on without it. From the list the autosave is deleted only by the load that follows, which may
@@ -269,7 +346,10 @@ func _open_autosave() -> void:
 
 
 func _on_cancelled() -> void:
-	_focus_or_release(_asked_focus)
+	if _dialog.get_kind() == SaveQuestionDialog.Kind.REPLACE:
+		_picker.focus_slot(_asked_info.file_name)
+	else:
+		_focus_or_release(_asked_focus)
 
 
 func _load_slot(file_name: String) -> void:
