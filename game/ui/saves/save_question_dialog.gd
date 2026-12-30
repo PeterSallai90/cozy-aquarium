@@ -1,23 +1,26 @@
 class_name SaveQuestionDialog
 extends Control
 ## The one question dialog of the saves (#214), modelled on TankChangeDialog: before a delete,
-## before a load that gives up unsaved changes, and about an autosave left from an earlier run
-## (#215). The focus starts on the safe button (without a Cancel: on Open) and stays in the
-## dialog. It decides nothing: it reports what was pressed.
+## before a load that gives up unsaved changes, about an autosave left from an earlier run (#215)
+## and before another save is replaced (#241). The focus starts on the safe button (without a
+## Cancel: on Open) and stays in the dialog. It decides nothing: it reports what was pressed.
 
 ## The button that keeps everything as it is.
 signal cancelled
-## Delete, Load or Open the autosave.
+## Delete, Load, Open the autosave or Replace.
 signal confirmed
 ## Go on without it (the recovery question).
 signal discarded
 
-enum Kind { DELETE, LOAD, RECOVER }
+enum Kind { DELETE, LOAD, RECOVER, REPLACE }
 
 var _kind: Kind = Kind.DELETE
 ## Whether the open aquarium has a save of its own; the load question words the loss by it.
 var _has_own_slot: bool = false
 var _active: bool = false
+## The save the replace question is about.
+var _info: SaveSlotInfo = null
+var _texts: SaveTexts = SaveTexts.new()
 ## Without it there is no safe button, and cancel() does nothing.
 var _can_cancel: bool = true
 
@@ -47,6 +50,12 @@ func ask(kind: Kind, has_own_slot: bool = false, can_cancel: bool = true) -> voi
 	_apply_texts()
 	show()
 	(_safe if can_cancel else _confirm).grab_focus()
+
+
+## The replace question about one save (#241 F7).
+func ask_replace(info: SaveSlotInfo) -> void:
+	_info = info
+	ask(Kind.REPLACE)
 
 
 ## Hides the dialog without answering.
@@ -123,3 +132,8 @@ func _apply_texts() -> void:
 			_safe.text = tr("save.recover.cancel")
 			_discard.text = tr("save.recover.discard")
 			_confirm.text = tr("save.recover.open")
+		Kind.REPLACE:
+			_title.text = tr("save.replace.title")
+			_body.text = _texts.replace_body(_info)
+			_safe.text = tr("save.replace.cancel")
+			_confirm.text = tr("save.replace.confirm")

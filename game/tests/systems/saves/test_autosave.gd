@@ -148,12 +148,12 @@ func test_b06_save_deletes_the_autosave_and_its_link() -> void:
 	assert_str(_r.stored_name(own)).is_equal("Work")
 
 
-func test_b06_save_a_copy_deletes_the_autosave() -> void:
+func test_b06_save_as_new_deletes_the_autosave() -> void:
 	if not _r.start(_dir):
 		return
 	_r.rename("Mine")
 	_r.tick()
-	assert_int(_r.save_copy().kind).is_equal(SaveResult.Kind.OK)
+	assert_int(_r.save_new().kind).is_equal(SaveResult.Kind.OK)
 	_assert_no_autosave()
 	assert_array(_r.files()).is_equal([_r.own()])
 
@@ -577,7 +577,7 @@ func test_b04_a_failed_write_does_not_link_the_old_autosave_to_the_new_slot() ->
 	_r.rename("Old")
 	_r.tick()
 	_r.refuse_remove = true
-	assert_int(_r.save_copy().kind).is_equal(SaveResult.Kind.OK)
+	assert_int(_r.save_new().kind).is_equal(SaveResult.Kind.OK)
 	_r.refuse_remove = false
 	_r.rename("New")
 	_r.block_write(AUTOSAVE)

@@ -309,8 +309,8 @@ msgstr "Resume"
 msgid "menu.game.save"
 msgstr "Save"
 
-msgid "menu.game.save_copy"
-msgstr "Save a copy"
+msgid "menu.game.save_as"
+msgstr "Save as…"
 
 msgid "number.unknown"
 msgstr "Unknown"
@@ -404,6 +404,36 @@ msgstr "Open the autosave"
 
 msgid "save.recover.title"
 msgstr "Unsaved work in the autosave"
+
+msgid "save.replace.body"
+msgstr "\"{name}\" ({date}) will be replaced. This cannot be undone."
+
+msgid "save.replace.body_damaged"
+msgstr "This save is damaged. Saving here replaces it."
+
+msgid "save.replace.cancel"
+msgstr "Cancel"
+
+msgid "save.replace.confirm"
+msgstr "Replace"
+
+msgid "save.replace.title"
+msgstr "Replace this save?"
+
+msgid "save.slot.cancel"
+msgstr "Cancel"
+
+msgid "save.slot.choose"
+msgstr "Save here"
+
+msgid "save.slot.current"
+msgstr "Current save"
+
+msgid "save.slot.new"
+msgstr "New save"
+
+msgid "save.slot.title"
+msgstr "Where to save?"
 
 msgid "save.status.autosave_blocked"
 msgstr "Autosave is paused: its file is from a newer game. Delete it to turn autosave on again."

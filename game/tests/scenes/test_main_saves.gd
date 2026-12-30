@@ -2,6 +2,7 @@
 extends GdUnitTestSuite
 ## #214 in the real main scene: the Esc order (A1), what a load leaves behind (A7), the item
 ## catalog (A14) and a game start that touches no save folder.
+## #241: the Esc order with the slot picker and the blocked room (F13), and opening it (F14).
 
 const Menu := preload("res://tests/helpers/save_menu_rig.gd")
 const Slots := preload("res://tests/helpers/save_slot_rig.gd")
@@ -9,6 +10,7 @@ const Rig := preload("res://tests/helpers/placement_rig.gd")
 const Ui := preload("res://tests/helpers/tank_ui_rig.gd")
 const Browser := preload("res://tests/helpers/item_browser_rig.gd")
 const SaveFixtures := preload("res://tests/helpers/save_fixtures.gd")
+const AutosaveRig := preload("res://tests/helpers/autosave_rig.gd")
 
 const STONE := "a0000001"
 ## RoomCorner.CAMERA_ELEVATION_DEG, the elevation of the default front view.
@@ -264,3 +266,102 @@ func test_a14_the_list_loads_no_catalog_and_a_load_with_items_loads_it_once() ->
 	await _m.open_list()
 	await _m.press_load("Stones")
 	assert_int(source.get_load_count()).is_equal(1)
+
+
+# --- #241 F13: the picker -----------------------------------------------------------------------
+
+
+func test_f13_one_esc_is_one_step_back_from_the_replace_question() -> void:
+	Slots.write_slot(_dir, "other.json", "Other")
+	if not await _m.open(self, _dir):
+		return
+	if not await _m.open_picker() or not await _m.choose_slot("Other"):
+		return
+	assert_bool(_m.dialog_open()).is_true()
+	await _m.esc()
+	assert_bool(_m.dialog_open()).is_false()
+	assert_bool(_m.picker_open()).is_true()
+	await _m.esc()
+	assert_bool(_m.picker_open()).is_false()
+	assert_bool(_m.menu_open()).is_true()
+	assert_object(_m.menu_entry("menu.game.resume")).is_not_null()
+	await _m.esc()
+	assert_bool(_m.menu_open()).is_false()
+	await _m.open_menu()
+	assert_bool(_m.picker_open()).is_false()
+
+
+func test_f13_while_the_picker_is_open_the_room_takes_no_input() -> void:
+	if not await _m.open(self, _dir):
+		return
+	await _add_stone()
+	await _m.rename("Changed")
+	var at: Vector2 = _m.s.screen_of_item(STONE)
+	if not await _m.open_picker("menu.game.save"):
+		return
+	assert_bool(WorldInput.is_blocked(get_tree())).is_true()
+	assert_object(_m.menu_entry("menu.game.resume")).is_null()
+	var azimuth: float = _m.s.camera.call("get_target_azimuth_deg")
+	var distance: float = _m.s.camera.call("get_target_distance_m")
+	# A click that would hit a button of the picker proves nothing about the room.
+	var on_button: bool = false
+	for node: Node in _m.picker().find_children("*", "Button", true, false):
+		var button: Button = node as Button
+		on_button = on_button or button.get_global_rect().has_point(at)
+	if not on_button:
+		_m.s.click(at)
+		await _m.frames()
+	assert_str(_m.s.selected_uid()).is_equal("")
+	assert_bool(_m.picker_open()).is_true()
+	get_viewport().gui_release_focus()
+	_m.s.tap(KEY_LEFT)
+	_m.s.tap(KEY_DELETE)
+	_m.s.tap(KEY_Z, KEY_MASK_CTRL)
+	var wheel: InputEventMouseButton = InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	wheel.position = Vector2(40.0, 300.0)
+	wheel.global_position = wheel.position
+	_m.s.viewport.push_input(wheel)
+	await _m.frames()
+	assert_int(_m.s.model.get_item_count()).is_equal(1)
+	assert_str(_m.s.model.get_aquarium_name()).is_equal("Changed")
+	assert_float(_m.s.camera.call("get_target_azimuth_deg")).is_equal_approx(azimuth, 0.001)
+	assert_float(_m.s.camera.call("get_target_distance_m")).is_equal_approx(distance, 0.001)
+
+
+# --- #241 F14: opening the picker ---------------------------------------------------------------
+
+
+func test_f14_opening_the_picker_writes_no_file_and_loads_no_catalog() -> void:
+	var model: AquariumModel = Slots.model("Stones")
+	Rig.add_item(model, STONE, Rig.STONE, 0.0, 0.0)
+	assert_int(Slots.store().save(model, _dir.path_join("stones.json")).kind).is_equal(
+		SaveResult.Kind.OK
+	)
+	Slots.write_slot(_dir, "autosave.json", "Recovered")
+	AutosaveRig.write_link(_dir, "stones.json")
+	Slots.write_damaged(_dir, "damaged.json")
+	Slots.write_newer(_dir, "newer.json")
+	var names: PackedStringArray = SaveFixtures.listing(_dir)
+	var files: Dictionary = Slots.snapshot(_dir)
+	if not await _m.open(self, _dir):
+		return
+	var source: ItemCatalogSource = _m.main.call("get_item_source") as ItemCatalogSource
+	for key: String in ["menu.game.save", "menu.game.save_as"]:
+		if not await _m.open_picker(key):
+			return
+		assert_int(_m.picker_rows().size()).is_equal(3)
+		await _m.picker_cancel()
+	assert_int(source.get_load_count()).is_equal(0)
+	assert_array(Array(SaveFixtures.listing(_dir))).is_equal(Array(names))
+	assert_dict(Slots.snapshot(_dir)).is_equal(files)
+
+
+func test_f14_opening_the_picker_creates_no_save_folder() -> void:
+	var folder: String = _dir.path_join("never_made")
+	if not await _m.open(self, folder):
+		return
+	if not await _m.open_picker("menu.game.save"):
+		return
+	assert_bool(DirAccess.dir_exists_absolute(folder)).is_false()

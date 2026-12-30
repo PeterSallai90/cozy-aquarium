@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://ui/saves/save_question_dialog.tscn" id="4_dialog"]
 [ext_resource type="PackedScene" path="res://ui/saves/save_notice.tscn" id="5_notice"]
 [ext_resource type="Theme" path="res://ui/theme/menu_theme.tres" id="6_theme"]
+[ext_resource type="PackedScene" path="res://ui/saves/save_slot_picker.tscn" id="7_picker"]
 
 [node name="GameMenu" type="Control"]
 layout_mode = 3
@@ -75,10 +76,10 @@ custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 text = "menu.game.save"
 
-[node name="SaveCopyButton" type="Button" parent="Overlay/MenuPage/Box/Layout"]
+[node name="SaveAsButton" type="Button" parent="Overlay/MenuPage/Box/Layout"]
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
-text = "menu.game.save_copy"
+text = "menu.game.save_as"
 
 [node name="LoadButton" type="Button" parent="Overlay/MenuPage/Box/Layout"]
 custom_minimum_size = Vector2(0, 40)
@@ -91,6 +92,10 @@ layout_mode = 2
 text = "settings.open_button"
 
 [node name="SaveList" parent="Overlay" instance=ExtResource("2_list")]
+visible = false
+layout_mode = 1
+
+[node name="SaveSlotPicker" parent="Overlay" instance=ExtResource("7_picker")]
 visible = false
 layout_mode = 1
 

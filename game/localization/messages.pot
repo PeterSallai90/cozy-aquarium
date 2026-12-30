@@ -308,7 +308,7 @@ msgstr ""
 msgid "menu.game.save"
 msgstr ""
 
-msgid "menu.game.save_copy"
+msgid "menu.game.save_as"
 msgstr ""
 
 msgid "number.unknown"
@@ -402,6 +402,36 @@ msgid "save.recover.open"
 msgstr ""
 
 msgid "save.recover.title"
+msgstr ""
+
+msgid "save.replace.body"
+msgstr ""
+
+msgid "save.replace.body_damaged"
+msgstr ""
+
+msgid "save.replace.cancel"
+msgstr ""
+
+msgid "save.replace.confirm"
+msgstr ""
+
+msgid "save.replace.title"
+msgstr ""
+
+msgid "save.slot.cancel"
+msgstr ""
+
+msgid "save.slot.choose"
+msgstr ""
+
+msgid "save.slot.current"
+msgstr ""
+
+msgid "save.slot.new"
+msgstr ""
+
+msgid "save.slot.title"
 msgstr ""
 
 msgid "save.status.autosave_blocked"

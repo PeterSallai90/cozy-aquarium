@@ -137,6 +137,28 @@ func read_link() -> String:
 	return slot if _is_manual_slot_name(slot) else ""
 
 
+## Removes the link when it names `slot_file`, whatever hash it holds: an autosave that cannot be
+## read now would count it again later (ADR 0019 rule 8). OK when there is nothing to remove; an
+## error when the link cannot be read or removed, so that the slot must not be written.
+func unlink(slot_file: String) -> Error:
+	var path: String = path_of(LINK_FILE)
+	if not FileAccess.file_exists(path):
+		return OK
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return FileAccess.get_open_error()
+	var text: String = file.get_as_text()
+	var read_error: Error = file.get_error()
+	file.close()
+	if read_error != OK and read_error != ERR_FILE_EOF:
+		return read_error
+	if not _link_names(text, slot_file):
+		return OK
+	if not SaveStore.is_save_path_allowed(path):
+		return ERR_UNAUTHORIZED
+	return _remove(path)
+
+
 ## A lone autosave.json.tmp that loads (left by a crash) becomes the autosave.
 func recover_autosave() -> void:
 	var temp: String = AUTOSAVE_FILE + TEMP_SUFFIX
@@ -227,6 +249,19 @@ func _entry(file_name: String) -> Dictionary:
 		if result.model.get_modified() != _NO_DATE:
 			info.modified = result.model.get_modified()
 	return {"size": size, "time": time, "info": info}
+
+
+## Whether the text of a link file names `slot_file`. One that does not parse names no slot. A text
+## without the name and without an escape cannot name it and is not parsed, so that a broken link
+## about nothing raises no engine error.
+static func _link_names(text: String, slot_file: String) -> bool:
+	if not text.contains(slot_file) and not text.contains("\\"):
+		return false
+	var config: ConfigFile = ConfigFile.new()
+	if config.parse(text) != OK:
+		return false
+	var slot: Variant = config.get_value(_LINK_SECTION, "slot", "")
+	return typeof(slot) == TYPE_STRING and String(slot) == slot_file
 
 
 static func _is_manual_slot_name(file_name: String) -> bool:

@@ -17,7 +17,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 2
 
-[node name="AutosaveLabel" type="Label" parent="Layout/Texts"]
+[node name="MarkLabel" type="Label" parent="Layout/Texts"]
 visible = false
 auto_translate_mode = 2
 layout_mode = 2
@@ -45,3 +45,9 @@ text = "save.list.load"
 layout_mode = 2
 size_flags_vertical = 4
 text = "save.list.delete"
+
+[node name="ChooseButton" type="Button" parent="Layout"]
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+text = "save.slot.choose"

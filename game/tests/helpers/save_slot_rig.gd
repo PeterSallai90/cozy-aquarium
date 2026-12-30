@@ -10,7 +10,7 @@ extends RefCounted
 ## - SaveSlots: list() -> Array of SaveSlotInfo, new_file_name() -> String (file name only),
 ##   path_of(file_name) -> String, kind_of(file_name) -> SaveResult.Kind, delete(file_name).
 ## - SaveSlotInfo: file_name, aquarium_name, modified ("" when unknown), kind.
-## - AquariumSession.new(model, history, slots: SaveSlots, store: SaveStore): save(), save_copy(),
+## - AquariumSession.new(model, history, slots: SaveSlots, store: SaveStore): save(), save_new(),
 ##   load_slot(file_name) (all three -> SaveResult), delete_slot(file_name), is_unsaved(),
 ##   get_own_slot() ("" without one), question_for_load(file_name) -> AquariumSession.Question
 ##   with the values NONE and LOAD: LOAD for any slot, the own one included, while unsaved.

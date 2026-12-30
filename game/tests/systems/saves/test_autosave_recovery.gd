@@ -154,13 +154,13 @@ func test_b04_an_autosave_without_a_slot_gives_a_new_one() -> void:
 		_assert_save_makes_a_new_slot(rig, "")
 
 
-func test_b04_save_a_copy_after_recovery_leaves_the_linked_slot_alone() -> void:
+func test_b04_save_as_new_after_recovery_leaves_the_linked_slot_alone() -> void:
 	var own: String = _crash()
 	var rig: Rig = null if own == "" else _recover()
 	if rig == null:
 		return
 	var bytes: PackedByteArray = rig.bytes(own)
-	assert_int(rig.save_copy().kind).is_equal(SaveResult.Kind.OK)
+	assert_int(rig.save_new().kind).is_equal(SaveResult.Kind.OK)
 	assert_str(rig.own()).is_not_equal(own)
 	assert_bool(rig.bytes(own) == bytes).is_true()
 	assert_bool(rig.exists(AUTOSAVE)).is_false()
@@ -382,7 +382,7 @@ func test_b14_a_recovered_aquarium_is_unsaved_even_when_its_slot_holds_the_same(
 	assert_str(rig.asks("other.json")).is_equal("NONE")
 
 
-func test_b14_save_a_copy_ends_the_unsaved_state_of_a_recovered_aquarium() -> void:
+func test_b14_save_as_new_ends_the_unsaved_state_of_a_recovered_aquarium() -> void:
 	Slots.write_slot(_dir, AUTOSAVE, "Work")
 	var rig: Rig = _run()
 	if rig == null:
@@ -390,7 +390,7 @@ func test_b14_save_a_copy_ends_the_unsaved_state_of_a_recovered_aquarium() -> vo
 	rig.load_slot(AUTOSAVE)
 	assert_bool(rig.unsaved()).is_true()
 	assert_bool(rig.loses()).is_true()
-	assert_int(rig.save_copy().kind).is_equal(SaveResult.Kind.OK)
+	assert_int(rig.save_new().kind).is_equal(SaveResult.Kind.OK)
 	assert_bool(rig.unsaved()).is_false()
 
 
