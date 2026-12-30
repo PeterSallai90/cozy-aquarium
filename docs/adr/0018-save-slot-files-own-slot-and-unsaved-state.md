@@ -114,13 +114,20 @@ can change.
 
     | The file now | The own slot | Another slot |
     | --- | --- | --- |
-    | Loads, or is damaged | Written | Written |
+    | Loads | Written | Written, but refused when the question said it is damaged |
+    | Damaged | Written | Written |
     | Newer game version | Refused | Refused |
     | There, but cannot be read | Refused | Refused |
     | Gone | Written again in place | Refused |
 
-    A refusal changes nothing: no file, own slot or unsaved state. The autosave is never a target.
-    Links are handled first (ADR 0019 rule 8).
+    A refusal changes nothing: no file, own slot or unsaved state. It also drops what rule 4 keeps
+    in memory about the file, so the next list reads it again. The autosave is never a target.
+    Links are handled just before the write (ADR 0019 rule 8).
+
+    A player who agreed to replace a damaged save was not asked about the aquarium that loads
+    there again. That refusal has its own result kind, `SaveResult.Kind.LOADS_AGAIN`, and is no
+    error: the menu rebuilds the list, and choosing the slot again asks by name and date. The other
+    way round, a save that became damaged is written, because nothing more is lost than agreed.
 12. **Without an own slot the menu asks where to save.** The menu opens the picker instead of
     calling `save()`. Rule 7 stays: when the own slot holds a newer file, Save makes a new slot
     without the picker.
