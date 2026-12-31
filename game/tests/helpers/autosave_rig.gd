@@ -33,6 +33,8 @@ const SESSION_METHODS: Array[String] = [
 ]
 
 var folder: String = ""
+## #227: the func() -> Image handed to the session; without one the rig builds it as before.
+var picture_source: Callable = Callable()
 var stamp: String = Slots.STAMP
 ## While true every removal of a file fails.
 var refuse_remove: bool = false
@@ -71,7 +73,13 @@ func start(save_folder: String) -> bool:
 		_fail("SaveSlots or AquariumSession is missing")
 		return false
 	var script: GDScript = load(Slots.SESSION_SCRIPT) as GDScript
-	session = script.new(model, history, slots, store)
+	if not picture_source.is_valid():
+		session = script.new(model, history, slots, store)
+	elif _takes_pictures(script):
+		session = script.new(model, history, slots, store, picture_source)
+	else:
+		_fail("AquariumSession.new() takes no picture source")
+		return false
 	for method: String in SESSION_METHODS:
 		if not session.has_method(method):
 			_fail("AquariumSession.%s() is missing" % method)
@@ -81,6 +89,13 @@ func start(save_folder: String) -> bool:
 		return false
 	session.connect("autosave_finished", _on_finished)
 	return true
+
+
+static func _takes_pictures(script: GDScript) -> bool:
+	for method: Dictionary in script.get_script_method_list():
+		if method["name"] == "_init":
+			return (method["args"] as Array).size() >= 5
+	return false
 
 
 ## Adds an Autosaver for the session to the suite. Real time never reaches it: the test steps it.

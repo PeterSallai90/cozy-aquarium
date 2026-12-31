@@ -41,6 +41,8 @@ var stamp: String = "2026-11-20T10:00:00Z"
 var fail_remove: bool = false
 ## #215: whether the question about a leftover autosave is asked at game start.
 var recovery_at_start: bool = false
+## #227: the func() -> Image of the save pictures; without one main keeps its own.
+var picture_source: Callable = Callable()
 
 var _saved_window_size: Vector2i = Vector2i.ZERO
 
@@ -64,6 +66,13 @@ func open(test_suite: GdUnitTestSuite, save_folder: String) -> bool:
 	main.set("save_clock", clock)
 	main.set("save_remover", remover)
 	main.set("recovery_at_start", recovery_at_start)
+	if picture_source.is_valid():
+		if not "save_picture_source" in main:
+			main.free()
+			main = null
+			_fail("Main has no save_picture_source")
+			return false
+		main.set("save_picture_source", picture_source)
 	suite.add_child(main)
 	suite.auto_free(main)
 	await frames()
