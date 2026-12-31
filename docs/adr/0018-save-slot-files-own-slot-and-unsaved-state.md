@@ -2,7 +2,7 @@
 
 - Status: Accepted (pull request for #214; gated by `needs:owner`)
 - Date: 2026-12-23; Amendment 1 (#215): 2026-12-25; Amendment 2 (#241): 2026-12-30;
-  Amendment 3 (#242): 2026-12-30
+  Amendment 3 (#242): 2026-12-30; Amendment 4 (#227): 2026-12-31
 - Decision log reference: none (no row in the decisions table changes); implements the manual saves
   of D17
 - Issue: #214 (save slots). Used by #215 (autosave), #223 (main menu), #227 (thumbnails), #229
@@ -205,3 +205,75 @@ must never end up on other content, also when a replace fails or is interrupted.
 - If `only_for` cannot be taken out before the own slot is written, the save goes on and the label
   is lost. This needs an earlier failed or interrupted replace and a second failed write.
 - Listing reads one small file more for each slot that has a label.
+
+## Amendment 4 (#227, save pictures)
+
+- Status: Accepted (pull request for #227; gated by `needs:owner`). Rules 1 to 5 and 7 to 16 stay
+  in force; rule 3 also covers the picture file.
+- Date: 2026-12-31
+
+### Context
+
+Each save shows a picture of the aquarium from the current camera angle, without menus, buttons and
+editing aids. A save must succeed without its picture, and an old picture must never be shown for a
+new save. That can happen in three ways: the game stops between the two writes, a save comes back
+from its `.tmp` file (rule 2), or another program holds the old picture, so that it can be neither
+replaced nor removed. Removing the old picture before the save is written closes only the first two,
+and costs a good save its picture when the write then fails.
+
+Measured in Godot 4.7.2 (Ryzen 7 5700X, RX 6800 XT, main scene at 1920x1080; one tank with 100 items
+and no fish, one with 60 fish and 7 items):
+
+| Step | Time |
+| --- | --- |
+| Draw 640x360 off screen and read it back | 4 to 11 ms |
+| Encode 320x180 as PNG (59 to 86 KB) | 8 to 12 ms |
+| Decode that PNG | 0.6 to 1.1 ms |
+
+### Decision
+
+17. **The picture is a sidecar file.** The picture of `<name>.json` is `<name>.png` in the same
+    folder, for the autosave `autosave.png`: 320x180 pixels, written with `SaveStore.write_atomic`
+    after the save file was written. The save file does not change. Only `SavePictures`
+    (`game/systems/saves/`) reads and writes picture files; it belongs to `SaveSlots`.
+18. **A picture belongs to the bytes of its save.** After the PNG data the file has 64 more bytes:
+    the SHA-256, as lowercase hex text, of the PNG data followed by the SHA-256 text of the save
+    file. PNG readers ignore them. A picture counts only when this value fits both. A picture of
+    other content, a damaged one and a foreign one are therefore never shown, and never reach the
+    PNG decoder, which would print engine errors.
+    - The save is not written: the old picture still fits and stays.
+    - The save is written but the picture is not: the old picture is removed. If that fails too, it
+      no longer fits.
+    - Neither case is reported to the player: the save itself is good.
+19. **Delete order.** The `.tmp` of the save, the picture and its `.tmp`, then the label or link
+    files, the `.json` last. The picture goes first because it is the smallest loss when the delete
+    stops halfway.
+20. **The picture is taken at once, by a function handed to the session.** `AquariumSession` gets a
+    `func() -> Image`; without one, or when it returns null, a save has no picture. In the game it is
+    `PictureTaker.take()` (`game/systems/camera/`). It draws the shared 3D world once into a
+    `SubViewport` of its own, with a copy of the current camera, using `RenderingServer.force_draw`
+    while the window's own viewport is paused, and reads the result back. The UI is not in that
+    viewport. This also works while the window is minimised, when the game draws no frames. Headless
+    it returns null.
+21. **Editing aids are on render layer 20.** The placement ghost and the fish name labels are drawn
+    only on that layer (`RenderLayers.EDITING_AIDS`), and the picture camera leaves it out. The
+    selection glow is an overlay on the item itself, so its shader draws nothing for a camera without
+    that layer (`CAMERA_VISIBLE_LAYERS`). Photo mode (#44) can use the same layer.
+
+### Alternatives considered
+
+- **Take the window's picture.** The UI is in it. Hiding the UI for a frame would flicker, and a
+  minimised window draws nothing.
+- **Draw the picture with the next normal frame.** Every load, list and delete would have to wait
+  for a picture still to come, and none comes while the window is minimised.
+- **Keep a copy of the last drawn view.** Costs time all the while for a picture that is needed
+  every few minutes.
+- **The hash in the file name or in a third file.** More files to find, replace and remove.
+
+### Consequences
+
+- A save copied by hand to another PC keeps its picture only when both files are copied. A save file
+  replaced outside the game shows the placeholder until it is saved again.
+- Saves made before #227 show the placeholder until they are saved again.
+- Listing costs about 1 to 2 ms more for each slot.
+- A manual save takes about 15 to 25 ms longer, once per press, with the menu open.

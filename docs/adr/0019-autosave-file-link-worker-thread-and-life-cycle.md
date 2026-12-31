@@ -1,7 +1,7 @@
 # ADR 0019: Autosave file, link, worker thread and life cycle
 
 - Status: Accepted (pull request for #215; gated by `needs:owner`)
-- Date: 2026-12-25; Amendment 1 (#241): 2026-12-30
+- Date: 2026-12-25; Amendment 1 (#241): 2026-12-30; Amendment 2 (#227): 2026-12-31
 - Decision log reference: none (no row in the decisions table changes); implements the autosave of
   D17
 - Issue: #215 (autosave). Used by #223 (main menu), #227 (thumbnails) and #49 (performance). Shared
@@ -167,3 +167,29 @@ a question.
 
 - When the write fails after the link was removed, the autosave has lost its slot. Its work is
   safe, and Save asks where to put it.
+
+## Amendment 2 (#227, the picture of the autosave)
+
+- Status: Accepted (pull request for #227; gated by `needs:owner`). Rules 1 to 8 stay in force, with
+  additions to rules 2 and 4.
+- Date: 2026-12-31
+
+### Decision
+
+9. **Taken on the main thread, written on the worker.** `AquariumSession.start_autosave()` takes the
+   picture together with the copy of the model, so both show the same moment, and hands it to the
+   `AutosaveJob`. The job scales, encodes and writes it after the autosave and its link. It may use
+   this one `Image`, which nobody else holds; other resources stay forbidden (rule 4).
+   - No picture is taken when the tick cannot start or while a leftover is unanswered, because then
+     nothing is written.
+   - A tick that finds the aquarium saved has taken its picture for nothing. Only the worker knows
+     whether the aquarium is unsaved, and a picture taken after it has finished could show later
+     changes.
+   - A picture that could not be written does not change the outcome of the tick.
+10. **Delete order.** `.tmp` of the save, picture files, link, `.json` last (ADR 0018 rule 19).
+
+### Consequences
+
+- Starting a tick costs the main thread 4 to 11 ms instead of at most 0.6 ms (measured as in
+  ADR 0018 Amendment 4). This stays below the 33 ms limit on the development PC; #49 verifies it on
+  a mid-range PC.
