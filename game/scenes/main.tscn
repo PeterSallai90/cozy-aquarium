@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://ui/version/version_label.tscn" id="6_version"]
 [ext_resource type="PackedScene" path="res://ui/menu/game_menu.tscn" id="7_menu"]
 [ext_resource type="Script" path="res://systems/saves/autosaver.gd" id="8_autosaver"]
+[ext_resource type="Script" path="res://systems/camera/picture_taker.gd" id="9_taker"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
@@ -31,3 +32,6 @@ script = ExtResource("1_main")
 
 [node name="Autosaver" type="Node" parent="."]
 script = ExtResource("8_autosaver")
+
+[node name="PictureTaker" type="Node" parent="."]
+script = ExtResource("9_taker")

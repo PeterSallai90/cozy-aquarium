@@ -1,7 +1,7 @@
 # ADR 0019: Autosave file, link, worker thread and life cycle
 
 - Status: Accepted (pull request for #215; gated by `needs:owner`)
-- Date: 2026-12-25; Amendment 1 (#241): 2026-12-30
+- Date: 2026-12-25; Amendment 1 (#241): 2026-12-30; Amendment 2 (#227): 2026-12-31
 - Decision log reference: none (no row in the decisions table changes); implements the autosave of
   D17
 - Issue: #215 (autosave). Used by #223 (main menu), #227 (thumbnails) and #49 (performance). Shared
@@ -167,3 +167,68 @@ a question.
 
 - When the write fails after the link was removed, the autosave has lost its slot. Its work is
   safe, and Save asks where to put it.
+
+## Amendment 2 (#227, the picture of the autosave)
+
+- Status: Accepted (pull request for #227; gated by `needs:owner`). Rules 1 to 8 stay in force, with
+  additions to rules 2 and 4.
+- Date: 2026-12-31
+
+### Context
+
+Measured in Godot 4.7.2 (Ryzen 7 5700X, RX 6800 XT, main scene at 1920x1080, full screen, 60 FPS cap,
+9 items and 12 fish, 120 runs each):
+
+| Picture | Frame it is taken in, 90 % below | Longest frame |
+| --- | --- | --- |
+| None | 16.7 ms | 16.9 ms |
+| Read back at once | 18.6 ms | 31.6 ms |
+| Read back without waiting | 16.7 ms | 17.1 ms |
+
+Reading back at once leaves almost nothing of the 33 ms, on a fast PC with a nearly empty tank. In a
+window without a frame cap the frames of this PC pass 33 ms now and then without any picture, so
+those runs say nothing about the limit.
+
+### Decision
+
+9. **Asked for on the main thread, written on the worker.** `AquariumSession.start_autosave()`
+   copies the model and asks for the picture in the same frame, so both show the same moment. The
+   `AutosaveJob` starts when the picture is there, about two frames later, then scales, encodes and
+   writes it after the autosave and its link. It may use this one `Image`, which nobody else holds;
+   other resources stay forbidden (rule 4).
+   - `PictureTaker.request(done)` draws the picture with the next normal frame and reads it with
+     `RenderingDevice.texture_get_data_async`. It returns false when it cannot, for example while
+     the window is minimised.
+   - The tick counts as running from the request on. The answer is only stored; the next poll starts
+     the job.
+   - The picture is taken at once (ADR 0018 rule 20) when the request returns false, answers without
+     a picture or has not answered after about 30 polls, and when a player action has to end the tick
+     (rule 5) and no picture is stored yet. An answer that comes after that is ignored, also one that
+     comes while the picture is being taken.
+   - A picture that is stored but not polled yet is used, whatever ends the tick.
+   - `shutdown()` never draws: it writes the autosave with the stored picture, or without one. Closing
+     the window calls `leave()` first, which ends the tick as a player action does.
+   - Exception to "the same moment": a picture taken at once for a waiting tick is newer than the
+     model copy, by about 30 polls at most. It can show a change that this autosave does not hold.
+     The next autosave or save corrects it.
+   - A request never outlives the next blocking picture. `PictureTaker.take()` first drops a pending
+     request, whose `done` is then never called, so after one fallback the next tick asks again.
+     While the window is minimised every tick uses `take()`; no frame is shown then.
+   - A `PictureTaker` that leaves the tree drops its request too and calls nothing.
+   - No picture is taken when the tick cannot start or while a leftover is unanswered, because then
+     nothing is written.
+   - A tick that finds the aquarium saved has taken its picture for nothing. Only the worker knows
+     whether the aquarium is unsaved, and a picture taken after it has finished could show later
+     changes.
+   - A picture that could not be written does not change the outcome of the tick.
+   Checked in Godot 4.7.2: a request whose window is minimised, before or after its draw, stays open
+   until the next `force_draw` with a blocking readback. That call finishes it before it returns.
+   Freeing the node or quitting with a request open prints no engine error.
+10. **Delete order.** `.tmp` of the save, picture files, link, `.json` last (ADR 0018 rule 19).
+
+### Consequences
+
+- Asking for the picture costs the main thread about 0.1 ms. The game draws one small picture more in
+  that frame.
+- The autosave file is written about two frames later than before.
+- #49 verifies the frame limit on a mid-range PC and with 60 fish and 100 items together.

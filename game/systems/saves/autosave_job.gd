@@ -4,10 +4,11 @@ extends RefCounted
 ## then writes or deletes the autosave and leaves one outcome.
 ##
 ## The worker gets a copy of the model and uses only that copy, SaveCodec, SaveStore, SaveSlots and
-## file access, never a Node, a signal hub, a translation or a resource. While the job runs it is
-## the only user of the codec, the store, the slots and the save folder (rule 5). The main thread
-## polls with poll(), which never blocks; it waits only in finish(). get_outcome() and get_holds()
-## are read only after one of the two has said that the job is done.
+## file access, never a Node, a signal hub, a translation or a resource; the one exception is the
+## picture, which nobody else holds (rule 9). While the job runs it is the only user of the codec,
+## the store, the slots and the save folder (rule 5). The main thread polls with poll(), which never
+## blocks; it waits only in finish(). get_outcome() and get_holds() are read only after one of the
+## two has said that the job is done.
 ##
 ## Created, started, polled and released on the main thread only.
 
@@ -26,6 +27,8 @@ var _baseline: String = ""
 var _holds: Holds = Holds.NONE
 var _outcome: Outcome = Outcome.NOTHING
 var _task_id: int = -1
+## The picture that goes with the copy of the model; null without one.
+var _picture: Image = null
 
 
 ## `model` is a copy that belongs to the job from here on.
@@ -56,7 +59,9 @@ func _notification(what: int) -> void:
 		WorkerThreadPool.wait_for_task_completion(_task_id)
 
 
-func start() -> void:
+## `picture` is written after the autosave; it may only be held by the job from here on.
+func start(picture: Image = null) -> void:
+	_picture = picture
 	_task_id = WorkerThreadPool.add_task(_work, false, "AutosaveJob")
 
 
@@ -136,6 +141,8 @@ func _write() -> void:
 	_slots.forget(SaveSlots.AUTOSAVE_FILE)
 	# A link that could not be written is not reported: the autosave itself is good.
 	_slots.write_link(_own_slot)
+	# Nor is a picture: the outcome does not depend on it.
+	_slots.get_pictures().write(SaveSlots.AUTOSAVE_FILE, _picture)
 	_outcome = Outcome.WRITTEN
 	_holds = Holds.HOLDS_OPEN
 

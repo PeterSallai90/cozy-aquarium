@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://ui/saves/save_row.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://ui/naming/name_editor.tscn" id="2_editor"]
+[ext_resource type="PackedScene" path="res://ui/saves/save_picture.tscn" id="3_picture"]
 
 [node name="SaveRow" type="PanelContainer"]
 size_flags_horizontal = 3
@@ -12,6 +13,9 @@ script = ExtResource("1_script")
 [node name="Layout" type="HBoxContainer" parent="."]
 layout_mode = 2
 theme_override_constants/separation = 8
+
+[node name="SavePicture" parent="Layout" instance=ExtResource("3_picture")]
+layout_mode = 2
 
 [node name="Texts" type="VBoxContainer" parent="Layout"]
 layout_mode = 2

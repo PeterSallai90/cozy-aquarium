@@ -25,6 +25,8 @@ func show_item(id: StringName, scene: PackedScene) -> bool:
 	for geometry: GeometryInstance3D in PlacedItemsView.geometry_of(instance):
 		geometry.material_override = GHOST_MATERIAL
 		geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Not in the save pictures.
+		geometry.layers = RenderLayers.EDITING_AIDS
 	add_child(instance)
 	_instance = instance
 	_item_id = id

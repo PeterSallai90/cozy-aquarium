@@ -18,6 +18,7 @@ var _is_current: bool = false
 ## A manual save that loads, in the list.
 var _renamable: bool = false
 
+@onready var _picture: SavePicture = $Layout/SavePicture
 @onready var _mark: Label = $Layout/Texts/MarkLabel
 @onready var _name: Label = $Layout/Texts/NameLabel
 @onready var _editor: NameEditor = $Layout/Texts/NameEditor
@@ -47,6 +48,7 @@ func _ready() -> void:
 	_delete.pressed.connect(func() -> void: delete_pressed.emit(_info.file_name))
 	_choose.pressed.connect(func() -> void: choose_pressed.emit(_info))
 	_renamable = not _choosing and not _info.is_autosave and _info.kind == SaveResult.Kind.OK
+	_picture.show_picture(_info.picture)
 	_editor.set_name_label(_name)
 	_editor.use_rename_button(_rename)
 	_editor.rename_requested.connect(

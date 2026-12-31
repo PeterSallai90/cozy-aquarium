@@ -24,7 +24,7 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="Box" type="PanelContainer" parent="Center"]
-custom_minimum_size = Vector2(640, 500)
+custom_minimum_size = Vector2(780, 500)
 layout_mode = 2
 
 [node name="Layout" type="VBoxContainer" parent="Center/Box"]

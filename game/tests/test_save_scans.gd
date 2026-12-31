@@ -33,6 +33,7 @@ const SLOT_FILES := [
 	"res://systems/saves/save_slots.gd",
 	"res://systems/saves/aquarium_session.gd",
 	"res://systems/saves/save_labels.gd",
+	"res://systems/saves/save_pictures.gd",
 ]
 const PHOTO_AND_CATALOG_FORBIDDEN := ["get_system_dir", "SYSTEM_DIR_PICTURES", "res://catalog"]
 const AUTOSAVE_FILES := [
@@ -203,3 +204,17 @@ func test_215_the_worker_scan_flags_the_forbidden_names() -> void:
 	var fake: String = 'EventBus.x.emit()\nget_tree().quit()\ntr("a")\n'
 	assert_int(SourceScan.find_matches(fake, patterns).size()).is_equal(3)
 	assert_array(SourceScan.find_matches("attr(x)\nstr(y)\n", patterns)).is_empty()
+
+
+# --- #227: the picture code ------------------------------------------------------------------
+
+
+func test_227_the_picture_files_code_runs_on_the_worker_without_bus_tree_or_translation() -> void:
+	var path: String = "res://systems/saves/save_pictures.gd"
+	var exists: bool = FileAccess.file_exists(path)
+	assert_bool(exists).override_failure_message("%s is missing" % path).is_true()
+	if not exists:
+		return
+	var patterns: Array[RegEx] = SourceScan.compile(PackedStringArray(WORKER_FORBIDDEN))
+	assert_array(_hits_in(path, patterns)).is_empty()
+	assert_str(SourceScan.read(path)).contains("extends RefCounted")
