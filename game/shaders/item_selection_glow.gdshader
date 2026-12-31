@@ -32,6 +32,12 @@
 // tinted olive by the water; through the rim's partial opacity the item still shows its water
 // shading. It shares -1 with the water surface (the two are sorted by depth) and stays below the
 // glass (0), so the glass tint still lies over it.
+//
+// Save pictures (#227, ADR 0018 rule 21): the mark is an overlay on the item itself, so no render
+// layer can hide it alone. The shader therefore asks the camera: without render layer 20 (bit 19,
+// RenderLayers.EDITING_AIDS) in its cull mask, the fresnel term is zero, so a and the lift are zero
+// too and the blend leaves the item as it is. This covers the refusal cue as well. The game camera
+// has the layer, and its output is unchanged.
 shader_type spatial;
 render_mode blend_premul_alpha, unshaded, cull_back, depth_draw_never, shadows_disabled, fog_disabled;
 
@@ -48,6 +54,9 @@ uniform vec3 glow_lift = vec3(0.0, 0.0, 0.0);
 void fragment() {
 	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fresnel = pow(1.0 - facing, fresnel_power);
+	if ((CAMERA_VISIBLE_LAYERS & (1u << 19u)) == 0u) {
+		fresnel = 0.0;
+	}
 	float a = clamp(fresnel * fresnel_strength, 0.0, 1.0);
 	ALBEDO = glow_colour.rgb * a + glow_lift * fresnel;
 	ALPHA = a;
