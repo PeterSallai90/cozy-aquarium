@@ -202,14 +202,28 @@ those runs say nothing about the limit.
    - The tick counts as running from the request on. The answer is only stored; the next poll starts
      the job.
    - The picture is taken at once (ADR 0018 rule 20) when the request returns false, answers without
-     a picture or has not answered after 30 polls, and when a player action has to end the tick
-     (rule 5). An answer that comes after that is ignored.
+     a picture or has not answered after about 30 polls, and when a player action has to end the tick
+     (rule 5) and no picture is stored yet. An answer that comes after that is ignored, also one that
+     comes while the picture is being taken.
+   - A picture that is stored but not polled yet is used, whatever ends the tick.
+   - `shutdown()` never draws: it writes the autosave with the stored picture, or without one. Closing
+     the window calls `leave()` first, which ends the tick as a player action does.
+   - Exception to "the same moment": a picture taken at once for a waiting tick is newer than the
+     model copy, by about 30 polls at most. It can show a change that this autosave does not hold.
+     The next autosave or save corrects it.
+   - A request never outlives the next blocking picture. `PictureTaker.take()` first drops a pending
+     request, whose `done` is then never called, so after one fallback the next tick asks again.
+     While the window is minimised every tick uses `take()`; no frame is shown then.
+   - A `PictureTaker` that leaves the tree drops its request too and calls nothing.
    - No picture is taken when the tick cannot start or while a leftover is unanswered, because then
      nothing is written.
    - A tick that finds the aquarium saved has taken its picture for nothing. Only the worker knows
      whether the aquarium is unsaved, and a picture taken after it has finished could show later
      changes.
    - A picture that could not be written does not change the outcome of the tick.
+   Checked in Godot 4.7.2: a request whose window is minimised, before or after its draw, stays open
+   until the next `force_draw` with a blocking readback. That call finishes it before it returns.
+   Freeing the node or quitting with a request open prints no engine error.
 10. **Delete order.** `.tmp` of the save, picture files, link, `.json` last (ADR 0018 rule 19).
 
 ### Consequences
