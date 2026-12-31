@@ -406,3 +406,93 @@ func test_d4_case_8_shutdown_while_waiting_writes_the_autosave_without_a_picture
 	assert_int(_source.calls).is_equal(0)
 	assert_array(_rig.outcomes).is_empty()
 	await _expect_ignored()
+
+
+# --- a stored answer (ADR 0019 rule 9) ------------------------------------------------------
+
+
+func test_d1_a_stored_picture_is_used_when_a_list_ends_the_tick() -> void:
+	if not _waiting():
+		return
+	_request.answer(ANSWERED)
+	Pictures.expect_listed(_rig, Rig.AUTOSAVE, ANSWERED)
+	assert_array(_rig.outcomes).is_equal(["WRITTEN"])
+	assert_int(_source.calls).is_equal(0)
+	await _expect_ignored()
+
+
+func test_d1_a_stored_picture_is_used_when_leaving_ends_the_tick() -> void:
+	if not _waiting():
+		return
+	_request.answer(ANSWERED)
+	_rig.leave()
+	assert_str(_rig.stored_name(Rig.AUTOSAVE)).is_equal("Work")
+	Pictures.expect_file(_dir, Rig.AUTOSAVE, ANSWERED)
+	assert_int(_source.calls).is_equal(0)
+	await _expect_ignored()
+
+
+func test_d1_a_stored_picture_is_used_by_shutdown() -> void:
+	if not _waiting():
+		return
+	_request.answer(ANSWERED)
+	_rig.session.call("shutdown")
+	assert_str(_rig.stored_name(Rig.AUTOSAVE)).is_equal("Work")
+	Pictures.expect_file(_dir, Rig.AUTOSAVE, ANSWERED)
+	assert_int(_source.calls).is_equal(0)
+	assert_array(_rig.outcomes).is_empty()
+	await _expect_ignored()
+
+
+func test_d4_a_stored_null_answer_and_a_list_ask_the_picture_source_once() -> void:
+	if not _waiting():
+		return
+	_request.answer_nothing()
+	Pictures.expect_listed(_rig, Rig.AUTOSAVE, _source.colour)
+	assert_array(_rig.outcomes).is_equal(["WRITTEN"])
+	assert_int(_source.calls).is_equal(1)
+	await _expect_ignored()
+
+
+func test_d4_a_stored_null_answer_and_shutdown_write_no_picture() -> void:
+	if not _waiting():
+		return
+	_request.answer_nothing()
+	_rig.session.call("shutdown")
+	assert_str(_rig.stored_name(Rig.AUTOSAVE)).is_equal("Work")
+	assert_bool(_rig.exists(PNG)).is_false()
+	assert_int(_source.calls).is_equal(0)
+	await _expect_ignored()
+
+
+# --- an answer that arrives while the picture is being taken --------------------------------
+
+
+## The picture source of a PictureTaker whose pending request finishes inside take().
+func _take_while_the_answer_arrives() -> Image:
+	var image: Image = _source.take()
+	_request.answer(ANSWERED)
+	return image
+
+
+func test_d4_an_answer_inside_the_fallback_of_an_action_loses_to_the_source() -> void:
+	_rig.picture_source = _take_while_the_answer_arrives
+	if not _waiting():
+		return
+	Pictures.expect_listed(_rig, Rig.AUTOSAVE, _source.colour)
+	_poll(40)
+	assert_array(_rig.outcomes).is_equal(["WRITTEN"])
+	assert_int(_source.calls).is_equal(1)
+	assert_bool(_rig.is_autosaving()).is_false()
+
+
+func test_d4_an_answer_inside_the_fallback_after_the_polls_loses_to_the_source() -> void:
+	_rig.picture_source = _take_while_the_answer_arrives
+	if not _waiting():
+		return
+	_poll(31)
+	_run_out()
+	_poll(40)
+	Pictures.expect_file(_dir, Rig.AUTOSAVE, _source.colour)
+	assert_array(_rig.outcomes).is_equal(["WRITTEN"])
+	assert_int(_source.calls).is_equal(1)
