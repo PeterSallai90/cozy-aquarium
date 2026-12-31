@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/saves/save_picture.gd" id="1_script"]
+
+[node name="SavePicture" type="PanelContainer"]
+custom_minimum_size = Vector2(128, 72)
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"SavePicturePanel"
+script = ExtResource("1_script")
+
+[node name="Picture" type="TextureRect" parent="."]
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6

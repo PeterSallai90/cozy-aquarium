@@ -6,11 +6,13 @@ extends Node3D
 ## nothing else used (Amendment 3).
 
 var history: CommandHistory = null
-## The three save settings are injectable before the node enters the tree (tests): the folder of
+## The save settings are injectable before the node enters the tree (tests): the folder of
 ## the save slots, the clock of the save stamps and func(path) -> Error that removes a file.
 var save_folder: String = "user://saves/"
 var save_clock: Callable = Callable()
 var save_remover: Callable = Callable()
+## func() -> Image, the picture of a save; injectable like the above. Without one the PictureTaker.
+var save_picture_source: Callable = Callable()
 ## Injectable like the three above: whether a leftover autosave is asked about at game start.
 ## #223 removes it.
 var recovery_at_start: bool = true
@@ -49,7 +51,9 @@ func _enter_tree() -> void:
 	(get_node("Hud/ItemActions") as ItemActions).setup(_model, _item_source)
 	var store: SaveStore = SaveStore.new(save_clock, null, _substrates)
 	var slots: SaveSlots = SaveSlots.new(save_folder, store, save_remover)
-	_session = AquariumSession.new(_model, history, slots, store)
+	if not save_picture_source.is_valid():
+		save_picture_source = (get_node("PictureTaker") as PictureTaker).take
+	_session = AquariumSession.new(_model, history, slots, store, save_picture_source)
 	(get_node("Hud/GameMenu") as GameMenu).setup(_session, _model)
 	(get_node("Autosaver") as Autosaver).setup(_session)
 

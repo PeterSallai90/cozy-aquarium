@@ -12,5 +12,8 @@ var label: String = ""
 ## The save stamp in UTC (YYYY-MM-DDTHH:MM:SSZ); empty when the file has no readable one.
 var modified: String = ""
 var kind: SaveResult.Kind = SaveResult.Kind.OK
+## The picture of the save (#227); null without one that belongs to it, and for every kind other
+## than OK.
+var picture: Image = null
 ## The one autosave slot (#215).
 var is_autosave: bool = false

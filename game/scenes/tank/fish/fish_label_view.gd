@@ -103,6 +103,8 @@ func _sync() -> void:
 
 func _make_label() -> Label3D:
 	var label: Label3D = Label3D.new()
+	# Not in the save pictures.
+	label.layers = RenderLayers.EDITING_AIDS
 	label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.fixed_size = true

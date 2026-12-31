@@ -23,6 +23,7 @@ var _store: SaveStore = null
 var _remover: Callable = Callable()
 var _uids: UidGenerator = null
 var _labels: SaveLabels = null
+var _pictures: SavePictures = null
 ## File name to {"size", "time", "info"}: a file is decoded again only when it changed.
 var _cache: Dictionary[String, Dictionary] = {}
 
@@ -37,10 +38,15 @@ func _init(
 	_remover = remover
 	_uids = uids if uids != null else UidGenerator.new()
 	_labels = SaveLabels.new(folder, remover)
+	_pictures = SavePictures.new(folder, remover)
 
 
 func get_labels() -> SaveLabels:
 	return _labels
+
+
+func get_pictures() -> SavePictures:
+	return _pictures
 
 
 ## The slots, newest first; equal dates by file name, and files without a date last, by file name.
@@ -59,6 +65,7 @@ func list() -> Array[SaveSlotInfo]:
 		var info: SaveSlotInfo = entry["info"]
 		# Read at every listing: a rename leaves the save file, and so its entry, unchanged.
 		info.label = _labels.read(file_name) if info.kind == SaveResult.Kind.OK else ""
+		info.picture = _pictures.read(file_name) if info.kind == SaveResult.Kind.OK else null
 		result.append(info)
 	_cache = found
 	result.sort_custom(_comes_first)
@@ -211,7 +218,10 @@ func delete(file_name: String) -> Error:
 ## Every file that belongs to the slot, in the order of removal.
 func _files_of(file_name: String) -> PackedStringArray:
 	var path: String = path_of(file_name)
-	var files: PackedStringArray = PackedStringArray([path + TEMP_SUFFIX])
+	var picture_path: String = path_of(SavePictures.file_of(file_name))
+	var files: PackedStringArray = PackedStringArray(
+		[path + TEMP_SUFFIX, picture_path + TEMP_SUFFIX, picture_path]
+	)
 	if file_name == AUTOSAVE_FILE:
 		files.append(path_of(LINK_FILE))
 	else:

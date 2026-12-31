@@ -20,6 +20,8 @@ var _history: CommandHistory = null
 var _slots: SaveSlots = null
 var _store: SaveStore = null
 var _codec: SaveCodec = SaveCodec.new()
+## func() -> Image, the picture of a save (ADR 0018 rule 20); not valid without one.
+var _picture_source: Callable = Callable()
 var _own_slot: String = ""
 ## SHA-256 of the own file at the last save or load; empty when it did not load then.
 var _own_fingerprint: String = ""
@@ -32,8 +34,13 @@ var _loading: bool = false
 
 
 func _init(
-	model: AquariumModel, history: CommandHistory, slots: SaveSlots, store: SaveStore
+	model: AquariumModel,
+	history: CommandHistory,
+	slots: SaveSlots,
+	store: SaveStore,
+	picture_source: Callable = Callable()
 ) -> void:
+	_picture_source = picture_source
 	_model = model
 	_history = history
 	_slots = slots
@@ -237,8 +244,10 @@ func start_autosave() -> bool:
 		return false
 	var copy: AquariumModel = AquariumModel.new()
 	copy.reset_from(_model)
+	# Taken with the copy, so that both show one moment. With a leftover nothing is written.
+	var picture: Image = null if has_leftover() else _take_picture()
 	_job = AutosaveJob.new(
-		copy, _slots, _store, _codec, _own_slot, _own_fingerprint, _baseline, _holds
+		copy, _slots, _store, _codec, _own_slot, _own_fingerprint, _baseline, _holds, picture
 	)
 	_job.start()
 	return true
@@ -328,6 +337,8 @@ func _save_to(file_name: String) -> SaveResult:
 	var result: SaveResult = _store.save(_model, _slots.path_of(file_name))
 	if result.is_ok():
 		_slots.forget(file_name)
+		# A picture that fails is not reported: the save itself is good.
+		_slots.get_pictures().write(file_name, _take_picture())
 		_own_slot = file_name
 		_own_fingerprint = _slots.fingerprint(file_name)
 		_baseline = _codec.content_hash(_model)
@@ -335,3 +346,10 @@ func _save_to(file_name: String) -> SaveResult:
 		if _holds != AutosaveJob.Holds.NONE and not has_leftover():
 			_drop_autosave()
 	return result
+
+
+func _take_picture() -> Image:
+	if not _picture_source.is_valid():
+		return null
+	var picture: Image = _picture_source.call()
+	return picture

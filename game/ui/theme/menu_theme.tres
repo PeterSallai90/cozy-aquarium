@@ -27,6 +27,22 @@ corner_radius_top_right = 10
 corner_radius_bottom_right = 10
 corner_radius_bottom_left = 10
 
+[sub_resource type="StyleBoxFlat" id="picture"]
+content_margin_left = 2.0
+content_margin_top = 2.0
+content_margin_right = 2.0
+content_margin_bottom = 2.0
+bg_color = Color(0.16, 0.3, 0.35, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.55, 0.42, 0.3, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
 [sub_resource type="StyleBoxFlat" id="notice"]
 content_margin_left = 22.0
 content_margin_top = 8.0
@@ -121,6 +137,8 @@ PanelContainer/styles/panel = SubResource("panel")
 SaveDetailLabel/base_type = &"Label"
 SaveDetailLabel/colors/font_color = Color(0.8, 0.72, 0.62, 1)
 SaveDetailLabel/font_sizes/font_size = 14
+SavePicturePanel/base_type = &"PanelContainer"
+SavePicturePanel/styles/panel = SubResource("picture")
 SaveNoticePanel/base_type = &"PanelContainer"
 SaveNoticePanel/styles/panel = SubResource("notice")
 SaveRowPanel/base_type = &"PanelContainer"
