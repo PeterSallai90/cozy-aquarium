@@ -50,7 +50,7 @@ func _enter_tree() -> void:
 	var store: SaveStore = SaveStore.new(save_clock, null, _substrates)
 	var slots: SaveSlots = SaveSlots.new(save_folder, store, save_remover)
 	_session = AquariumSession.new(_model, history, slots, store)
-	(get_node("Hud/GameMenu") as GameMenu).setup(_session)
+	(get_node("Hud/GameMenu") as GameMenu).setup(_session, _model)
 	(get_node("Autosaver") as Autosaver).setup(_session)
 
 

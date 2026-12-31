@@ -560,3 +560,43 @@ func test_u07_an_edited_over_long_name_is_stored_cut_to_40() -> void:
 		await _rig.enter()
 		assert_str(_rig.stored()).is_equal("y".repeat(40))
 		assert_int(_rig.history.get_undo_count()).is_equal(1)
+
+
+# --- #242 G14: a Rename button of the owner's own ----------------------------------------------
+
+
+func test_242_g14_a_given_button_opens_the_field_and_takes_the_focus_back() -> void:
+	var editor: NameEditor = (
+		(load("res://ui/naming/name_editor.tscn") as PackedScene).instantiate() as NameEditor
+	)
+	if not editor.has_method("use_rename_button"):
+		Names.fail("NameEditor.use_rename_button() is missing")
+		editor.free()
+		return
+	var box: VBoxContainer = VBoxContainer.new()
+	var label: Label = Label.new()
+	var button: Button = Button.new()
+	box.add_child(label)
+	box.add_child(editor)
+	box.add_child(button)
+	add_child(box)
+	auto_free(box)
+	editor.set_name_label(label)
+	editor.call("use_rename_button", button)
+	editor.show_name("subject", "Old", "Placeholder")
+	await get_tree().process_frame
+	var inner: Button = editor.find_child("RenameButton", true, false) as Button
+	assert_bool(inner == null or not inner.is_visible_in_tree()).is_true()
+	assert_array(editor.get_focus_controls()).contains([button])
+	button.grab_focus()
+	button.pressed.emit()
+	await get_tree().process_frame
+	assert_bool(editor.is_open()).is_true()
+	assert_bool(label.visible).is_false()
+	assert_str((editor.find_child("NameField", true, false) as LineEdit).text).is_equal("Old")
+	(editor.find_child("CancelButton", true, false) as Button).pressed.emit()
+	await get_tree().process_frame
+	assert_bool(editor.is_open()).is_false()
+	assert_bool(label.visible).is_true()
+	assert_bool(button.is_visible_in_tree()).is_true()
+	assert_object(get_viewport().gui_get_focus_owner()).is_same(button)

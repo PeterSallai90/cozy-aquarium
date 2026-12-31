@@ -390,6 +390,9 @@ msgstr "Betöltés"
 msgid "save.load.title"
 msgstr "Betöltöd ezt a mentést?"
 
+msgid "save.name.title"
+msgstr "Nevezd el a mentést (nem kötelező)"
+
 msgid "save.recover.body"
 msgstr "Ha nélküle lépsz tovább, elveszik."
 

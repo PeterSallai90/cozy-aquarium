@@ -63,7 +63,8 @@ func test_a04_rows_show_name_and_local_date_newest_first_undated_last() -> void:
 	assert_str(_row_texts(2)).contains(Menu.translated("save.error.damaged"))
 
 
-func test_a03_a_row_offers_only_load_and_delete() -> void:
+## #242 G13: a manual save that loads has a Rename button too.
+func test_a03_a_row_offers_load_delete_and_rename_where_it_loads() -> void:
 	Slots.write_slot(_dir, "a.json", "Other tank", Slots.OLDER)
 	Slots.write_damaged(_dir, "b.json")
 	Slots.write_newer(_dir, "c.json")
@@ -75,12 +76,17 @@ func test_a03_a_row_offers_only_load_and_delete() -> void:
 	await _m.choose("menu.game.load")
 	var rows: Array[Dictionary] = _m.rows()
 	assert_int(rows.size()).is_equal(4)
+	var renamable: int = 0
 	for entry: Dictionary in rows:
-		assert_array(_buttons_in(entry["row"])).contains_exactly_in_any_order(
-			[entry["load"], entry["delete"]]
-		)
+		var expected: Array = [entry["load"], entry["delete"]]
+		var renames: Array[Button] = Menu.buttons(entry["row"], "ui.rename.button")
+		if not renames.is_empty():
+			renamable += 1
+			expected.append(renames[0])
+		assert_array(_buttons_in(entry["row"])).contains_exactly_in_any_order(expected)
+	assert_int(renamable).is_equal(2)
 	# Nothing else in the list can be pressed but Close.
-	assert_int(_buttons_in(_m.save_list()).size()).is_equal(2 * rows.size() + 1)
+	assert_int(_buttons_in(_m.save_list()).size()).is_equal(2 * rows.size() + renamable + 1)
 
 
 func _buttons_in(root: Node) -> Array[Button]:
@@ -239,13 +245,14 @@ func test_a16_a_long_name_is_on_one_clipped_line_with_the_full_text_in_the_toolt
 	var bytes: PackedByteArray = SaveFixtures.read_bytes(path)
 	if not await _open():
 		return
+	# #242 G2: the row's name and the second line.
 	var found: Array[Control] = _name_controls("The very long")
-	assert_int(found.size()).is_equal(1)
-	if found.size() != 1:
-		return
-	var label: Label = found[0] as Label
-	assert_object(label).is_not_null()
-	if label != null:
+	assert_int(found.size()).is_equal(2)
+	for control: Control in found:
+		var label: Label = control as Label
+		assert_object(label).is_not_null()
+		if label == null:
+			continue
 		var clipped: bool = (
 			label.clip_text or label.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING
 		)
@@ -264,13 +271,12 @@ func test_a16_line_breaks_show_on_one_line_and_loading_keeps_the_stored_name() -
 	if not await _open():
 		return
 	var found: Array[Control] = _name_controls("First line")
-	assert_int(found.size()).is_equal(1)
-	if found.size() != 1:
-		return
-	var text: String = Menu.shown(found[0])
-	assert_str(text).contains("second line")
-	assert_str(text).not_contains("\n")
-	assert_str(text).not_contains("\r")
+	assert_int(found.size()).is_equal(2)
+	for control: Control in found:
+		var text: String = Menu.shown(control)
+		assert_str(text).contains("second line")
+		assert_str(text).not_contains("\n")
+		assert_str(text).not_contains("\r")
 	assert_str(_tooltips()).contains("third")
 	await _m.press_load("First line")
 	assert_str(_m.s.model.get_aquarium_name()).is_equal(stored)
@@ -281,4 +287,4 @@ func test_a16_a_name_that_looks_like_a_key_shows_as_typed() -> void:
 	Slots.write_slot(_dir, "a.json", "menu.game.save")
 	if not await _open():
 		return
-	assert_int(_name_controls("menu.game.save").size()).is_equal(1)
+	assert_int(_name_controls("menu.game.save").size()).is_equal(2)

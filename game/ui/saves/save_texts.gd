@@ -34,6 +34,13 @@ func aquarium_label(stored_name: String) -> String:
 	return tr("save.default_name") if NameRules.is_blank(line) else NameRules.trim(line)
 
 
+## The name of a save: its label on one line, or the aquarium name when the label shows as nothing
+## (#242 G1, G21). The stored texts are not changed.
+func slot_name(info: SaveSlotInfo) -> String:
+	var line: String = NameRules.single_line(info.label)
+	return aquarium_label(info.aquarium_name) if NameRules.is_blank(line) else NameRules.trim(line)
+
+
 ## The date of a slot that loads, in the current language.
 func date_label(modified: String) -> String:
 	if modified.is_empty():
@@ -46,7 +53,7 @@ func date_label(modified: String) -> String:
 func replace_body(info: SaveSlotInfo) -> String:
 	if info.kind == SaveResult.Kind.DAMAGED:
 		return tr("save.replace.body_damaged")
-	var shown_name: String = aquarium_label(info.aquarium_name)
+	var shown_name: String = slot_name(info)
 	if shown_name.length() > NameRules.MAX_LENGTH:
 		# Nothing is left when all of the first characters are invisible.
 		var cut: String = NameRules.clean(shown_name)

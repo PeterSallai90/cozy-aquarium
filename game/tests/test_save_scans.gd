@@ -32,6 +32,7 @@ const SLOT_FILES := [
 	"res://systems/saves/save_slot_info.gd",
 	"res://systems/saves/save_slots.gd",
 	"res://systems/saves/aquarium_session.gd",
+	"res://systems/saves/save_labels.gd",
 ]
 const PHOTO_AND_CATALOG_FORBIDDEN := ["get_system_dir", "SYSTEM_DIR_PICTURES", "res://catalog"]
 const AUTOSAVE_FILES := [

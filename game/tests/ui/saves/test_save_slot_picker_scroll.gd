@@ -116,7 +116,12 @@ func _assert_down_to_the_last_row(newer: bool) -> void:
 	if not await _open_picker_with_current(false, newer):
 		return
 	await _tap(KEY_DOWN, ROWS)
-	await _assert_text_in_view(ROWS - 1, 3)
+	await _assert_text_in_view(ROWS - 1, _lines(newer))
+
+
+## The mark, the name and the date or error; #242 adds the aquarium name to a row that loads.
+func _lines(newer: bool) -> int:
+	return 3 if newer else 4
 
 
 func test_f04_down_to_the_current_save_as_last_row_shows_its_mark_name_and_date() -> void:
@@ -133,7 +138,7 @@ func _assert_up_to_the_first_row(newer: bool) -> void:
 		return
 	await _tap(KEY_DOWN, ROWS + 1)
 	await _tap(KEY_UP, ROWS)
-	await _assert_text_in_view(0, 3)
+	await _assert_text_in_view(0, _lines(newer))
 
 
 func test_f04_up_to_the_current_save_as_first_row_shows_its_mark_name_and_date() -> void:
@@ -153,7 +158,7 @@ func _assert_focus_after_a_rebuild(first: bool, newer: bool) -> void:
 	picker.show_slots(used.list_slots(), OWN)
 	picker.focus_slot(OWN)
 	await _m.frames()
-	await _assert_text_in_view(0 if first else ROWS - 1, 3)
+	await _assert_text_in_view(0 if first else ROWS - 1, _lines(newer))
 
 
 func test_f04_focus_after_a_rebuild_shows_the_text_of_the_first_row() -> void:
@@ -174,7 +179,7 @@ func test_f04_focus_set_on_a_row_scrolled_out_of_view_shows_all_its_text() -> vo
 		return
 	await _tap(KEY_DOWN, ROWS + 1)
 	(_m.picker() as SaveSlotPicker).focus_slot(OWN)
-	await _assert_text_in_view(0, 3)
+	await _assert_text_in_view(0, 4)
 
 
 ## F11: a damaged save that loads again; the list is rebuilt and the focus goes to its row.
@@ -194,4 +199,4 @@ func test_f11_the_row_focused_after_a_damaged_save_loads_again_shows_all_its_tex
 	Slots.write_slot(_dir, "zz.json", "Restored", Slots.OLDER)
 	await _m.answer("save.replace.confirm")
 	assert_int(_m.picker_rows().size()).is_equal(ROWS)
-	await _assert_text_in_view(ROWS - 1, 2)
+	await _assert_text_in_view(ROWS - 1, 3)

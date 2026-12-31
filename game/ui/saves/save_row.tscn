@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/saves/save_row.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://ui/naming/name_editor.tscn" id="2_editor"]
 
 [node name="SaveRow" type="PanelContainer"]
 size_flags_horizontal = 3
@@ -30,11 +31,30 @@ mouse_filter = 1
 clip_text = true
 text_overrun_behavior = 3
 
+[node name="NameEditor" parent="Layout/Texts" instance=ExtResource("2_editor")]
+visible = false
+layout_mode = 2
+
+[node name="AquariumLabel" type="Label" parent="Layout/Texts"]
+visible = false
+auto_translate_mode = 2
+layout_mode = 2
+mouse_filter = 1
+theme_type_variation = &"SaveDetailLabel"
+clip_text = true
+text_overrun_behavior = 3
+
 [node name="DetailLabel" type="Label" parent="Layout/Texts"]
 auto_translate_mode = 2
 layout_mode = 2
 theme_type_variation = &"SaveDetailLabel"
 autowrap_mode = 3
+
+[node name="RenameSaveButton" type="Button" parent="Layout"]
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+text = "ui.rename.button"
 
 [node name="LoadButton" type="Button" parent="Layout"]
 layout_mode = 2

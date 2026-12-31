@@ -36,6 +36,15 @@ func set_name_label(label: Label) -> void:
 	_name_label = label
 
 
+## Optional: the given button replaces the inner Rename button, so that the field opens in place of
+## the name while the button sits elsewhere.
+func use_rename_button(button: Button) -> void:
+	_rename.pressed.disconnect(_on_rename_pressed)
+	_rename.hide()
+	_rename = button
+	_rename.pressed.connect(_on_rename_pressed)
+
+
 ## Call on every refresh of the panel. An open field stays, with its typed text, unless another
 ## subject is shown or the stored name changed from outside.
 func show_name(subject: String, stored: String, placeholder: String) -> void:

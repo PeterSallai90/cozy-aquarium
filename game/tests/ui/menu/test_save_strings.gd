@@ -90,6 +90,10 @@ const PICKER_STRINGS: Dictionary = {
 	"save.replace.confirm": ["Replace", "Felülírás"],
 	"save.replace.cancel": ["Cancel", "Mégse"],
 }
+## #242 "New strings and assets".
+const NAME_STRINGS: Dictionary = {
+	"save.name.title": ["Name this save (optional)", "Nevezd el a mentést (nem kötelező)"],
+}
 const AUTOSAVE_STRINGS: Dictionary = {
 	"save.list.autosave": ["Autosave", "Automatikus mentés"],
 	"save.status.autosave_failed":
@@ -183,3 +187,11 @@ func test_241_every_picker_key_has_the_english_text_of_the_issue() -> void:
 
 func test_241_every_picker_key_has_the_hungarian_text_of_the_issue() -> void:
 	_assert_picker_strings("hu.po", 1)
+
+
+func test_242_the_name_step_title_has_the_texts_of_the_issue() -> void:
+	var files: Array[String] = ["en.po", "hu.po"]
+	for column: int in 2:
+		var translation: Translation = load("res://localization/%s" % files[column]) as Translation
+		for key: String in NAME_STRINGS:
+			assert_str(String(translation.get_message(key))).is_equal(NAME_STRINGS[key][column])

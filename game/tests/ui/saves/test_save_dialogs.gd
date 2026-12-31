@@ -293,6 +293,7 @@ func test_a11_not_found_has_its_text_when_the_file_is_gone() -> void:
 	assert_bool(_m.notice_shows("save.error.not_found")).is_true()
 
 
+## #242 G18: it is the name step that stays open.
 func test_a11_write_failed_has_its_text() -> void:
 	SaveFixtures.write_text(_dir.path_join("file"), "not a folder")
 	if not await _m.open(self, _dir.path_join("file")):
@@ -301,9 +302,10 @@ func test_a11_write_failed_has_its_text() -> void:
 	if not await _m.first_save():
 		return
 	assert_bool(_m.notice_shows("save.error.write_failed")).is_true()
-	assert_bool(_m.picker_open()).is_true()
+	assert_bool(_m.name_step_open()).is_true()
 
 
+## #242 G18: it is the name step that stays open.
 func test_a11_path_refused_has_its_text_and_writes_nothing() -> void:
 	var folder: String = "res://tests/fixtures/no_save_folder"
 	if not await _m.open(self, folder):
@@ -312,10 +314,11 @@ func test_a11_path_refused_has_its_text_and_writes_nothing() -> void:
 	if not await _m.first_save():
 		return
 	assert_bool(_m.notice_shows("save.error.path_refused")).is_true()
-	assert_bool(_m.picker_open()).is_true()
+	assert_bool(_m.name_step_open()).is_true()
 	assert_bool(DirAccess.dir_exists_absolute(folder)).is_false()
 
 
+## #242 G18: it is the name step that stays open.
 func test_a11_internal_has_its_text_and_writes_nothing() -> void:
 	if not await _m.open(self, _dir):
 		return
@@ -327,5 +330,5 @@ func test_a11_internal_has_its_text_and_writes_nothing() -> void:
 	if not await _m.first_save():
 		return
 	assert_bool(_m.notice_shows("save.error.internal")).is_true()
-	assert_bool(_m.picker_open()).is_true()
+	assert_bool(_m.name_step_open()).is_true()
 	assert_array(_m.files()).is_empty()
