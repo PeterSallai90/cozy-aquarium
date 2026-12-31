@@ -15,6 +15,9 @@ signal autosave_finished(outcome: AutosaveJob.Outcome)
 ## happens to the autosave left from an earlier run.
 enum Question { NONE, LOAD, RECOVER }
 
+## After this many polls without an answer the picture of a tick is taken at once.
+const _PICTURE_WAIT_POLLS: int = 30
+
 var _model: AquariumModel = null
 var _history: CommandHistory = null
 var _slots: SaveSlots = null
@@ -22,6 +25,16 @@ var _store: SaveStore = null
 var _codec: SaveCodec = SaveCodec.new()
 ## func() -> Image, the picture of a save (ADR 0018 rule 20); not valid without one.
 var _picture_source: Callable = Callable()
+## func(done: Callable) -> bool, the picture of an autosave without waiting (ADR 0019 rule 9).
+var _picture_request: Callable = Callable()
+## The job of the running tick is not started yet: it waits for its picture.
+var _waiting: bool = false
+var _wait_polls: int = 0
+## The stored answer of the request; only read while waiting.
+var _answered: bool = false
+var _answer: Image = null
+## Numbers the ticks, so that the answer of an earlier one is ignored.
+var _tick: int = 0
 var _own_slot: String = ""
 ## SHA-256 of the own file at the last save or load; empty when it did not load then.
 var _own_fingerprint: String = ""
@@ -38,9 +51,11 @@ func _init(
 	history: CommandHistory,
 	slots: SaveSlots,
 	store: SaveStore,
-	picture_source: Callable = Callable()
+	picture_source: Callable = Callable(),
+	picture_request: Callable = Callable()
 ) -> void:
 	_picture_source = picture_source
+	_picture_request = picture_request
 	_model = model
 	_history = history
 	_slots = slots
@@ -238,44 +253,86 @@ func leave(give_up: bool = false) -> void:
 
 
 ## Starts one autosave tick. False, and nothing happens, while a command or a load runs or while
-## a tick is already running. With a leftover the tick runs and writes nothing.
+## a tick is already running. With a leftover the tick runs and writes nothing. The job starts at
+## once, or when the requested picture is there.
 func start_autosave() -> bool:
 	if _job != null or _loading or _history.is_busy():
 		return false
 	var copy: AquariumModel = AquariumModel.new()
 	copy.reset_from(_model)
-	# Taken with the copy, so that both show one moment. With a leftover nothing is written.
-	var picture: Image = null if has_leftover() else _take_picture()
 	_job = AutosaveJob.new(
-		copy, _slots, _store, _codec, _own_slot, _own_fingerprint, _baseline, _holds, picture
+		copy, _slots, _store, _codec, _own_slot, _own_fingerprint, _baseline, _holds
 	)
-	_job.start()
+	# With a leftover nothing is written, so no picture is needed.
+	if has_leftover():
+		_job.start()
+		return true
+	_tick += 1
+	_waiting = true
+	_wait_polls = 0
+	_answered = false
+	_answer = null
+	# Asked for in the frame of the copy, so that both show one moment.
+	if not (_picture_request.is_valid() and _picture_request.call(_store_answer.bind(_tick))):
+		_start_job_with_picture()
 	return true
 
 
-## Applies the outcome of a tick that has ended; never blocks.
+## Starts a waiting job once its picture is there, and applies the outcome of a tick that has ended;
+## never blocks on the job.
 func poll_autosave() -> void:
-	if _job != null and _job.poll():
+	if _job == null:
+		return
+	if _waiting:
+		_wait_polls += 1
+		if _answered or _wait_polls >= _PICTURE_WAIT_POLLS:
+			_start_job_with_picture()
+	elif _job.poll():
 		_apply_job()
 
 
-## Waits for a running tick and applies its outcome.
+## Ends a running tick: takes a picture that is still missing, waits and applies the outcome.
 func finish_autosave() -> void:
-	if _job != null:
-		_job.finish()
-		_apply_job()
+	if _job == null:
+		return
+	if _waiting:
+		_start_job_with_picture()
+	_job.finish()
+	_apply_job()
 
 
 func is_autosaving() -> bool:
 	return _job != null
 
 
-## For the end of the game: waits for a running tick and tells nobody.
+## For the end of the game: waits for a running tick and tells nobody. It never draws: a waiting
+## tick is written with the stored picture, or without one.
 func shutdown() -> void:
-	if _job != null:
-		_job.finish()
-		_holds = _job.get_holds()
-		_job = null
+	if _job == null:
+		return
+	if _waiting:
+		_waiting = false
+		_job.start(_answer)
+		_answer = null
+	_job.finish()
+	_holds = _job.get_holds()
+	_job = null
+
+
+## The `done` of the picture request. It only stores: the next poll starts the job.
+func _store_answer(picture: Image, tick: int) -> void:
+	if _waiting and tick == _tick:
+		_answered = true
+		_answer = picture
+
+
+## With the stored picture, or one taken at once.
+func _start_job_with_picture() -> void:
+	# Before the source is called: an answer that arrives inside it is ignored.
+	_waiting = false
+	var picture: Image = _answer
+	_answer = null
+	_job.start(picture if picture != null else _take_picture())
 
 
 func _apply_job() -> void:

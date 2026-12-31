@@ -27,7 +27,7 @@ var _baseline: String = ""
 var _holds: Holds = Holds.NONE
 var _outcome: Outcome = Outcome.NOTHING
 var _task_id: int = -1
-## The picture taken with the copy of the model; null without one.
+## The picture that goes with the copy of the model; null without one.
 var _picture: Image = null
 
 
@@ -40,8 +40,7 @@ func _init(
 	own_slot: String,
 	own_fingerprint: String,
 	baseline: String,
-	holds: Holds,
-	picture: Image = null
+	holds: Holds
 ) -> void:
 	_model = model
 	_slots = slots
@@ -51,7 +50,6 @@ func _init(
 	_own_fingerprint = own_fingerprint
 	_baseline = baseline
 	_holds = holds
-	_picture = picture
 
 
 ## A job released while its task still runs (no owner waited) waits, so the worker never runs on a
@@ -61,7 +59,9 @@ func _notification(what: int) -> void:
 		WorkerThreadPool.wait_for_task_completion(_task_id)
 
 
-func start() -> void:
+## `picture` is written after the autosave; it may only be held by the job from here on.
+func start(picture: Image = null) -> void:
+	_picture = picture
 	_task_id = WorkerThreadPool.add_task(_work, false, "AutosaveJob")
 
 

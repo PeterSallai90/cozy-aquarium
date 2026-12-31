@@ -51,9 +51,15 @@ func _enter_tree() -> void:
 	(get_node("Hud/ItemActions") as ItemActions).setup(_model, _item_source)
 	var store: SaveStore = SaveStore.new(save_clock, null, _substrates)
 	var slots: SaveSlots = SaveSlots.new(save_folder, store, save_remover)
+	# An injected source stands for the whole PictureTaker: no picture is requested then.
+	var picture_request: Callable = Callable()
 	if not save_picture_source.is_valid():
-		save_picture_source = (get_node("PictureTaker") as PictureTaker).take
-	_session = AquariumSession.new(_model, history, slots, store, save_picture_source)
+		var taker: PictureTaker = get_node("PictureTaker") as PictureTaker
+		save_picture_source = taker.take
+		picture_request = taker.request
+	_session = AquariumSession.new(
+		_model, history, slots, store, save_picture_source, picture_request
+	)
 	(get_node("Hud/GameMenu") as GameMenu).setup(_session, _model)
 	(get_node("Autosaver") as Autosaver).setup(_session)
 
