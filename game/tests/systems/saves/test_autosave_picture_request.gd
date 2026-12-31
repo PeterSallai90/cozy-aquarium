@@ -120,6 +120,13 @@ func _expect_ignored(index: int = -1) -> void:
 	assert_int(_rig.outcomes.size()).is_equal(reported)
 
 
+## The listed autosave has the picture of the source. Lists first: the list ends the waiting tick
+## and asks the source, so the colour is only known after it.
+func _expect_listed_from_source() -> void:
+	var image: Image = Pictures.listed(_rig, Rig.AUTOSAVE)
+	Pictures.expect_image(image, _source.colour, "listed %s" % Rig.AUTOSAVE)
+
+
 # --- case 1: the answer ---------------------------------------------------------------------
 
 
@@ -277,7 +284,7 @@ func test_d4_case_5_a_late_answer_of_an_earlier_tick_is_ignored_by_the_next_one(
 func test_d1_case_6_a_list_while_waiting_ends_the_tick_with_a_picture() -> void:
 	if not _waiting():
 		return
-	Pictures.expect_listed(_rig, Rig.AUTOSAVE, _source.colour)
+	_expect_listed_from_source()
 	assert_bool(_rig.is_autosaving()).is_false()
 	assert_array(_rig.outcomes).is_equal(["WRITTEN"])
 	assert_int(_source.calls).is_equal(1)
@@ -448,7 +455,7 @@ func test_d4_a_stored_null_answer_and_a_list_ask_the_picture_source_once() -> vo
 	if not _waiting():
 		return
 	_request.answer_nothing()
-	Pictures.expect_listed(_rig, Rig.AUTOSAVE, _source.colour)
+	_expect_listed_from_source()
 	assert_array(_rig.outcomes).is_equal(["WRITTEN"])
 	assert_int(_source.calls).is_equal(1)
 	await _expect_ignored()
@@ -479,7 +486,7 @@ func test_d4_an_answer_inside_the_fallback_of_an_action_loses_to_the_source() ->
 	_rig.picture_source = _take_while_the_answer_arrives
 	if not _waiting():
 		return
-	Pictures.expect_listed(_rig, Rig.AUTOSAVE, _source.colour)
+	_expect_listed_from_source()
 	_poll(40)
 	assert_array(_rig.outcomes).is_equal(["WRITTEN"])
 	assert_int(_source.calls).is_equal(1)
