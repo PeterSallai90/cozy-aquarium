@@ -221,14 +221,18 @@ from its `.tmp` file (rule 2), or another program holds the old picture, so that
 replaced nor removed. Removing the old picture before the save is written closes only the first two,
 and costs a good save its picture when the write then fails.
 
-Measured in Godot 4.7.2 (Ryzen 7 5700X, RX 6800 XT, main scene at 1920x1080; one tank with 100 items
-and no fish, one with 60 fish and 7 items):
+Measured in Godot 4.7.2 (Ryzen 7 5700X, RX 6800 XT, main scene at 1920x1080):
 
 | Step | Time |
 | --- | --- |
-| Draw 640x360 off screen and read it back | 4 to 11 ms |
+| Draw 640x360 off screen and read it back at once | 2 to 49 ms, median 3 to 19 ms by setting |
+| The same without waiting for the result | 0.1 ms, the picture comes 2 frames later |
 | Encode 320x180 as PNG (59 to 86 KB) | 8 to 12 ms |
 | Decode that PNG | 0.6 to 1.1 ms |
+| Manual save, without and with a picture (9 items, 12 fish) | 28 to 57 ms, 52 to 98 ms |
+
+Reading back at once waits until the graphics card has finished the frames before it, so its time
+depends on what is still being drawn and on the display, more than on the picture.
 
 ### Decision
 
@@ -248,13 +252,17 @@ and no fish, one with 60 fish and 7 items):
 19. **Delete order.** The `.tmp` of the save, the picture and its `.tmp`, then the label or link
     files, the `.json` last. The picture goes first because it is the smallest loss when the delete
     stops halfway.
-20. **The picture is taken at once, by a function handed to the session.** `AquariumSession` gets a
+20. **A manual save takes its picture at once, by a function handed to the session.** `AquariumSession` gets a
     `func() -> Image`; without one, or when it returns null, a save has no picture. In the game it is
     `PictureTaker.take()` (`game/systems/camera/`). It draws the shared 3D world once into a
     `SubViewport` of its own, with a copy of the current camera, using `RenderingServer.force_draw`
     while the window's own viewport is paused, and reads the result back. The UI is not in that
     viewport. This also works while the window is minimised, when the game draws no frames. Headless
-    it returns null.
+    it returns null. The autosave does not wait for its picture (ADR 0019 rule 9).
+    - The `SubViewport` has no anti-aliasing. It is drawn at twice the stored size, and scaling
+      down smooths the edges. MSAA needs render pipelines that nothing else in the game uses:
+      compiling them stalled the first picture for 6.9 s with 4x and 10 s with 2x. Without it the
+      first picture took about 20 ms.
 21. **Editing aids are on render layer 20.** The placement ghost and the fish name labels are drawn
     only on that layer (`RenderLayers.EDITING_AIDS`), and the picture camera leaves it out. The
     selection glow is an overlay on the item itself, so its shader draws nothing for a camera without
@@ -264,8 +272,9 @@ and no fish, one with 60 fish and 7 items):
 
 - **Take the window's picture.** The UI is in it. Hiding the UI for a frame would flicker, and a
   minimised window draws nothing.
-- **Draw the picture with the next normal frame.** Every load, list and delete would have to wait
-  for a picture still to come, and none comes while the window is minimised.
+- **Draw the picture of a manual save with the next normal frame.** Every load, list and delete
+  would have to wait for a picture still to come, and none comes while the window is minimised. The
+  autosave already has a running state that those calls end first, so there it fits.
 - **Keep a copy of the last drawn view.** Costs time all the while for a picture that is needed
   every few minutes.
 - **The hash in the file name or in a third file.** More files to find, replace and remove.
@@ -276,4 +285,5 @@ and no fish, one with 60 fish and 7 items):
   replaced outside the game shows the placeholder until it is saved again.
 - Saves made before #227 show the placeholder until they are saved again.
 - Listing costs about 1 to 2 ms more for each slot.
-- A manual save takes about 15 to 25 ms longer, once per press, with the menu open.
+- A manual save takes about 40 ms longer, once per press, with the menu open. The 33 ms limit is
+  for the autosave (#215 B8).

@@ -174,12 +174,36 @@ a question.
   additions to rules 2 and 4.
 - Date: 2026-12-31
 
+### Context
+
+Measured in Godot 4.7.2 (Ryzen 7 5700X, RX 6800 XT, main scene at 1920x1080, full screen, 60 FPS cap,
+9 items and 12 fish, 120 runs each):
+
+| Picture | Frame it is taken in, 90 % below | Longest frame |
+| --- | --- | --- |
+| None | 16.7 ms | 16.9 ms |
+| Read back at once | 18.6 ms | 31.6 ms |
+| Read back without waiting | 16.7 ms | 17.1 ms |
+
+Reading back at once leaves almost nothing of the 33 ms, on a fast PC with a nearly empty tank. In a
+window without a frame cap the frames of this PC pass 33 ms now and then without any picture, so
+those runs say nothing about the limit.
+
 ### Decision
 
-9. **Taken on the main thread, written on the worker.** `AquariumSession.start_autosave()` takes the
-   picture together with the copy of the model, so both show the same moment, and hands it to the
-   `AutosaveJob`. The job scales, encodes and writes it after the autosave and its link. It may use
-   this one `Image`, which nobody else holds; other resources stay forbidden (rule 4).
+9. **Asked for on the main thread, written on the worker.** `AquariumSession.start_autosave()`
+   copies the model and asks for the picture in the same frame, so both show the same moment. The
+   `AutosaveJob` starts when the picture is there, about two frames later, then scales, encodes and
+   writes it after the autosave and its link. It may use this one `Image`, which nobody else holds;
+   other resources stay forbidden (rule 4).
+   - `PictureTaker.request(done)` draws the picture with the next normal frame and reads it with
+     `RenderingDevice.texture_get_data_async`. It returns false when it cannot, for example while
+     the window is minimised.
+   - The tick counts as running from the request on. The answer is only stored; the next poll starts
+     the job.
+   - The picture is taken at once (ADR 0018 rule 20) when the request returns false, answers without
+     a picture or has not answered after 30 polls, and when a player action has to end the tick
+     (rule 5). An answer that comes after that is ignored.
    - No picture is taken when the tick cannot start or while a leftover is unanswered, because then
      nothing is written.
    - A tick that finds the aquarium saved has taken its picture for nothing. Only the worker knows
@@ -190,6 +214,7 @@ a question.
 
 ### Consequences
 
-- Starting a tick costs the main thread 4 to 11 ms instead of at most 0.6 ms (measured as in
-  ADR 0018 Amendment 4). This stays below the 33 ms limit on the development PC; #49 verifies it on
-  a mid-range PC.
+- Asking for the picture costs the main thread about 0.1 ms. The game draws one small picture more in
+  that frame.
+- The autosave file is written about two frames later than before.
+- #49 verifies the frame limit on a mid-range PC and with 60 fish and 100 items together.
