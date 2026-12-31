@@ -113,6 +113,23 @@ func test_d4_the_picture_taker_gives_no_picture_headless() -> void:
 	assert_object(taker.call("take")).is_null()
 
 
+func test_d4_the_picture_taker_accepts_no_request_headless() -> void:
+	if not _exists(TAKER_SCRIPT):
+		return
+	var taker: Node = auto_free((load(TAKER_SCRIPT) as GDScript).new())
+	add_child(taker)
+	if not taker.has_method("request"):
+		assert_bool(false).override_failure_message("PictureTaker.request() is missing").is_true()
+		return
+	var answers: Array = []
+	var done: Callable = func(image: Image) -> void: answers.append(image)
+	assert_bool(taker.call("request", done)).is_false()
+	assert_bool(taker.call("request", done)).is_false()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_array(answers).is_empty()
+
+
 func test_d1_the_picture_camera_leaves_out_the_editing_aids_layer() -> void:
 	if not _exists(TAKER_SCRIPT):
 		return
